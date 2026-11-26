@@ -95,3 +95,11 @@ chunk/memory 임베딩 재색인.
 - `build-eval-dataset`
 - `eval-retrieval`
 - `eval-answer`
+
+## 9. POST `/api/rag/eval/retrieval`
+
+검색 전용 평가 API는 `persistPolicy=NONE`, `answerGeneration=false`로 실행한다. 공식 평가 v2는 `runtimeConfig.eval_policy_version=2`를 사용한다.
+
+- 공식 `selective_rewrite`와 `anchor_aware_rewrite`는 `source_gating_batch_id`와 `source_gating_run_id` 또는 각 복수 필드에 명시된 UUID가 필요하다. 누락·형식 오류는 HTTP 400 `invalid_eval_snapshot`으로 응답한다. 지정 스냅샷이 현재 도메인·게이팅 preset·생성 전략과 일치하고 메모리 및 readiness 조건이 충족되어야 한다. 준비 실패는 검색 전에 HTTP 400 `eval_snapshot_not_ready`로 응답한다. 공식 `raw_only`는 스냅샷을 사용하지 않는다.
+- 재작성을 실행하는 평가 요청은 `runtimeConfig.llm_rewrite_model`, `llm_model` 순으로 모델을 지정할 수 있다. 활성화된 카탈로그 모델과 공급자를 사용하며, 비허용 모델은 HTTP 400 `invalid_eval_rewrite_model`로 응답한다. 명시한 모델은 해당 공급자 HTTP 요청에 적용된다. 접속 주소와 자격 증명은 서버 설정에서 읽는다.
+- Agentic 평가의 `agentic_max_subqueries`와 `agentic_rrf_k`는 요청의 최상위 `runtimeConfig`, 요청의 `metadata`, 활성 채팅 설정의 `metadata`, 실행 기본값 순으로 적용한다. camelCase 별칭도 지원한다.

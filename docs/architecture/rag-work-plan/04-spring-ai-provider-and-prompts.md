@@ -2,6 +2,8 @@
 
 질의 재작성, Agentic 계획, 답변 생성의 프롬프트 구성과 모델 호출에 Spring AI 사용을 확대한다. 공급자별 HTTP·SDK 차이를 gateway에서 처리하고, 정책과 프롬프트 데이터 구성은 기능별로 남긴다. 기준 의존성은 [build.gradle](../../../backend/build.gradle)의 Spring AI BOM 2.0.0과 Spring Boot 4.1.0이다. [Spring AI 2.0.0 릴리스](https://github.com/spring-projects/spring-ai/releases/tag/v2.0.0)
 
+Java 평가가 모델을 명시한 재작성 요청은 카탈로그의 provider와 모델로 직접 HTTP 호출한다. Spring AI 전환 검증에는 서버 기본 모델과 다른 모델을 지정한 평가 요청을 포함한다. [평가 API](../../api/rag_api.md#9-post-apiragevalretrieval)
+
 ## 현재 구현과 이동 대상
 
 | 구성 | 현재 코드와 작업 경계 |

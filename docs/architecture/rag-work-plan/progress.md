@@ -4,9 +4,15 @@
 | --- | --- | --- |
 | [01 설정과 API 계약](01-runtime-and-api-contracts.md) | 구현·검증 완료 | Java 102건, Python 38건, React HTTP 계약 확인 |
 | [02 Java 검색과 재작성 공통화](02-java-retrieval-execution.md) | 구현·검증 완료 | 대상 Java 87건 통과 |
-| [03 공식 연구 평가 교정과 검색 결과 재사용](03-research-evaluation.md) | 구현·회귀 검증 완료, Anchor 실측 대기 | Java 79건(PostgreSQL 통합 포함), Python 58건, React 프로덕션 빌드 통과 |
+| [03 공식 연구 평가 교정과 검색 결과 재사용](03-research-evaluation.md) | 공식 스냅샷·실행 설정 보완 완료, Anchor 실측과 산출물 유실 복구 대기 | 최신 보완 Java 102건(PostgreSQL 통합 19건 포함), Python 53건 통과 |
 | [04 Spring AI 모델 호출과 프롬프트](04-spring-ai-provider-and-prompts.md) | 회귀 기준 확보 | provider·답변·Planner 테스트 9건 통과 |
 | [05 Spring AI RAG와 Tool](05-spring-ai-rag-and-tools.md) | 설계 완료 | 구현 대기 |
+
+## 2026-11-26 · 공식 평가 스냅샷과 등록 설정 적용
+
+- 공식 재작성 행의 명시적 batch·run UUID와 해당 스냅샷의 서버 readiness를 검사한다. PostgreSQL에서 메모리가 없는 완료 스냅샷의 요청이 400으로 거절됨을 확인했다.
+- 평가에서 등록된 모델은 카탈로그 provider의 직접 HTTP 경로로 실행한다. Admin 사전 검사와 Java가 같은 서버 자격 증명 규칙을 사용한다. Agentic 제한은 요청 최상위 값이 metadata보다 우선한다.
+- 대상 Java 102건과 Python 53건을 통과했다. 가짜 OpenAI 서버에서 선택한 모델·인증 헤더·호출 수를 확인했다.
 
 ## 2026-11-26
 

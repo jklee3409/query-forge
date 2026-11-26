@@ -208,7 +208,8 @@ class RagRetrievalExecutionServiceTest {
                 eq(2),
                 eq("compact_anchor"),
                 eq(false),
-                any()
+                any(),
+                isNull()
         )).thenReturn(List.of(new RewriteDtos.CandidateTemplate("candidate-1", rewrittenQuery)));
         when(embeddingService.embed(rewrittenQuery)).thenReturn(List.of(1.0d, 0.0d));
         when(embeddingService.toHalfvecLiteral(List.of(1.0d, 0.0d))).thenReturn("embedding");
@@ -259,7 +260,8 @@ class RagRetrievalExecutionServiceTest {
                 eq(2),
                 eq("compact_anchor"),
                 eq(false),
-                any()
+                any(),
+                isNull()
         );
         verify(chunkRepository).findTopChunksByEmbedding("embedding", 20, domainId);
         verifyNoRepositoryWrites();
@@ -290,7 +292,8 @@ class RagRetrievalExecutionServiceTest {
                 eq(2),
                 eq("compact_anchor"),
                 eq(true),
-                any()
+                any(),
+                isNull()
         )).thenReturn(List.of(new RewriteDtos.CandidateTemplate("anchor-aware", rewrittenQuery)));
         when(embeddingService.embed(rewrittenQuery)).thenReturn(List.of(1.0d, 0.0d));
         when(embeddingService.toHalfvecLiteral(List.of(1.0d, 0.0d))).thenReturn("embedding");
@@ -341,7 +344,8 @@ class RagRetrievalExecutionServiceTest {
                 eq(2),
                 eq("compact_anchor"),
                 eq(true),
-                any()
+                any(),
+                isNull()
         );
         verify(chunkRepository).findTopChunksByEmbedding("embedding", 20, domainId);
         verifyNoRepositoryWrites();
@@ -359,7 +363,8 @@ class RagRetrievalExecutionServiceTest {
                 eq(2),
                 eq("compact_anchor"),
                 eq(true),
-                any()
+                any(),
+                isNull()
         )).thenReturn(List.of());
 
         RetrievalExecutionDtos.RewriteExecutionResult result = service.executeRewrite(
@@ -397,7 +402,8 @@ class RagRetrievalExecutionServiceTest {
                 eq(2),
                 eq("compact_anchor"),
                 eq(false),
-                any()
+                any(),
+                isNull()
         )).thenReturn(List.of());
 
         RetrievalExecutionDtos.RewriteExecutionResult result = service.executeRewrite(

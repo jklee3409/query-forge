@@ -3,6 +3,10 @@
 ## Overview
 High-level progress tracking for the `docs` directory.
 
+## [2026-11-26] 공식 평가 스냅샷과 실행 설정
+
+- 평가 API에 스냅샷 readiness 오류, 등록한 재작성 모델의 공급자 선택, Agentic 실행 제한의 우선순위를 기록했다. [RAG API](api/rag_api.md#9-post-apiragevalretrieval)
+
 ## [2026-11-26] 공식 RAG 평가 v2
 
 - 게이팅 비교 행, 원 질의 fallback, 답변 평가 산출물과 Anchor 비교 조건을 기록했다. [공식 평가 작업 문서](architecture/rag-work-plan/03-research-evaluation.md)

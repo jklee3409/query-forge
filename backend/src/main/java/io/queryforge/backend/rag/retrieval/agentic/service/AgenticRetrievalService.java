@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.queryforge.backend.rag.provider.environment.model.RewriteModelSelection;
 import io.queryforge.backend.rag.retrieval.agentic.dto.AgenticExecutionDtos.AgenticExecutionRequest;
 import io.queryforge.backend.rag.retrieval.agentic.dto.AgenticExecutionDtos.AgenticExecutionResult;
 import io.queryforge.backend.rag.retrieval.agentic.dto.AgenticExecutionDtos.PersistedRewriteCandidate;
@@ -54,6 +55,10 @@ public class AgenticRetrievalService {
     private final ObjectMapper objectMapper;
 
     public AgenticExecutionResult execute(AgenticExecutionRequest request) {
+        return execute(request, null);
+    }
+
+    public AgenticExecutionResult execute(AgenticExecutionRequest request, RewriteModelSelection rewriteModel) {
         long started = System.nanoTime();
         RetrievalRuntime retrievalRuntime = domainScopedRetrievalService.retrievalRuntime(request.config());
         long planningStarted = System.nanoTime();
@@ -70,7 +75,7 @@ public class AgenticRetrievalService {
         List<List<RetrievalDoc>> resultSets = new ArrayList<>();
         List<PersistedRewriteCandidate> persistedCandidates = new ArrayList<>();
         for (AgenticPlanningDtos.AgenticSubquery subquery : plan.subqueries()) {
-            SubqueryExecution execution = executeSubquery(request, subquery, retrievalRuntime);
+            SubqueryExecution execution = executeSubquery(request, subquery, retrievalRuntime, rewriteModel);
             executions.add(execution);
             resultSets.add(execution.decision().finalRetrieved());
             persistedCandidates.addAll(execution.persistedCandidates());
@@ -104,7 +109,8 @@ public class AgenticRetrievalService {
     private SubqueryExecution executeSubquery(
             AgenticExecutionRequest request,
             AgenticPlanningDtos.AgenticSubquery subquery,
-            RetrievalRuntime retrievalRuntime
+            RetrievalRuntime retrievalRuntime,
+            RewriteModelSelection rewriteModel
     ) {
         long started = System.nanoTime();
         RagPersistPolicy persistPolicy = request.persistPolicy();
@@ -179,7 +185,8 @@ public class AgenticRetrievalService {
                     settings.rewriteCandidateCount(),
                     routeDecision.rewriteQueryProfile(),
                     routeDecision.anchorInjectionEnabled(),
-                    RewriteDomainContext.create(objectMapper, request.config())
+                    RewriteDomainContext.create(objectMapper, request.config()),
+                    rewriteModel
             );
             for (int index = 0; index < templates.size(); index++) {
                 RewriteDtos.CandidateTemplate template = templates.get(index);

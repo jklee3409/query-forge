@@ -41,5 +41,7 @@
 ## 공식 평가 v2 산출물
 
 - `gating_effect`는 `raw_only`와 `selective_rewrite_ungated`, `selective_rewrite_rule_only`, `selective_rewrite_full_gating`을 기록한다. 원 질의 행에는 메모리 스냅샷을 적용하지 않는다. 재작성 실패 시 `skip_to_raw`를 적용하고 실패 원인을 trace에 남긴다.
+- 공식 재작성 행은 batch·run UUID를 함께 지정한다. Java는 해석된 스냅샷 기준으로 readiness를 계산하고, 실패하면 검색 전에 `eval_snapshot_not_ready`를 반환한다. 요청이 자신의 readiness를 덮어쓸 수 없다.
+- 명시된 rewrite 모델의 provider는 카탈로그에서 결정한다. Admin 사전 검사와 Java 평가가 같은 서버 자격 증명 선택 규칙을 사용한다. 해당 공급자의 단계 키, 공급자 전용 키, 해당 공급자의 공통 키 순으로 읽는다. 실제 모델과 provider는 공식 평가 trace에 기록한다.
 - `eval-retrieval`은 `data/reports/retrieval_context/<retrieval-run-id>.json`에 답변용 행을 저장한다. 관리자 작업은 해당 ID를 `eval-answer --retrieval-run-id`로 전달한다. 답변은 행의 스냅샷과 실행 키, 설정 해시, 데이터셋, 샘플 질의를 검증하고 청크 본문을 읽는다. 기본 답변 행은 `gating_effect`의 `selective_rewrite_full_gating`과 `rewrite_effect`의 `selective_rewrite`다.
 - Anchor 주입 비교는 같은 데이터셋, 스냅샷, retrieval과 model 설정의 `rewrite_effect` 두 실행에서 `rewriteAnchorInjectionEnabled`만 바꾼다. 실제 공급자와 고정 코퍼스를 사용하는 실측 지표, 지연과 호출 수 비교는 별도 실행 기록에 남긴다.

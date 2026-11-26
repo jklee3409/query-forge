@@ -3,6 +3,7 @@ package io.queryforge.backend.rag.retrieval.execution.service;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.queryforge.backend.rag.provider.environment.model.RewriteModelSelection;
 import io.queryforge.backend.rag.retrieval.candidate.dto.RetrievalDtos;
 import io.queryforge.backend.rag.retrieval.candidate.model.RetrievalDoc;
 import io.queryforge.backend.rag.retrieval.candidate.service.DomainScopedRetrievalService;
@@ -68,16 +69,20 @@ public class RagRetrievalExecutionService {
     }
 
     public RewriteExecutionResult executeRewrite(RewriteExecutionRequest request) {
-        long started = System.nanoTime();
-        List<RewriteDtos.CandidateTemplate> generatedCandidates = generateRewriteCandidates(request);
-        return executeCandidates(request, generatedCandidates, started);
+        return executeRewrite(request, null);
     }
 
-    public ObservedRewrite executeObservedRewrite(RewriteExecutionRequest request) {
+    public RewriteExecutionResult executeRewrite(RewriteExecutionRequest request, RewriteModelSelection modelSelection) {
+        long started = System.nanoTime();
+        return executeCandidates(request, generateRewriteCandidates(request, modelSelection), started);
+    }
+
+    public ObservedRewrite executeObservedRewrite(RewriteExecutionRequest request, RewriteModelSelection modelSelection) {
         long started = System.nanoTime();
         RewriteDtos.CandidateGeneration generation = rewriteCandidateService.buildObservedCandidates(
                 request.rawQuery(), request.sessionContextSnapshot(), request.memoryCandidates(),
-                request.candidateCount(), request.rewriteQueryProfile(), request.anchorInjectionEnabled(), request.domainContext()
+                request.candidateCount(), request.rewriteQueryProfile(), request.anchorInjectionEnabled(),
+                request.domainContext(), modelSelection
         );
         // Only model-generated candidates may enter the official selective policy.
         List<RewriteDtos.CandidateTemplate> eligible = generation.diagnostics().succeeded()
@@ -99,6 +104,12 @@ public class RagRetrievalExecutionService {
     }
 
     public List<RewriteDtos.CandidateTemplate> generateRewriteCandidates(RewriteExecutionRequest request) {
+        return generateRewriteCandidates(request, null);
+    }
+
+    private List<RewriteDtos.CandidateTemplate> generateRewriteCandidates(
+            RewriteExecutionRequest request, RewriteModelSelection modelSelection
+    ) {
         return rewriteCandidateService.buildCandidates(
                 request.rawQuery(),
                 request.sessionContextSnapshot(),
@@ -106,7 +117,7 @@ public class RagRetrievalExecutionService {
                 request.candidateCount(),
                 request.rewriteQueryProfile(),
                 request.anchorInjectionEnabled(),
-                request.domainContext()
+                request.domainContext(), modelSelection
         );
     }
 

@@ -178,9 +178,15 @@ class JavaRetrievalClientContractTests(unittest.TestCase):
         payload = build_retrieval_eval_payload(
             domain_id="11111111-1111-1111-1111-111111111111",
             query="filter chain",
-            forced_mode="raw_only",
+            forced_mode="agentic_multi_query",
             runtime_config={
                 "llm_api_key": "fixture",
+                "llm_rewrite_api_key": "fixture",
+                "llm_rewrite_provider": "openai",
+                "llm_rewrite_model": "gpt-4.1-mini",
+                "llm_model": "gemini-2.5-flash-lite",
+                "agentic_max_subqueries": 2,
+                "agentic_rrf_k": 83,
                 "router_enabled": False,
                 "rerank_top_n": None,
                 "source_gating_run_ids": [],
@@ -192,6 +198,10 @@ class JavaRetrievalClientContractTests(unittest.TestCase):
             },
         )
         self.assertEqual(payload["runtimeConfig"], {
+            "llm_rewrite_model": "gpt-4.1-mini",
+            "llm_model": "gemini-2.5-flash-lite",
+            "agentic_max_subqueries": 2,
+            "agentic_rrf_k": 83,
             "router_enabled": False,
             "rerank_top_n": None,
             "source_gating_run_ids": [],

@@ -1,5 +1,16 @@
 # progress.md
 
+## [2026-11-26] RAG 평가 스냅샷과 등록 설정 교정
+
+- 공식 재작성 행은 명시적 batch·run ID와 서버 readiness를 요구한다. Java가 등록한 재작성 모델과 Agentic 실행 수치를 적용한다.
+- Java 102건(PostgreSQL 통합 19건 포함), Python 53건 통과. [RAG 작업 진행표](docs/architecture/rag-work-plan/progress.md)
+
+## [2026-11-26] RAG 작업 계획 구현 상태 점검
+
+- 01·02의 실행 계약과 공통 검색 경로, 03의 공식 평가 v2 및 검색 결과 재사용을 코드에서 확인했다. 공식 평가의 스냅샷 준비 상태 강제, 등록 모델의 Java 적용, 산출물 누락 시 재시작과 Anchor 실측이 남아 있다.
+- 04는 직접 HTTP 요청 기준 테스트까지 있고, 05는 미추적 `AnswerEvidence`와 단위 테스트가 있으나 온라인 답변 경로에서는 호출하지 않는다. 임베딩 타입화와 Advisor·Tool 검증이 남아 있다. [RAG 작업 계획](docs/architecture/rag-work-plan/index.md)
+- 대상 Java 131건(PostgreSQL 통합 18건 포함)과 Python 53건을 재실행해 모두 통과했다. 이번 점검에서는 진행 기록만 갱신했다.
+
 ## [2026-11-26] RAG 03-B·C 공식 평가 v2
 
 - 게이팅 세 스냅샷의 공식 선택적 재작성과 `skip_to_raw`를 검증했다. 답변 평가는 같은 retrieval run의 지정 행과 청크 순서를 재사용한다. [작업 진행표](docs/architecture/rag-work-plan/progress.md)

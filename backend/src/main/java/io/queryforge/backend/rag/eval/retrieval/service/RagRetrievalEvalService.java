@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.queryforge.backend.rag.eval.retrieval.dto.RagRetrievalEvalDtos;
 import io.queryforge.backend.rag.eval.retrieval.exception.RagRetrievalEvalException;
 import io.queryforge.backend.rag.eval.retrieval.service.EvalRuntimeConfigService.RuntimeEvalContext;
+import io.queryforge.backend.rag.provider.environment.model.RewriteModelSelection;
 import io.queryforge.backend.rag.retrieval.agentic.dto.AgenticRetrievalLimits;
 import io.queryforge.backend.rag.retrieval.agentic.dto.AgenticExecutionDtos;
 import io.queryforge.backend.rag.retrieval.agentic.service.AgenticRetrievalService;
@@ -38,7 +39,6 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.IntStream;
 
-import static io.queryforge.backend.rag.eval.retrieval.service.EvalRuntimeConfigService.agenticSettings;
 import static io.queryforge.backend.rag.eval.retrieval.service.EvalRuntimeConfigService.normalizeText;
 import static io.queryforge.backend.rag.eval.retrieval.service.EvalRuntimeConfigService.normalizedMode;
 
@@ -95,13 +95,18 @@ public class RagRetrievalEvalService {
         config = runtimeContext.config();
         readiness = official ? chatReadinessService.evaluateReadiness(config) : runtimeContext.readiness();
         validateRuntime(config, readiness);
+        if (official && !"raw_only".equals(request.forcedMode()) && !readiness.readyForRewrite()) {
+            throw evalError("eval_snapshot_not_ready", String.join("; ", readiness.blockingReasons()));
+        }
 
         RetrievalDtos.RetrievalRuntime retrievalRuntime =
                 domainScopedRetrievalService.retrievalRuntime(config);
         RagExecutionSettings settings = runtimeContext.settings();
         if (official) {
+            RewriteModelSelection rewriteModel = "raw_only".equals(request.forcedMode())
+                    ? null : runtimeConfigService.rewriteModel(request.runtimeConfig());
             OfficialRetrievalEval.Result result = OfficialRetrievalEval.execute(
-                    request.forcedMode(), query, config, retrievalRuntime, settings, request.includeTrace(),
+                    request.forcedMode(), query, config, retrievalRuntime, settings, rewriteModel, request.includeTrace(),
                     domainScopedRetrievalService, ragRetrievalExecutionService, objectMapper
             );
             return response(request, domainId, query, result.decision().finalQuery(), request.forcedMode(),
@@ -299,7 +304,7 @@ public class RagRetrievalEvalService {
                 selectedMode,
                 started,
                 routeDecision,
-                findMemoryCandidates(query, config, retrievalRuntime, settings.memoryTopN())
+                null
         );
     }
 
@@ -313,8 +318,11 @@ public class RagRetrievalEvalService {
             String selectedMode,
             long started,
             QueryRouteDecision routeDecision,
-            List<MemoryCandidate> memoryCandidates
+            List<MemoryCandidate> routerMemoryCandidates
     ) {
+        RewriteModelSelection rewriteModel = runtimeConfigService.rewriteModel(request.runtimeConfig());
+        List<MemoryCandidate> memoryCandidates = routerMemoryCandidates == null
+                ? findMemoryCandidates(query, config, retrievalRuntime, settings.memoryTopN()) : routerMemoryCandidates;
         double rawDenseScore = memoryCandidates.isEmpty() ? 0.0d : memoryCandidates.getFirst().similarity();
         String rewriteProfile = normalizedRewriteProfile(config.rewriteQueryProfile());
         RetrievalExecutionDtos.RewriteExecutionResult result = ragRetrievalExecutionService.executeRewrite(
@@ -331,7 +339,7 @@ public class RagRetrievalEvalService {
                         retrievalRuntime,
                         rawDenseScore,
                         anchorAware
-                )
+                ), rewriteModel
         );
         RetrievalExecutionDtos.ExecutedRewriteCandidate selected = RewriteDecisionPolicy.bestLegacyEvalCandidate(result.candidates());
         List<String> warnings = selected == null
@@ -382,10 +390,11 @@ public class RagRetrievalEvalService {
             QueryRouteDecision routeDecision,
             List<MemoryCandidate> plannerMemoryCandidates
     ) {
+        RewriteModelSelection rewriteModel = runtimeConfigService.rewriteModel(request.runtimeConfig());
         List<MemoryCandidate> memoryCandidates = plannerMemoryCandidates == null
                 ? findMemoryCandidates(query, config, retrievalRuntime, executionSettings.memoryTopN())
                 : plannerMemoryCandidates;
-        AgenticRetrievalLimits settings = agenticSettings(config.metadata());
+        AgenticRetrievalLimits settings = runtimeConfigService.agenticSettings(request.runtimeConfig(), config.metadata());
         AgenticExecutionDtos.AgenticExecutionResult result = agenticRetrievalService.execute(
                 new AgenticExecutionDtos.AgenticExecutionRequest(
                         query,
@@ -402,7 +411,7 @@ public class RagRetrievalEvalService {
                         settings.rrfK(),
                         executionSettings.retrievalTopK(),
                         RagPersistPolicy.NONE
-                )
+                ), rewriteModel
         );
         RagLlmCallCount llmCallCount = agenticLlmCallCount(result);
         return response(

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.queryforge.backend.rag.provider.environment.model.RewriteModelSelection;
 import io.queryforge.backend.rag.retrieval.candidate.dto.RetrievalDtos.RetrievalRuntime;
 import io.queryforge.backend.rag.retrieval.candidate.service.DomainScopedRetrievalService;
 import io.queryforge.backend.rag.retrieval.execution.dto.RagLlmCallCount;
@@ -43,6 +44,7 @@ final class OfficialRetrievalEval {
             ChatRuntimeConfigResponse config,
             RetrievalRuntime runtime,
             RagExecutionSettings settings,
+            RewriteModelSelection rewriteModel,
             boolean includeTrace,
             DomainScopedRetrievalService retrieval,
             RagRetrievalExecutionService execution,
@@ -63,7 +65,7 @@ final class OfficialRetrievalEval {
                 query, mapper.createObjectNode(), memories, settings.rewriteCandidateCount(),
                 normalizeText(config.rewriteQueryProfile(), "compact_anchor"), RewriteDomainContext.create(mapper, config),
                 settings.retrievalTopK(), settings.rerankTopN(), config.domainId(), runtime, memorySimilarity, useAnchors
-        ));
+        ), rewriteModel);
         List<ExecutedRewriteCandidate> candidates = rewrite == null ? List.of() : rewrite.execution().candidates();
         GenerationDiagnostics generation = rewrite == null ? null : rewrite.generation().diagnostics();
         Decision decision = generation == null || generation.succeeded()

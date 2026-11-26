@@ -39,12 +39,15 @@ _RUNTIME_CONFIG_KEYS = frozenset("""
     eval_policy_version
     routerEnabled router_enabled query_router_enabled
     agenticMultiQueryEnabled agentic_multi_query_enabled query_router_agentic_enabled
+    agenticMaxSubqueries agentic_max_subqueries strategyRouterAgenticMaxSubqueries strategy_router_agentic_max_subqueries
+    agenticRrfK agentic_rrf_k rrfK rrf_k
     forcedRetrievalMode forced_retrieval_mode java_forced_mode mode chat_mode runtime_mode
     retrieval_mode retrievalMode
     generationStrategies generation_strategies memory_generation_strategies source_generation_strategies
     sourceGatingBatchId source_gating_batch_id snapshot_id sourceGatingBatchIds source_gating_batch_ids
     sourceGatingRunId source_gating_run_id sourceGatingRunIds source_gating_run_ids
     gatingPreset gating_preset rewriteQueryProfile rewrite_query_profile
+    llm_rewrite_model llm_model
     rewriteAnchorInjectionEnabled rewrite_anchor_injection_enabled useSessionContext use_session_context
     retrievalBackend retrieval_backend chunk_embedding_model
     retrievalTopK retrieval_top_k topK top_k rerankTopN rerank_top_n

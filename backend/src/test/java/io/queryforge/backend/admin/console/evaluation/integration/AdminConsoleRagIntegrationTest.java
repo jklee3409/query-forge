@@ -851,9 +851,52 @@ class AdminConsoleRagIntegrationTest {
     }
 
     @Test
+    void officialEvalRejectsCompletedSnapshotWithoutMemory() throws Exception {
+        var domainResponse = mockMvc.perform(post("/api/admin/domains")
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"domainKey":"official-missing-memory", "displayName":"Official snapshot",
+                                 "primaryLanguage":"ko", "sourceLanguage":"en"}
+                                """))
+                .andExpect(status().isOk())
+                .andReturn();
+        UUID domainId = UUID.fromString(objectMapper.readTree(domainResponse.getResponse().getContentAsString())
+                .at("/domain/domainId").asText());
+        UUID batchId = insertCompletedGatingBatch("A", "full_gating");
+        var params = new MapSqlParameterSource("batchId", batchId).addValue("domainId", domainId);
+        UUID runId = jdbcTemplate.queryForObject("""
+                UPDATE quality_gating_batch SET domain_id = :domainId WHERE gating_batch_id = :batchId
+                RETURNING source_gating_run_id
+                """, params, UUID.class);
+        jdbcTemplate.update("""
+                INSERT INTO tech_doc_domain_method_policy (domain_id, method_code, default_query_language)
+                VALUES (:domainId, 'A', 'ko')
+                """, params);
+        mockMvc.perform(put("/api/admin/chat/config")
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"domainId":"%s", "mode":"raw_only"}
+                                """.formatted(domainId)))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/rag/eval/retrieval")
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"domainId":"%s", "query":"How do filters work?", "forcedMode":"selective_rewrite",
+                                 "runtimeConfig":{"eval_policy_version":2, "gating_preset":"full_gating",
+                                  "generation_strategies":["A"], "source_gating_batch_id":"%s",
+                                  "source_gating_run_id":"%s", "readyForRewrite":true}}
+                                """.formatted(domainId, batchId, runId)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("eval_snapshot_not_ready"))
+                .andExpect(jsonPath("$.detail").value(containsString("no built synthetic memory")));
+    }
+
+    @Test
     void officialGatingComparisonRegistersThreeSelectiveSnapshots(@TempDir Path fixtureRoot) throws Exception {
         doReturn(fixtureRoot).when(consoleEnvironment).resolveRepoRoot();
-        doReturn("fixture-key").when(consoleEnvironment).readEnv("QUERY_FORGE_LLM_REWRITE_API_KEY");
+        doReturn(null).when(consoleEnvironment).readEnv(anyString());
+        doReturn("fixture-key").when(consoleEnvironment).readEnv("OPENAI_API_KEY");
         UUID datasetId = insertEvalDataset("spring-official-gating-policy");
         UUID ungated = insertCompletedGatingBatch("A", "ungated");
         UUID ruleOnly = insertCompletedGatingBatch("A", "rule_only");
@@ -872,6 +915,8 @@ class AdminConsoleRagIntegrationTest {
                                   "comparisonGatingBatchIds":{"ungated":"%s","rule_only":"%s","full_gating":"%s"},
                                   "rewriteEnabled":false,
                                   "selectiveRewrite":false,
+                                  "llmModel":"gemini-2.5-flash-lite",
+                                  "rewriteLlmModel":"gpt-4.1-mini",
                                   "rewriteFailurePolicy":"fail_run"
                                 }
                                 """.formatted(datasetId, ungated, ruleOnly, fullGating)))
@@ -886,6 +931,8 @@ class AdminConsoleRagIntegrationTest {
         assertThat(recorded.path("rewrite_enabled").asBoolean()).isTrue();
         assertThat(recorded.path("selective_rewrite").asBoolean()).isTrue();
         assertThat(recorded.path("rewrite_failure_policy").asText()).isEqualTo("skip_to_raw");
+        assertThat(recorded.path("llm_rewrite_model").asText()).isEqualTo("gpt-4.1-mini");
+        assertThat(recorded.path("llm_rewrite_provider").asText()).isEqualTo("openai");
         assertThat(recorded.path("answer_eval_mode").asText()).isEqualTo("selective_rewrite_full_gating");
         assertThat(recorded.path("retrieval_modes")).extracting(mode -> mode.asText()).containsExactly(
                 "raw_only", "selective_rewrite_ungated", "selective_rewrite_rule_only", "selective_rewrite_full_gating"
@@ -1006,9 +1053,7 @@ class AdminConsoleRagIntegrationTest {
                                 """.formatted(datasetId, runName, sourceGatingBatchId)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.detail").value(
-                        "rewrite_enabled=true requires rewrite-stage LLM API key "
-                                + "(llm_rewrite_api_key / QUERY_FORGE_LLM_REWRITE_API_KEY / QUERY_FORGE_LLM_API_KEY "
-                                + "/ GEMINI_API_KEY / provider API key env)"
+                        "rewrite_enabled=true requires rewrite-stage LLM API key for gemini"
                 ));
         assertThat(countRows("SELECT COUNT(*) FROM rag_test_run WHERE run_label = :runLabel", "runLabel", runName)).isZero();
     }

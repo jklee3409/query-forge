@@ -176,7 +176,7 @@ class RagServiceTest {
         assertThat(response.rewriteCandidates()).isEmpty();
         assertThat(response.memoryTopN().size()).isZero();
         verify(memoryRepository, never()).findMemoryTopN(anyString(), anyInt(), anyString(), eq(domainId), anyList(), anyList(), anyList());
-        verify(rewriteCandidateService, never()).buildCandidates(anyString(), any(), anyList(), anyInt(), anyString(), anyBoolean(), any());
+        verify(rewriteCandidateService, never()).buildCandidates(anyString(), any(), anyList(), anyInt(), anyString(), anyBoolean(), any(), any());
         verify(traceRepository, never()).createRewriteCandidate(any(), anyInt(), anyString(), anyString(), any(), any(), anyDouble(), any());
         verify(ragTracePersistenceService, never()).createRewriteCandidateTrace(any());
         verify(ragTracePersistenceService, never()).markRewriteCandidateAdopted(any());
@@ -208,7 +208,7 @@ class RagServiceTest {
         ))).hasMessageContaining("synthetic memory");
 
         verify(traceRepository, never()).createOnlineQuery(any(), any(), anyString(), any(), anyString(), anyDouble(), any());
-        verify(rewriteCandidateService, never()).buildCandidates(anyString(), any(), anyList(), anyInt(), anyString(), anyBoolean(), any());
+        verify(rewriteCandidateService, never()).buildCandidates(anyString(), any(), anyList(), anyInt(), anyString(), anyBoolean(), any(), any());
     }
 
     @Test
@@ -235,7 +235,7 @@ class RagServiceTest {
 
         verify(traceRepository).createOnlineQuery(eq(domainId), eq("session-1"), eq(query), any(), eq("raw_only"), eq(0.05d), any());
         verify(memoryRepository, never()).findMemoryTopN(anyString(), anyInt(), anyString(), any(), anyList(), anyList(), anyList());
-        verify(rewriteCandidateService, never()).buildCandidates(anyString(), any(), anyList(), anyInt(), anyString(), anyBoolean(), any());
+        verify(rewriteCandidateService, never()).buildCandidates(anyString(), any(), anyList(), anyInt(), anyString(), anyBoolean(), any(), any());
         verify(agenticRetrievalService, never()).execute(any());
         verify(chunkRepository).findTopChunksByEmbedding(anyString(), anyInt(), eq(domainId));
         verify(chatAnswerService).generateAnswer(eq(query), eq(query), eq("Spring"), anyList());
@@ -325,7 +325,7 @@ class RagServiceTest {
         when(chunkRepository.findTopChunksByEmbedding(anyString(), anyInt(), eq(domainId))).thenReturn(rawDocs, rewriteDocs);
         when(cohereRerankService.rerank(anyString(), anyList(), anyInt())).thenAnswer(invocation -> invocation.getArgument(1));
         when(cohereRerankService.modelName()).thenReturn("local-rerank-fallback");
-        when(rewriteCandidateService.buildCandidates(eq(query), any(), eq(memories), eq(2), eq("compact_anchor"), eq(false), any()))
+        when(rewriteCandidateService.buildCandidates(eq(query), any(), eq(memories), eq(2), eq("compact_anchor"), eq(false), any(), isNull()))
                 .thenReturn(List.of(new RewriteDtos.CandidateTemplate("candidate-1", rewrittenQuery)));
         when(traceRepository.createRewriteCandidate(eq(onlineQueryId), eq(1), eq("candidate-1"), eq(rewrittenQuery), any(), any(), anyDouble(), any()))
                 .thenReturn(rewriteCandidateId);
@@ -351,7 +351,7 @@ class RagServiceTest {
         assertThat(executionRequestCaptor.getValue().memoryCandidates()).isEqualTo(memories);
         assertThat(executionRequestCaptor.getValue().rewriteQueryProfile()).isEqualTo("compact_anchor");
         assertThat(executionRequestCaptor.getValue().anchorInjectionEnabled()).isFalse();
-        verify(rewriteCandidateService).buildCandidates(eq(query), any(), eq(memories), eq(2), eq("compact_anchor"), eq(false), any());
+        verify(rewriteCandidateService).buildCandidates(eq(query), any(), eq(memories), eq(2), eq("compact_anchor"), eq(false), any(), isNull());
         verify(traceRepository).createRewriteCandidate(eq(onlineQueryId), eq(1), eq("candidate-1"), eq(rewrittenQuery), any(), any(), anyDouble(), any());
         verify(traceRepository).markRewriteCandidateAdopted(eq(rewriteCandidateId), eq(true), isNull());
         verifyCreateRewriteCandidatePersistence(
@@ -416,7 +416,7 @@ class RagServiceTest {
                 eq(List.of("C")), eq(List.of(sourceGatingRunId)), eq(List.of(sourceGatingBatchId))))
                 .thenReturn(memories);
         when(rewriteCandidateService.buildCandidates(eq(query), any(), eq(memories), eq(2),
-                eq("compact_anchor"), eq(false), any())).thenReturn(List.of(
+                eq("compact_anchor"), eq(false), any(), isNull())).thenReturn(List.of(
                 new RewriteDtos.CandidateTemplate("first", "first rewrite"),
                 new RewriteDtos.CandidateTemplate("second", "second rewrite")
         ));
@@ -458,7 +458,7 @@ class RagServiceTest {
                 eq(List.of("C")), eq(List.of(sourceGatingRunId)), eq(List.of(sourceGatingBatchId))))
                 .thenReturn(memories);
         when(rewriteCandidateService.buildCandidates(eq(query), any(), eq(memories), eq(2),
-                eq("compact_anchor"), eq(false), any())).thenReturn(List.of(
+                eq("compact_anchor"), eq(false), any(), isNull())).thenReturn(List.of(
                 new RewriteDtos.CandidateTemplate("first", "first rewrite"),
                 new RewriteDtos.CandidateTemplate("second", "second rewrite")
         ));
@@ -508,7 +508,7 @@ class RagServiceTest {
         when(chunkRepository.findTopChunksByEmbedding(anyString(), anyInt(), eq(domainId))).thenReturn(rawDocs, rewriteDocs);
         when(cohereRerankService.rerank(anyString(), anyList(), anyInt())).thenAnswer(invocation -> invocation.getArgument(1));
         when(cohereRerankService.modelName()).thenReturn("local-rerank-fallback");
-        when(rewriteCandidateService.buildCandidates(eq(query), any(), eq(memories), eq(2), eq("compact_anchor"), eq(false), any()))
+        when(rewriteCandidateService.buildCandidates(eq(query), any(), eq(memories), eq(2), eq("compact_anchor"), eq(false), any(), isNull()))
                 .thenReturn(List.of(new RewriteDtos.CandidateTemplate("candidate-1", rewrittenQuery)));
         when(traceRepository.createRewriteCandidate(eq(onlineQueryId), eq(1), eq("candidate-1"), eq(rewrittenQuery), any(), any(), anyDouble(), any()))
                 .thenReturn(rewriteCandidateId);
@@ -532,7 +532,7 @@ class RagServiceTest {
         assertThat(executionRequestCaptor.getValue().memoryCandidates()).isEqualTo(memories);
         assertThat(executionRequestCaptor.getValue().rewriteQueryProfile()).isEqualTo("compact_anchor");
         assertThat(executionRequestCaptor.getValue().anchorInjectionEnabled()).isFalse();
-        verify(rewriteCandidateService).buildCandidates(eq(query), any(), eq(memories), eq(2), eq("compact_anchor"), eq(false), any());
+        verify(rewriteCandidateService).buildCandidates(eq(query), any(), eq(memories), eq(2), eq("compact_anchor"), eq(false), any(), isNull());
         verify(traceRepository).createRewriteCandidate(eq(onlineQueryId), eq(1), eq("candidate-1"), eq(rewrittenQuery), any(), any(), anyDouble(), any());
         verify(traceRepository).markRewriteCandidateAdopted(eq(rewriteCandidateId), eq(true), isNull());
         verifyCreateRewriteCandidatePersistence(
@@ -605,7 +605,7 @@ class RagServiceTest {
         when(chunkRepository.findTopChunksByEmbedding(anyString(), anyInt(), eq(domainId))).thenReturn(rawDocs, rewriteDocs);
         when(cohereRerankService.rerank(anyString(), anyList(), anyInt())).thenAnswer(invocation -> invocation.getArgument(1));
         when(cohereRerankService.modelName()).thenReturn("local-rerank-fallback");
-        when(rewriteCandidateService.buildCandidates(eq(query), any(), eq(memories), eq(2), eq("compact_anchor"), eq(true), any()))
+        when(rewriteCandidateService.buildCandidates(eq(query), any(), eq(memories), eq(2), eq("compact_anchor"), eq(true), any(), isNull()))
                 .thenReturn(List.of(new RewriteDtos.CandidateTemplate("anchor-aware", rewrittenQuery)));
         when(traceRepository.createRewriteCandidate(eq(onlineQueryId), eq(1), eq("anchor-aware"), eq(rewrittenQuery), any(), any(), anyDouble(), any()))
                 .thenReturn(rewriteCandidateId);
@@ -624,7 +624,7 @@ class RagServiceTest {
         assertThat(executionRequestCaptor.getValue().memoryCandidates()).isEqualTo(memories);
         assertThat(executionRequestCaptor.getValue().rewriteQueryProfile()).isEqualTo("compact_anchor");
         assertThat(executionRequestCaptor.getValue().anchorInjectionEnabled()).isTrue();
-        verify(rewriteCandidateService).buildCandidates(eq(query), any(), eq(memories), eq(2), eq("compact_anchor"), eq(true), any());
+        verify(rewriteCandidateService).buildCandidates(eq(query), any(), eq(memories), eq(2), eq("compact_anchor"), eq(true), any(), isNull());
         verify(traceRepository).createRewriteCandidate(eq(onlineQueryId), eq(1), eq("anchor-aware"), eq(rewrittenQuery), any(), any(), anyDouble(), any());
         verify(traceRepository).markRewriteCandidateAdopted(eq(rewriteCandidateId), eq(true), isNull());
         verifyCreateRewriteCandidatePersistence(
@@ -771,7 +771,7 @@ class RagServiceTest {
         verify(traceRepository).createOnlineQuery(eq(domainId), eq("session-1"), eq(query), any(), eq("agentic_multi_query"), eq(0.05d), any());
         verify(memoryRepository).findMemoryTopN(anyString(), anyInt(), eq("full_gating"), eq(domainId), eq(List.of("C")), eq(List.of(sourceGatingRunId)), eq(List.of(sourceGatingBatchId)));
         verify(chunkRepository, never()).findTopChunksByEmbedding(anyString(), anyInt(), any());
-        verify(rewriteCandidateService, never()).buildCandidates(anyString(), any(), anyList(), anyInt(), anyString(), anyBoolean(), any());
+        verify(rewriteCandidateService, never()).buildCandidates(anyString(), any(), anyList(), anyInt(), anyString(), anyBoolean(), any(), any());
         verify(ragTracePersistenceService, never()).persistRawOnlyTrace(any());
         verify(ragTracePersistenceService, never()).persistRewriteCandidateTrace(any());
         verify(ragTracePersistenceService, never()).createRewriteCandidateTrace(any());
@@ -964,7 +964,7 @@ class RagServiceTest {
         assertThat(router.path("metadata").path("memoryCandidatesAvailable").asBoolean()).isTrue();
 
         verify(chunkRepository, never()).findTopChunksByEmbedding(anyString(), anyInt(), any());
-        verify(rewriteCandidateService, never()).buildCandidates(anyString(), any(), anyList(), anyInt(), anyString(), anyBoolean(), any());
+        verify(rewriteCandidateService, never()).buildCandidates(anyString(), any(), anyList(), anyInt(), anyString(), anyBoolean(), any(), any());
         verify(ragTracePersistenceService, never()).persistOnlineQueryDecision(any());
         verify(ragTracePersistenceService, never()).mergeOnlineQueryMetadata(any());
     }

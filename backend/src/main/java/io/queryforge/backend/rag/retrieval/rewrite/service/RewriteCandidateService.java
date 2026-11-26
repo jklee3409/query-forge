@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.queryforge.backend.rag.provider.environment.model.ChatModelSettings;
 import io.queryforge.backend.rag.provider.environment.model.ChatModelSettings.Stage;
+import io.queryforge.backend.rag.provider.environment.model.RewriteModelSelection;
 import io.queryforge.backend.rag.provider.environment.service.RuntimeEnvService;
 import io.queryforge.backend.rag.provider.springai.gateway.SpringAiChatGateway;
 import io.queryforge.backend.rag.retrieval.memory.model.MemoryCandidate;
@@ -76,6 +77,15 @@ public class RewriteCandidateService {
                 anchorInjectionEnabled, domainContext, null);
     }
 
+    public List<CandidateTemplate> buildCandidates(
+            String rawQuery, JsonNode sessionContext, List<MemoryCandidate> memories, int candidateCount,
+            String rewriteQueryProfile, boolean anchorInjectionEnabled, JsonNode domainContext,
+            RewriteModelSelection modelSelection
+    ) {
+        return buildCandidates(rawQuery, sessionContext, memories, candidateCount, rewriteQueryProfile,
+                anchorInjectionEnabled, domainContext, modelSelection, null);
+    }
+
     public RewriteDtos.CandidateGeneration buildObservedCandidates(
             String rawQuery,
             JsonNode sessionContext,
@@ -85,10 +95,19 @@ public class RewriteCandidateService {
             boolean anchorInjectionEnabled,
             JsonNode domainContext
     ) {
+        return buildObservedCandidates(rawQuery, sessionContext, memories, candidateCount, rewriteQueryProfile,
+                anchorInjectionEnabled, domainContext, null);
+    }
+
+    public RewriteDtos.CandidateGeneration buildObservedCandidates(
+            String rawQuery, JsonNode sessionContext, List<MemoryCandidate> memories, int candidateCount,
+            String rewriteQueryProfile, boolean anchorInjectionEnabled, JsonNode domainContext,
+            RewriteModelSelection modelSelection
+    ) {
         long started = System.nanoTime();
         Observation observation = new Observation();
         List<CandidateTemplate> candidates = buildCandidates(rawQuery, sessionContext, memories, candidateCount,
-                rewriteQueryProfile, anchorInjectionEnabled, domainContext, observation);
+                rewriteQueryProfile, anchorInjectionEnabled, domainContext, modelSelection, observation);
         return new RewriteDtos.CandidateGeneration(candidates, new RewriteDtos.GenerationDiagnostics(
                 observation.attemptCount > 0, observation.succeeded, !observation.succeeded && !candidates.isEmpty(),
                 observation.attemptCount, observation.promptAssetId, observation.provider, observation.model,
@@ -104,6 +123,7 @@ public class RewriteCandidateService {
             String rewriteQueryProfile,
             boolean anchorInjectionEnabled,
             JsonNode domainContext,
+            RewriteModelSelection modelSelection,
             Observation observation
     ) {
         int limitedCount = Math.max(1, Math.min(candidateCount, 2));
@@ -116,7 +136,7 @@ public class RewriteCandidateService {
         if (observation != null) observation.promptAssetId = promptAsset.get().id();
         Optional<List<CandidateTemplate>> llmCandidates = requestLlmCandidates(
                 promptAsset.get(), rawQuery, sessionContext, memories, limitedCount,
-                rewriteQueryProfile, anchorInjectionEnabled, domainContext, observation
+                rewriteQueryProfile, anchorInjectionEnabled, domainContext, modelSelection, observation
         );
         if (observation != null) observation.succeeded = llmCandidates.isPresent();
         return llmCandidates.orElse(fallback);
@@ -186,22 +206,18 @@ public class RewriteCandidateService {
             String rewriteQueryProfile,
             boolean anchorInjectionEnabled,
             JsonNode domainContext,
+            RewriteModelSelection modelSelection,
             Observation observation
     ) {
-        String provider = ChatModelSettings.provider(runtimeEnvService);
-        Optional<List<CandidateTemplate>> springAiCandidates = requestSpringAiCandidates(
-                provider,
-                promptAsset,
-                rawQuery,
-                sessionContext,
-                memories,
-                candidateCount,
-                rewriteQueryProfile,
-                anchorInjectionEnabled,
-                domainContext, observation
-        );
-        if (springAiCandidates.isPresent()) {
-            return springAiCandidates;
+        String provider = modelSelection == null ? ChatModelSettings.provider(runtimeEnvService) : modelSelection.provider();
+        if (modelSelection == null) {
+            Optional<List<CandidateTemplate>> springAiCandidates = requestSpringAiCandidates(
+                    provider, promptAsset, rawQuery, sessionContext, memories, candidateCount, rewriteQueryProfile,
+                    anchorInjectionEnabled, domainContext, observation
+            );
+            if (springAiCandidates.isPresent()) {
+                return springAiCandidates;
+            }
         }
         if (provider.startsWith("openai")) {
             return requestOpenAiCandidates(
@@ -212,7 +228,7 @@ public class RewriteCandidateService {
                     candidateCount,
                     rewriteQueryProfile,
                     anchorInjectionEnabled,
-                    domainContext, observation
+                    domainContext, modelSelection, observation
             );
         }
         return requestGeminiCandidates(
@@ -223,7 +239,7 @@ public class RewriteCandidateService {
                 candidateCount,
                 rewriteQueryProfile,
                 anchorInjectionEnabled,
-                domainContext, observation
+                domainContext, modelSelection, observation
         );
     }
 
@@ -267,18 +283,19 @@ public class RewriteCandidateService {
             String rewriteQueryProfile,
             boolean anchorInjectionEnabled,
             JsonNode domainContext,
+            RewriteModelSelection modelSelection,
             Observation observation
     ) {
-        String apiKey = firstNonBlank(
+        String apiKey = modelSelection == null ? firstNonBlank(
                 runtimeEnvService.get("QUERY_FORGE_GEMINI_API_KEY"),
                 runtimeEnvService.get("GEMINI_API_KEY"),
                 runtimeEnvService.get("GOOGLE_API_KEY")
-        );
+        ) : modelSelection.apiKey(runtimeEnvService::get);
         if (apiKey.isBlank()) {
             return Optional.empty();
         }
         ChatModelSettings settings = ChatModelSettings.direct(runtimeEnvService, Stage.REWRITE, false);
-        String model = settings.model();
+        String model = modelSelection == null ? settings.model() : modelSelection.model();
         try {
             ObjectNode payload = objectMapper.createObjectNode();
             ObjectNode systemInstruction = payload.putObject("systemInstruction");
@@ -334,14 +351,16 @@ public class RewriteCandidateService {
             String rewriteQueryProfile,
             boolean anchorInjectionEnabled,
             JsonNode domainContext,
+            RewriteModelSelection modelSelection,
             Observation observation
     ) {
-        String apiKey = runtimeEnvService.getOrDefault("OPENAI_API_KEY", "").trim();
+        String apiKey = modelSelection == null ? runtimeEnvService.getOrDefault("OPENAI_API_KEY", "").trim()
+                : modelSelection.apiKey(runtimeEnvService::get);
         if (apiKey.isBlank()) {
             return Optional.empty();
         }
         ChatModelSettings settings = ChatModelSettings.direct(runtimeEnvService, Stage.REWRITE, true);
-        String model = settings.model();
+        String model = modelSelection == null ? settings.model() : modelSelection.model();
         try {
             ObjectNode payload = objectMapper.createObjectNode();
             payload.put("model", model);

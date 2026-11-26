@@ -2,10 +2,12 @@ package io.queryforge.backend.rag.eval.retrieval.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.queryforge.backend.admin.console.runtime.service.AdminRuntimeOptionsService;
 import io.queryforge.backend.rag.chat.answer.service.ChatAnswerService;
 import io.queryforge.backend.rag.chat.service.RagService;
 import io.queryforge.backend.rag.eval.retrieval.dto.RagRetrievalEvalDtos;
 import io.queryforge.backend.rag.eval.retrieval.exception.RagRetrievalEvalException;
+import io.queryforge.backend.rag.provider.environment.model.RewriteModelSelection;
 import io.queryforge.backend.rag.retrieval.agentic.dto.AgenticExecutionDtos;
 import io.queryforge.backend.rag.retrieval.agentic.planning.dto.AgenticPlanningDtos;
 import io.queryforge.backend.rag.retrieval.agentic.service.AgenticRetrievalService;
@@ -31,6 +33,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
@@ -50,8 +53,11 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
@@ -93,6 +99,8 @@ class RagRetrievalEvalServiceTest {
     private RagRetrievalExecutionService ragRetrievalExecutionService;
     @Mock
     private AgenticRetrievalService agenticRetrievalService;
+    @Mock
+    private AdminRuntimeOptionsService runtimeOptionsService;
 
     private RagRetrievalEvalService service;
 
@@ -106,7 +114,7 @@ class RagRetrievalEvalServiceTest {
                 ragRetrievalExecutionService,
                 agenticRetrievalService,
                 objectMapper,
-                new EvalRuntimeConfigService(objectMapper)
+                new EvalRuntimeConfigService(objectMapper, runtimeOptionsService)
         );
     }
 
@@ -116,7 +124,9 @@ class RagRetrievalEvalServiceTest {
         var raw = retrieval(QUERY, List.of(doc("second", .8), doc("first", .6)), .4);
         when(ragRetrievalExecutionService.executeRawRetrieval(any(), eq(0.0d))).thenReturn(raw);
 
-        var response = service.execute(officialRequest("raw_only", objectMapper.createObjectNode()));
+        var response = service.execute(officialRequest("raw_only", objectMapper.createObjectNode()
+                .put("llm_rewrite_model", "unused-model")
+                .put("source_gating_batch_id", "unused-snapshot")));
 
         assertThat(response.retrievedChunkIds()).containsExactly("second", "first");
         assertThat(response.persisted()).isFalse();
@@ -126,7 +136,42 @@ class RagRetrievalEvalServiceTest {
         var snapshot = response.trace().retrievalTrace().path("snapshot");
         assertThat(snapshot.path("sourceGatingBatchIds")).isEqualTo(objectMapper.createArrayNode());
         assertThat(snapshot.path("sourceGatingRunIds")).isEqualTo(objectMapper.createArrayNode());
-        verify(ragRetrievalExecutionService, never()).executeObservedRewrite(any());
+        verify(ragRetrievalExecutionService, never()).executeObservedRewrite(any(), any());
+        verifyNoInteractions(runtimeOptionsService);
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"batch-only", "run-only"})
+    void officialRewriteRequiresExplicitBatchAndRun(String identity) {
+        when(chatRuntimeConfigService.getConfig(DOMAIN_ID)).thenReturn(config());
+        var runtime = objectMapper.createObjectNode();
+        if ("batch-only".equals(identity)) {
+            runtime.put("source_gating_batch_id", UUID.randomUUID().toString());
+        } else if ("run-only".equals(identity)) {
+            runtime.put("source_gating_run_id", UUID.randomUUID().toString());
+        } else if (identity != null) {
+            runtime.putArray("source_gating_batch_ids");
+            runtime.putArray("source_gating_run_ids");
+        }
+
+        assertEvalError(officialRequest("selective_rewrite", runtime),
+                "invalid_eval_snapshot", "official rewrite evaluation requires explicit gating batch and run identifiers");
+        verifyNoInteractions(chatReadinessService, domainScopedRetrievalService, ragRetrievalExecutionService);
+    }
+
+    @Test
+    void officialRewriteRejectsUnreadySnapshotBeforeEmbedding() {
+        when(chatRuntimeConfigService.getConfig(DOMAIN_ID)).thenReturn(config());
+        var unready = mock(ChatReadinessDtos.ChatDomainReadinessResponse.class);
+        when(unready.activeConfigPresent()).thenReturn(true);
+        String reason = "config source_gating_run_ids do not match selected snapshots";
+        when(unready.blockingReasons()).thenReturn(List.of(reason));
+        when(chatReadinessService.evaluateReadiness(any())).thenReturn(unready);
+
+        assertEvalError(officialRequest("selective_rewrite", explicitSnapshot()),
+                "eval_snapshot_not_ready", reason);
+        verifyNoInteractions(domainScopedRetrievalService, ragRetrievalExecutionService);
     }
 
     @ParameterizedTest
@@ -142,7 +187,9 @@ class RagRetrievalEvalServiceTest {
                 List.of(), new RewriteDtos.GenerationDiagnostics(true, true, false, 1,
                 "prompt.md", "openai", "actual-model", null, 3), objectMapper.createArrayNode()
         );
-        when(ragRetrievalExecutionService.executeObservedRewrite(any())).thenReturn(
+        var rewriteModel = new RewriteModelSelection("openai", "gpt-4.1-mini");
+        when(runtimeOptionsService.resolveRewriteModel(eq(rewriteModel.model()), isNull())).thenReturn(rewriteModel);
+        when(ragRetrievalExecutionService.executeObservedRewrite(any(), eq(rewriteModel))).thenReturn(
                 new RagRetrievalExecutionService.ObservedRewrite(new RetrievalExecutionDtos.RewriteExecutionResult(
                         List.of(candidate), false, 9
                 ), generation)
@@ -152,6 +199,8 @@ class RagRetrievalEvalServiceTest {
         var runtime = objectMapper.createObjectNode()
                 .put("source_gating_batch_id", batch.toString())
                 .put("source_gating_run_id", run.toString())
+                .put("llm_model", "gemini-2.5-flash-lite")
+                .put("llm_rewrite_model", rewriteModel.model())
                 .put("rewrite_anchor_injection_enabled", false);
 
         var response = service.execute(officialRequest("selective_rewrite", runtime));
@@ -192,13 +241,13 @@ class RagRetrievalEvalServiceTest {
                         "prompt.md", null, null, attempted ? "provider_response_unusable" : "provider_unavailable", 3),
                 null
         );
-        when(ragRetrievalExecutionService.executeObservedRewrite(any())).thenReturn(
+        when(ragRetrievalExecutionService.executeObservedRewrite(any(), isNull())).thenReturn(
                 new RagRetrievalExecutionService.ObservedRewrite(new RetrievalExecutionDtos.RewriteExecutionResult(
                         List.of(), true, 9
                 ), generation)
         );
 
-        var response = service.execute(officialRequest("anchor_aware_rewrite", objectMapper.createObjectNode()));
+        var response = service.execute(officialRequest("anchor_aware_rewrite", explicitSnapshot()));
 
         assertThat(response.retrievedChunkIds()).containsExactly("raw");
         assertThat(response.finalQuery()).isEqualTo(QUERY);
@@ -222,6 +271,12 @@ class RagRetrievalEvalServiceTest {
         return new RagRetrievalEvalDtos.RagRetrievalEvalRequest(
                 DOMAIN_ID, QUERY, mode, null, null, null, true, true, false, runtime
         );
+    }
+
+    private ObjectNode explicitSnapshot() {
+        return objectMapper.createObjectNode()
+                .put("source_gating_batch_id", UUID.randomUUID().toString())
+                .put("source_gating_run_id", UUID.randomUUID().toString());
     }
 
     @Test
@@ -342,14 +397,14 @@ class RagRetrievalEvalServiceTest {
         assertThat(response.warnings()).isEmpty();
         assertThat(response.persisted()).isFalse();
         assertThat(response.persistPolicy()).isEqualTo(RagPersistPolicy.NONE);
-        verify(ragRetrievalExecutionService, never()).executeRewrite(any());
+        verify(ragRetrievalExecutionService, never()).executeRewrite(any(), isNull());
     }
 
     @Test
     void agenticExecutesWithRecordedRerankLimitAndRewriteSettingsWhenTopKIsPresent() {
         givenRuntime();
         givenMemoryCandidates(List.of());
-        when(agenticRetrievalService.execute(any())).thenReturn(agenticResult(List.of(doc("chunk", 0.91d))));
+        when(agenticRetrievalService.execute(any(), isNull())).thenReturn(agenticResult(List.of(doc("chunk", 0.91d))));
         var experimentConfig = objectMapper.createObjectNode()
                 .put("retrieval_top_k", 12)
                 .put("rerank_top_n", 4)
@@ -362,7 +417,7 @@ class RagRetrievalEvalServiceTest {
         ));
 
         var captor = ArgumentCaptor.forClass(AgenticExecutionDtos.AgenticExecutionRequest.class);
-        verify(agenticRetrievalService).execute(captor.capture());
+        verify(agenticRetrievalService).execute(captor.capture(), isNull());
         var execution = captor.getValue();
         assertThat(execution.settings().retrievalTopK()).isEqualTo(12);
         assertThat(execution.settings().rerankTopN()).isEqualTo(4);
@@ -406,14 +461,14 @@ class RagRetrievalEvalServiceTest {
         var expectedBatchIds = "empty".equals(listInput) ? List.of(requestedBatch) : base.sourceGatingBatchIds();
         var expectedRunIds = "empty".equals(listInput) ? List.of(requestedRun) : base.sourceGatingRunIds();
         givenMemoryCandidates(List.of());
-        when(agenticRetrievalService.execute(any())).thenReturn(agenticResult(List.of(doc("chunk", 0.91d))));
+        when(agenticRetrievalService.execute(any(), isNull())).thenReturn(agenticResult(List.of(doc("chunk", 0.91d))));
 
         service.execute(new RagRetrievalEvalDtos.RagRetrievalEvalRequest(
                 DOMAIN_ID, QUERY, "agentic_multi_query", null, null, null, null, null, null, runtime
         ));
 
         var captor = ArgumentCaptor.forClass(AgenticExecutionDtos.AgenticExecutionRequest.class);
-        verify(agenticRetrievalService).execute(captor.capture());
+        verify(agenticRetrievalService).execute(captor.capture(), isNull());
         var execution = captor.getValue();
         assertThat(execution.config().sourceGatingBatchId()).isEqualTo(requestedBatch);
         assertThat(execution.config().sourceGatingRunId()).isEqualTo(requestedRun);
@@ -445,7 +500,7 @@ class RagRetrievalEvalServiceTest {
         )))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("rewriteCandidateCount must be between 1 and 2");
-        verify(ragRetrievalExecutionService, never()).executeRewrite(any());
+        verify(ragRetrievalExecutionService, never()).executeRewrite(any(), isNull());
     }
 
     @Test
@@ -581,14 +636,14 @@ class RagRetrievalEvalServiceTest {
         List<MemoryCandidate> memories = List.of(memory());
         List<RetrievalDoc> docs = List.of(doc("chunk-selective", 0.93d));
         givenMemoryCandidates(memories);
-        when(ragRetrievalExecutionService.executeRewrite(any()))
+        when(ragRetrievalExecutionService.executeRewrite(any(), isNull()))
                 .thenReturn(rewriteResult("rewritten query", docs, false));
 
         RagRetrievalEvalDtos.RagRetrievalEvalResponse response = service.execute(request("selective_rewrite", null, null));
 
         ArgumentCaptor<RetrievalExecutionDtos.RewriteExecutionRequest> captor =
                 ArgumentCaptor.forClass(RetrievalExecutionDtos.RewriteExecutionRequest.class);
-        verify(ragRetrievalExecutionService).executeRewrite(captor.capture());
+        verify(ragRetrievalExecutionService).executeRewrite(captor.capture(), isNull());
         assertThat(captor.getValue().anchorInjectionEnabled()).isFalse();
         assertThat(captor.getValue().rawQuery()).isEqualTo(QUERY);
         assertThat(captor.getValue().memoryCandidates()).isEqualTo(memories);
@@ -607,14 +662,14 @@ class RagRetrievalEvalServiceTest {
         givenMemoryCandidates(List.of());
         var earlier = candidate(1, "earlier candidate", List.of(doc("chunk-earlier", 0.25d)), 0.25d);
         var later = candidate(2, "later candidate", List.of(doc("chunk-later", 0.25d)), 0.25d);
-        when(ragRetrievalExecutionService.executeRewrite(any()))
+        when(ragRetrievalExecutionService.executeRewrite(any(), isNull()))
                 .thenReturn(new RetrievalExecutionDtos.RewriteExecutionResult(List.of(later, earlier), false, 12L));
 
         var response = service.execute(request("selective_rewrite", null, null));
 
         assertThat(response.finalQuery()).isEqualTo("earlier candidate");
         assertThat(response.retrievedChunkIds()).containsExactly("chunk-earlier");
-        verify(ragRetrievalExecutionService).executeRewrite(any());
+        verify(ragRetrievalExecutionService).executeRewrite(any(), isNull());
         verifyNoMoreInteractions(ragRetrievalExecutionService);
     }
 
@@ -622,7 +677,7 @@ class RagRetrievalEvalServiceTest {
     void legacySelectiveEvalKeepsOriginalQueryWithAnEmptyResultWhenNoCandidateExists() {
         givenRuntime();
         givenMemoryCandidates(List.of());
-        when(ragRetrievalExecutionService.executeRewrite(any()))
+        when(ragRetrievalExecutionService.executeRewrite(any(), isNull()))
                 .thenReturn(new RetrievalExecutionDtos.RewriteExecutionResult(List.of(), false, 12L));
 
         var response = service.execute(request("selective_rewrite", null, null));
@@ -631,7 +686,7 @@ class RagRetrievalEvalServiceTest {
         assertThat(response.retrievedChunkIds()).isEmpty();
         assertThat(response.warnings())
                 .containsExactly("rewrite execution returned no candidates; retrievedChunkIds is empty");
-        verify(ragRetrievalExecutionService).executeRewrite(any());
+        verify(ragRetrievalExecutionService).executeRewrite(any(), isNull());
         verifyNoMoreInteractions(ragRetrievalExecutionService);
     }
 
@@ -641,14 +696,14 @@ class RagRetrievalEvalServiceTest {
         List<MemoryCandidate> memories = List.of(memory());
         List<RetrievalDoc> docs = List.of(doc("chunk-anchor", 0.95d));
         givenMemoryCandidates(memories);
-        when(ragRetrievalExecutionService.executeRewrite(any()))
+        when(ragRetrievalExecutionService.executeRewrite(any(), isNull()))
                 .thenReturn(rewriteResult("anchored query", docs, true));
 
         RagRetrievalEvalDtos.RagRetrievalEvalResponse response = service.execute(request("anchor_aware_rewrite", null, null));
 
         ArgumentCaptor<RetrievalExecutionDtos.RewriteExecutionRequest> captor =
                 ArgumentCaptor.forClass(RetrievalExecutionDtos.RewriteExecutionRequest.class);
-        verify(ragRetrievalExecutionService).executeRewrite(captor.capture());
+        verify(ragRetrievalExecutionService).executeRewrite(captor.capture(), isNull());
         assertThat(captor.getValue().anchorInjectionEnabled()).isTrue();
         assertThat(captor.getValue().rawQuery()).isEqualTo(QUERY);
         assertThat(captor.getValue().memoryCandidates()).isEqualTo(memories);
@@ -667,13 +722,13 @@ class RagRetrievalEvalServiceTest {
         List<MemoryCandidate> memories = List.of(memory());
         givenMemoryCandidates(memories);
         when(queryStrategyRouter.route(any())).thenReturn(routeDecision(QueryStrategy.SYNTHETIC_SELECTIVE_REWRITE));
-        when(ragRetrievalExecutionService.executeRewrite(any()))
+        when(ragRetrievalExecutionService.executeRewrite(any(), isNull()))
                 .thenReturn(rewriteResult("router rewrite", List.of(doc("chunk-router", 0.88d)), false));
 
         RagRetrievalEvalDtos.RagRetrievalEvalResponse response = service.execute(request(null, null, null));
 
         verify(queryStrategyRouter).route(any());
-        verify(ragRetrievalExecutionService).executeRewrite(any());
+        verify(ragRetrievalExecutionService).executeRewrite(any(), isNull());
         assertThat(response.forcedMode()).isEqualTo("strategy_router");
         assertThat(response.selectedMode()).isEqualTo("selective_rewrite");
         assertThat(response.retrievedChunkIds()).containsExactly("chunk-router");
@@ -684,28 +739,28 @@ class RagRetrievalEvalServiceTest {
         givenRuntime();
         givenMemoryCandidates(List.of(memory()));
         when(queryStrategyRouter.route(any())).thenReturn(routeDecision(QueryStrategy.AGENTIC_MULTI_QUERY));
-        when(agenticRetrievalService.execute(any()))
+        when(agenticRetrievalService.execute(any(), isNull()))
                 .thenReturn(agenticResult(List.of(doc("chunk-agentic-router", 0.89d))));
 
         RagRetrievalEvalDtos.RagRetrievalEvalResponse response = service.execute(request(null, null, null));
 
         ArgumentCaptor<AgenticExecutionDtos.AgenticExecutionRequest> captor =
                 ArgumentCaptor.forClass(AgenticExecutionDtos.AgenticExecutionRequest.class);
-        verify(agenticRetrievalService).execute(captor.capture());
+        verify(agenticRetrievalService).execute(captor.capture(), isNull());
         assertThat(captor.getValue().persistPolicy()).isEqualTo(RagPersistPolicy.NONE);
         assertThat(captor.getValue().onlineQueryId()).isNull();
         assertThat(response.forcedMode()).isEqualTo("strategy_router");
         assertThat(response.selectedMode()).isEqualTo("agentic_multi_query");
         assertThat(response.retrievedChunkIds()).containsExactly("chunk-agentic-router");
         verify(ragRetrievalExecutionService, never()).executeRawOnly(any());
-        verify(ragRetrievalExecutionService, never()).executeRewrite(any());
+        verify(ragRetrievalExecutionService, never()).executeRewrite(any(), isNull());
     }
 
     @Test
     void forcedAgenticMultiQueryRunsNoWriteAgenticEval() {
         givenRuntime();
         givenMemoryCandidates(List.of(memory()));
-        when(agenticRetrievalService.execute(any()))
+        when(agenticRetrievalService.execute(any(), isNull()))
                 .thenReturn(agenticResult(List.of(doc("chunk-agentic", 0.91d))));
 
         RagRetrievalEvalDtos.RagRetrievalEvalResponse response =
@@ -713,11 +768,50 @@ class RagRetrievalEvalServiceTest {
 
         ArgumentCaptor<AgenticExecutionDtos.AgenticExecutionRequest> captor =
                 ArgumentCaptor.forClass(AgenticExecutionDtos.AgenticExecutionRequest.class);
-        verify(agenticRetrievalService).execute(captor.capture());
+        verify(agenticRetrievalService).execute(captor.capture(), isNull());
         assertThat(captor.getValue().persistPolicy()).isEqualTo(RagPersistPolicy.NONE);
         assertThat(captor.getValue().onlineQueryId()).isNull();
         assertThat(response.selectedMode()).isEqualTo("agentic_multi_query");
         assertThat(response.retrievedChunkIds()).containsExactly("chunk-agentic");
+    }
+
+    @Test
+    void agenticUsesRecordedTopLevelLimitsAndRewriteModel() {
+        givenRuntime();
+        givenMemoryCandidates(List.of(memory()));
+        var model = new RewriteModelSelection("gemini", "gemini-2.5-flash");
+        when(runtimeOptionsService.resolveRewriteModel(eq(model.model()), isNull())).thenReturn(model);
+        when(agenticRetrievalService.execute(any(), eq(model)))
+                .thenReturn(agenticResult(List.of(doc("chunk-agentic", 0.91d))));
+        var runtime = objectMapper.createObjectNode()
+                .put("agentic_max_subqueries", 2)
+                .put("agentic_rrf_k", 83)
+                .put("llm_model", model.model());
+        runtime.putObject("metadata").put("agenticMaxSubqueries", 4).put("agenticRrfK", 60);
+
+        service.execute(new RagRetrievalEvalDtos.RagRetrievalEvalRequest(
+                DOMAIN_ID, QUERY, "agentic_multi_query", null, null, null, true, true, false, runtime
+        ));
+
+        var captor = ArgumentCaptor.forClass(AgenticExecutionDtos.AgenticExecutionRequest.class);
+        verify(agenticRetrievalService).execute(captor.capture(), eq(model));
+        assertThat(captor.getValue().maxSubqueries()).isEqualTo(2);
+        assertThat(captor.getValue().rrfK()).isEqualTo(83);
+        assertThat(captor.getValue().persistPolicy()).isEqualTo(RagPersistPolicy.NONE);
+    }
+
+    @Test
+    void rejectsOutOfCatalogRewriteModelBeforeProviderOrSearch() {
+        when(chatRuntimeConfigService.getConfig(DOMAIN_ID)).thenReturn(config());
+        when(chatReadinessService.evaluateReadiness(any())).thenReturn(readiness());
+        String reason = "llm_model is not allowed by catalog: invalid-model";
+        when(runtimeOptionsService.resolveRewriteModel(eq("invalid-model"), isNull()))
+                .thenThrow(new IllegalArgumentException(reason));
+        var runtime = explicitSnapshot().put("llm_rewrite_model", "invalid-model");
+
+        assertEvalError(officialRequest("selective_rewrite", runtime), "invalid_eval_rewrite_model", reason);
+        verify(domainScopedRetrievalService, never()).embeddingLiteral(any(), any());
+        verifyNoInteractions(ragRetrievalExecutionService);
     }
 
     @Test

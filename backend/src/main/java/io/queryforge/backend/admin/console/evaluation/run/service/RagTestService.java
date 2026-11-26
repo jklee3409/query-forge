@@ -496,7 +496,13 @@ public class RagTestService {
             sourceGatingRunId.ifPresent(uuid -> config.put("source_gating_run_id", uuid.toString()));
         }
 
-        rewriteLlmPreflight.validateRewriteStageLlmConfig(config, rewriteEnabled);
+        if (rewriteEnabled) {
+            var rewriteModel = runtimeOptionsService.resolveRewriteModel(
+                    asTrimmedString(config.get("llm_rewrite_model")), runtimeCatalog
+            );
+            rewriteLlmPreflight.validateRewriteStageLlmConfig(rewriteModel);
+            config.put("llm_rewrite_provider", rewriteModel.provider());
+        }
         JsonNode methodCodesNode = objectMapper.valueToTree(methodCodes);
         JsonNode batchIdsNode = objectMapper.valueToTree(batchIds);
         UUID runId = ragTestRunRepository.createRagTestRun(

@@ -3,8 +3,10 @@ package io.queryforge.backend.rag.eval.retrieval.service;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.queryforge.backend.admin.console.runtime.service.AdminRuntimeOptionsService;
 import io.queryforge.backend.rag.eval.retrieval.dto.RagRetrievalEvalDtos;
 import io.queryforge.backend.rag.eval.retrieval.exception.RagRetrievalEvalException;
+import io.queryforge.backend.rag.provider.environment.model.RewriteModelSelection;
 import io.queryforge.backend.rag.retrieval.agentic.dto.AgenticRetrievalLimits;
 import io.queryforge.backend.rag.runtime.configuration.dto.ChatConfigDtos;
 import io.queryforge.backend.rag.runtime.configuration.model.RagExecutionSettings;
@@ -30,6 +32,7 @@ import static io.queryforge.backend.rag.runtime.configuration.model.RagExecution
 class EvalRuntimeConfigService {
 
     private final ObjectMapper objectMapper;
+    private final AdminRuntimeOptionsService runtimeOptionsService;
 
     static boolean isOfficialV2(RagRetrievalEvalDtos.RagRetrievalEvalRequest request) {
         JsonNode version = request.runtimeConfig() == null ? null : request.runtimeConfig().get("eval_policy_version");
@@ -131,7 +134,7 @@ class EvalRuntimeConfigService {
             mode = request.forcedMode();
             SnapshotIds snapshots = "raw_only".equals(mode)
                     ? new SnapshotIds(List.of(), List.of())
-                    : officialSnapshotIds(runtime, sourceGatingBatchIds, sourceGatingRunIds);
+                    : officialSnapshotIds(runtime);
             sourceGatingBatchIds = snapshots.batchIds();
             sourceGatingRunIds = snapshots.runIds();
             sourceGatingBatchId = sourceGatingBatchIds.isEmpty() ? null : sourceGatingBatchIds.getFirst();
@@ -190,20 +193,20 @@ class EvalRuntimeConfigService {
         return new RuntimeEvalContext(config, readiness, settings);
     }
 
-    private SnapshotIds officialSnapshotIds(JsonNode runtime, List<UUID> defaultBatches, List<UUID> defaultRuns) {
-        String[] batchListKeys = {"sourceGatingBatchIds", "source_gating_batch_ids"};
-        String[] batchKeys = {"sourceGatingBatchId", "source_gating_batch_id", "snapshot_id"};
-        String[] runListKeys = {"sourceGatingRunIds", "source_gating_run_ids"};
-        String[] runKeys = {"sourceGatingRunId", "source_gating_run_id"};
-        JsonNode batchList = override(runtime, batchListKeys);
-        JsonNode runList = override(runtime, runListKeys);
-        JsonNode batchId = override(runtime, batchKeys);
-        JsonNode runId = override(runtime, runKeys);
-        if (batchList == null && runList == null && batchId == null && runId == null) {
-            return new SnapshotIds(defaultBatches, defaultRuns);
+    private SnapshotIds officialSnapshotIds(JsonNode runtime) {
+        List<UUID> batchIds = snapshotIds(
+                override(runtime, "sourceGatingBatchIds", "source_gating_batch_ids"),
+                override(runtime, "sourceGatingBatchId", "source_gating_batch_id", "snapshot_id")
+        );
+        List<UUID> runIds = snapshotIds(
+                override(runtime, "sourceGatingRunIds", "source_gating_run_ids"),
+                override(runtime, "sourceGatingRunId", "source_gating_run_id")
+        );
+        if (batchIds.isEmpty() || runIds.isEmpty()) {
+            throw new RagRetrievalEvalException("invalid_eval_snapshot",
+                    "official rewrite evaluation requires explicit gating batch and run identifiers");
         }
-        // Explicit overrides never intersect with the active chat snapshot.
-        return new SnapshotIds(snapshotIds(batchList, batchId), snapshotIds(runList, runId));
+        return new SnapshotIds(batchIds, runIds);
     }
 
     private List<UUID> snapshotIds(JsonNode ids, JsonNode id) {
@@ -456,10 +459,29 @@ class EvalRuntimeConfigService {
         return nonNullList(fallback);
     }
 
-    static AgenticRetrievalLimits agenticSettings(JsonNode metadata) {
-        int maxSubqueries = intValue(metadata, AgenticRetrievalLimits.DEFAULT_EVAL_MAX_SUBQUERIES, "agenticMaxSubqueries", "agentic_max_subqueries", "strategyRouterAgenticMaxSubqueries", "strategy_router_agentic_max_subqueries");
-        int rrfK = intValue(metadata, AgenticRetrievalLimits.DEFAULT_RRF_K, "agenticRrfK", "agentic_rrf_k", "rrfK", "rrf_k");
+    AgenticRetrievalLimits agenticSettings(JsonNode runtime, JsonNode metadata) {
+        JsonNode overrides = firstObject(runtime, "metadata", "metadata_json");
+        int maxSubqueries = agenticLimit(runtime, overrides, metadata, AgenticRetrievalLimits.DEFAULT_EVAL_MAX_SUBQUERIES,
+                "agenticMaxSubqueries", "agentic_max_subqueries", "strategyRouterAgenticMaxSubqueries", "strategy_router_agentic_max_subqueries");
+        int rrfK = agenticLimit(runtime, overrides, metadata, AgenticRetrievalLimits.DEFAULT_RRF_K,
+                "agenticRrfK", "agentic_rrf_k", "rrfK", "rrf_k");
         return new AgenticRetrievalLimits(maxSubqueries, rrfK);
+    }
+
+    private int agenticLimit(JsonNode runtime, JsonNode overrides, JsonNode metadata, int fallback, String... keys) {
+        return intValue(runtime, intValue(overrides, intValue(metadata, fallback, keys), keys), keys);
+    }
+
+    RewriteModelSelection rewriteModel(JsonNode runtime) {
+        String model = textValue(runtime, null, "llm_rewrite_model", "llm_model");
+        if (model == null) {
+            return null;
+        }
+        try {
+            return runtimeOptionsService.resolveRewriteModel(model, runtimeOptionsService.loadRuntimeCatalog());
+        } catch (IllegalArgumentException exception) {
+            throw new RagRetrievalEvalException("invalid_eval_rewrite_model", exception.getMessage());
+        }
     }
 
     record RuntimeEvalContext(

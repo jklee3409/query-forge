@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import io.queryforge.backend.rag.chat.answer.service.ChatAnswerService;
+import io.queryforge.backend.rag.provider.environment.model.RewriteModelSelection;
 import io.queryforge.backend.rag.provider.environment.service.RuntimeEnvService;
 import io.queryforge.backend.rag.provider.springai.gateway.SpringAiChatGateway;
 import io.queryforge.backend.rag.retrieval.agentic.planning.service.AgenticQueryPlannerService;
@@ -32,6 +33,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class ProviderRequestContractTest {
@@ -77,6 +79,31 @@ class ProviderRequestContractTest {
                 .isEqualTo("How do filters work?");
         assertThat(userMessage.path("rewrite_query_profile").asText()).isEqualTo("detailed_intent");
         assertThat(userMessage.at("/candidate_policy/anchor_hints_allowed").asBoolean()).isTrue();
+    }
+
+    @Test
+    void explicitRewriteModelUsesItsProviderAndServerCredentials() throws Exception {
+        var environment = provider(200, """
+                {"candidates":[{"query":"Order filter chain","label":"expanded"}]}
+                """);
+        when(environment.get("QUERY_FORGE_LLM_PROVIDER")).thenReturn("gemini");
+        when(environment.get("QUERY_FORGE_LLM_REWRITE_API_KEY")).thenReturn("gemini-only-key");
+        Path rewriteDirectory = Files.createDirectory(promptRoot.resolve("rewrite"));
+        Files.writeString(rewriteDirectory.resolve("selective_rewrite_detailed_intent_v1.md"), "Return JSON candidates");
+        var gateway = mock(SpringAiChatGateway.class);
+        var service = new RewriteCandidateService(mapper, environment, gateway);
+
+        var generation = service.buildObservedCandidates(
+                RAW_QUERY, mapper.createObjectNode(), List.of(), 1, "detailed_intent", false, mapper.createObjectNode(),
+                new RewriteModelSelection("openai", "gpt-4.1-mini")
+        );
+
+        assertThat(generation.candidates()).containsExactly(new CandidateTemplate("expanded", "Order filter chain"));
+        assertThat(generation.diagnostics().provider()).isEqualTo("openai");
+        assertThat(generation.diagnostics().model()).isEqualTo("gpt-4.1-mini");
+        assertThat(generation.diagnostics().attemptCount()).isEqualTo(1);
+        openAiRequest("gpt-4.1-mini", 0.2);
+        verifyNoInteractions(gateway);
     }
 
     @Test

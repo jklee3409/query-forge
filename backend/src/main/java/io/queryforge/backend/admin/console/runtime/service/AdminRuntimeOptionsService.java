@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.queryforge.backend.admin.console.runtime.dto.AdminRuntimeOptionsDtos.RuntimeCatalog;
 import io.queryforge.backend.admin.console.runtime.dto.AdminRuntimeOptionsDtos.RuntimeOptionMetadata;
 import io.queryforge.backend.admin.console.runtime.dto.AdminRuntimeOptionsDtos;
+import io.queryforge.backend.rag.provider.environment.model.RewriteModelSelection;
 import io.queryforge.backend.rag.runtime.configuration.model.RagExecutionSettings;
 import io.queryforge.backend.rag.runtime.configuration.model.RagExecutionSettings.Parameter;
 import lombok.RequiredArgsConstructor;
@@ -591,6 +592,15 @@ public class AdminRuntimeOptionsService {
                 );
             }
         }
+    }
+
+    public RewriteModelSelection resolveRewriteModel(String model, RuntimeCatalog catalog) {
+        validateLlmModelSelection(model, catalog);
+        RuntimeOptionMetadata option = catalog.findLlmModel(model);
+        if (catalog.findLlmProvider(option.provider()) == null) {
+            throw new IllegalArgumentException("llm_model has no registered provider in the catalog: " + model);
+        }
+        return new RewriteModelSelection(option.provider(), option.code());
     }
 
     public void validateRewriteFailurePolicySelection(String policy, RuntimeCatalog catalog) {

@@ -168,7 +168,7 @@ class AgenticRetrievalServiceTest {
         verify(agenticTracePersistenceService, never()).createAgenticRewriteCandidateTrace(any());
         verify(agenticTracePersistenceService, never()).markAgenticRewriteCandidateAdopted(any());
         verify(memoryRepository, never()).findMemoryTopN(anyString(), anyInt(), anyString(), any(), anyList(), anyList(), anyList());
-        verify(rewriteCandidateService, never()).buildCandidates(anyString(), any(), anyList(), anyInt(), anyString(), anyBoolean(), any());
+        verify(rewriteCandidateService, never()).buildCandidates(anyString(), any(), anyList(), anyInt(), anyString(), anyBoolean(), any(), any());
         verifyNoOnlineRootAnswerDecisionOrLogWrites();
     }
 
@@ -216,7 +216,7 @@ class AgenticRetrievalServiceTest {
         when(memoryRepository.findMemoryTopN(anyString(), anyInt(), eq("full_gating"), eq(domainId), anyList(), anyList(), anyList()))
                 .thenReturn(List.of(memoryCandidate()));
         when(cohereRerankService.rerank(anyString(), anyList(), anyInt())).thenAnswer(invocation -> invocation.getArgument(1));
-        when(rewriteCandidateService.buildCandidates(anyString(), any(), anyList(), anyInt(), anyString(), anyBoolean(), any()))
+        when(rewriteCandidateService.buildCandidates(anyString(), any(), anyList(), anyInt(), anyString(), anyBoolean(), any(), isNull()))
                 .thenReturn(List.of(new RewriteDtos.CandidateTemplate(
                         "candidate-1",
                         "FilterChainProxy SecurityFilterChain order"
@@ -346,7 +346,7 @@ class AgenticRetrievalServiceTest {
         when(memoryRepository.findMemoryTopN(anyString(), anyInt(), eq("full_gating"), eq(domainId), anyList(), anyList(), anyList()))
                 .thenReturn(List.of(memoryCandidate()));
         when(cohereRerankService.rerank(anyString(), anyList(), anyInt())).thenAnswer(invocation -> invocation.getArgument(1));
-        when(rewriteCandidateService.buildCandidates(anyString(), any(), anyList(), anyInt(), anyString(), anyBoolean(), any()))
+        when(rewriteCandidateService.buildCandidates(anyString(), any(), anyList(), anyInt(), anyString(), anyBoolean(), any(), isNull()))
                 .thenReturn(List.of(new RewriteDtos.CandidateTemplate(
                         "candidate-1",
                         "FilterChainProxy DispatcherServlet request flow"
@@ -384,7 +384,7 @@ class AgenticRetrievalServiceTest {
         assertThat(trace.metadata().path("route_metadata").path("agenticCandidateSuppressed").asText())
                 .isEqualTo("agentic_subquery_recursion_guard");
         assertThat(result.persistedCandidates()).hasSize(1);
-        verify(rewriteCandidateService).buildCandidates(anyString(), any(), anyList(), anyInt(), eq("compact_anchor"), eq(false), any());
+        verify(rewriteCandidateService).buildCandidates(anyString(), any(), anyList(), anyInt(), eq("compact_anchor"), eq(false), any(), isNull());
         verify(agenticTracePersistenceService).createAgenticRewriteCandidateTrace(any());
         verifyNoOnlineRootAnswerDecisionOrLogWrites();
     }
