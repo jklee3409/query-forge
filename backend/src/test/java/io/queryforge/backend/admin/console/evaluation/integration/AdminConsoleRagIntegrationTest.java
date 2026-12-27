@@ -7,6 +7,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -26,6 +27,7 @@ import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -752,6 +754,14 @@ class AdminConsoleRagIntegrationTest {
                 """,
                 new MapSqlParameterSource("runId", runId)
         );
+        jdbcTemplate.update(
+                """
+                INSERT INTO rag_test_result_detail (rag_test_run_id, sample_id, raw_query)
+                VALUES (:runId, :sampleId, 'dataset delete query')
+                """,
+                new MapSqlParameterSource("runId", runId).addValue("sampleId", sampleId)
+        );
+        assertThatThrownBy(() -> deleteEvalSample(sampleId)).isInstanceOf(DataIntegrityViolationException.class);
 
         mockMvc.perform(delete("/api/admin/console/rag/datasets/{datasetId}", datasetId))
                 .andExpect(status().isOk());
@@ -760,6 +770,22 @@ class AdminConsoleRagIntegrationTest {
         assertThat(countRows("SELECT COUNT(*) FROM eval_dataset_item WHERE dataset_id = :datasetId", "datasetId", datasetId)).isZero();
         assertThat(countRows("SELECT COUNT(*) FROM rag_test_run WHERE rag_test_run_id = :runId", runId)).isZero();
         assertThat(countRows("SELECT COUNT(*) FROM rag_test_result_summary WHERE rag_test_run_id = :runId", runId)).isZero();
+        assertThat(countRows("SELECT COUNT(*) FROM rag_test_result_detail WHERE rag_test_run_id = :runId", runId)).isZero();
+        assertThat(deleteEvalSample(sampleId)).as("an unused sample can still be deleted").isEqualTo(1);
+    }
+
+    @Test
+    void everyReferenceToAnEvalSampleBlocksItsDeletion() {
+        assertThat(jdbcTemplate.queryForList(
+                """
+                SELECT conrelid::regclass::text || ':' || confdeltype::text
+                FROM pg_constraint
+                WHERE contype = 'f' AND confrelid = 'eval_samples'::regclass
+                """,
+                new MapSqlParameterSource(), String.class
+        )).containsExactlyInAnyOrder(
+                "eval_dataset_item:r", "rag_test_result_detail:r", "rag_rewrite_anchor_eval:r",
+                "eval_judgments:r", "retrieval_results:r", "rerank_results:r");
     }
 
     @Test
@@ -1155,6 +1181,11 @@ class AdminConsoleRagIntegrationTest {
                         .addValue("sourceGatingRunId", sourceGatingRunId)
         );
         return gatingBatchId;
+    }
+
+    private int deleteEvalSample(String sampleId) {
+        return jdbcTemplate.update(
+                "DELETE FROM eval_samples WHERE sample_id = :sampleId", new MapSqlParameterSource("sampleId", sampleId));
     }
 
     private long countRows(String sql, UUID runId) {
