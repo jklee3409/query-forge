@@ -2,8 +2,6 @@ package io.queryforge.backend.rag.retrieval.rewrite.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionRequest;
 import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionResult;
 import io.queryforge.backend.rag.provider.chat.gateway.HttpChatClient;
@@ -15,12 +13,12 @@ import io.queryforge.backend.rag.provider.springai.gateway.SpringAiChatGateway;
 import io.queryforge.backend.rag.retrieval.memory.model.MemoryCandidate;
 import io.queryforge.backend.rag.retrieval.rewrite.dto.RewriteDtos;
 import io.queryforge.backend.rag.retrieval.rewrite.dto.RewriteDtos.CandidateTemplate;
+import io.queryforge.backend.rag.retrieval.rewrite.prompt.RewritePrompt;
+import io.queryforge.backend.rag.retrieval.rewrite.prompt.RewritePrompt.PromptAsset;
+import io.queryforge.backend.rag.retrieval.rewrite.prompt.RewriteResponseParser;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -31,17 +29,12 @@ import java.util.Optional;
 @Component
 public class RewriteCandidateService {
 
-    private static final List<String> PROMPT_FILENAMES = List.of(
-            "selective_rewrite_v3.md",
-            "selective_rewrite_v2.md",
-            "selective_rewrite_v1.md"
-    );
-    private static final int MEMORY_CANDIDATE_LIMIT = 5;
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(45);
-    private final ObjectMapper objectMapper;
     private final RuntimeEnvService runtimeEnvService;
     private final SpringAiChatGateway springAiChatGateway;
     private final HttpChatClient httpChatClient;
+    private final RewritePrompt prompt;
+    private final RewriteResponseParser responseParser;
 
     @Autowired
     public RewriteCandidateService(
@@ -49,17 +42,15 @@ public class RewriteCandidateService {
             RuntimeEnvService runtimeEnvService,
             SpringAiChatGateway springAiChatGateway
     ) {
-        this.objectMapper = objectMapper;
         this.runtimeEnvService = runtimeEnvService;
         this.springAiChatGateway = springAiChatGateway;
         this.httpChatClient = new HttpChatClient(objectMapper);
+        this.prompt = new RewritePrompt(objectMapper, runtimeEnvService);
+        this.responseParser = new RewriteResponseParser(objectMapper);
     }
 
     public RewriteCandidateService(ObjectMapper objectMapper, RuntimeEnvService runtimeEnvService) {
         this(objectMapper, runtimeEnvService, null);
-    }
-
-    private record PromptAsset(String id, String text) {
     }
 
     public List<CandidateTemplate> buildCandidates(
@@ -126,7 +117,7 @@ public class RewriteCandidateService {
     ) {
         int limitedCount = Math.max(1, Math.min(candidateCount, 2));
         List<CandidateTemplate> fallback = heuristicCandidates(rawQuery, sessionContext, memories, limitedCount);
-        Optional<PromptAsset> promptAsset = resolvePromptAsset(rewriteQueryProfile);
+        Optional<PromptAsset> promptAsset = prompt.resolveAsset(rewriteQueryProfile);
         if (promptAsset.isEmpty()) {
             if (observation != null) observation.failureReason = "prompt_unavailable";
             return fallback;
@@ -155,44 +146,6 @@ public class RewriteCandidateService {
             this.model = model;
             failureReason = "provider_response_unusable";
         }
-    }
-
-    private Optional<PromptAsset> resolvePromptAsset(String rewriteQueryProfile) {
-        List<Path> roots = new ArrayList<>();
-        String promptRootEnv = runtimeEnvService.getOrDefault("PROMPT_ROOT", "").trim();
-        if (!promptRootEnv.isBlank()) {
-            roots.add(Path.of(promptRootEnv));
-        }
-        roots.add(Path.of("../configs/prompts"));
-        roots.add(Path.of("configs/prompts"));
-        roots.add(Path.of("../../configs/prompts"));
-
-        for (Path root : roots) {
-            for (String filename : promptFilenames(rewriteQueryProfile)) {
-                Path path = root.resolve("rewrite").resolve(filename).toAbsolutePath().normalize();
-                if (!Files.exists(path)) {
-                    continue;
-                }
-                try {
-                    String text = Files.readString(path, StandardCharsets.UTF_8);
-                    return Optional.of(new PromptAsset(filename, text));
-                } catch (Exception ignored) {
-                    // fall through to next candidate path
-                }
-            }
-        }
-        return Optional.empty();
-    }
-
-    private List<String> promptFilenames(String rewriteQueryProfile) {
-        String normalized = rewriteQueryProfile == null ? "" : rewriteQueryProfile.trim().toLowerCase(Locale.ROOT);
-        if ("detailed_intent".equals(normalized)) {
-            List<String> filenames = new ArrayList<>();
-            filenames.add("selective_rewrite_detailed_intent_v1.md");
-            filenames.addAll(PROMPT_FILENAMES);
-            return filenames;
-        }
-        return PROMPT_FILENAMES;
     }
 
     private Optional<List<CandidateTemplate>> requestLlmCandidates(
@@ -245,11 +198,11 @@ public class RewriteCandidateService {
         if (springAiChatGateway == null) {
             return Optional.empty();
         }
-        String userPrompt = buildRewriteUserPrompt(rawQuery, sessionContext, memories, candidateCount,
+        String userPrompt = prompt.userPrompt(rawQuery, sessionContext, memories, candidateCount,
                 rewriteQueryProfile, anchorInjectionEnabled, domainContext);
         if (observation == null) {
             return springAiChatGateway.completeJson(provider, promptAsset.text(), userPrompt)
-                    .flatMap(content -> parseCandidatePayload(content, candidateCount));
+                    .flatMap(content -> responseParser.parse(content, candidateCount));
         }
         SpringAiChatGateway.Completion completion = springAiChatGateway.completeJsonObserved(
                 provider, promptAsset.text(), userPrompt
@@ -258,7 +211,7 @@ public class RewriteCandidateService {
             return Optional.empty();
         }
         observeAttempt(observation, "spring_ai", completion.model(), userPrompt, 1);
-        return parseCandidatePayload(completion.content(), candidateCount);
+        return responseParser.parse(completion.content(), candidateCount);
     }
 
     private Optional<List<CandidateTemplate>> requestDirectCandidates(
@@ -279,7 +232,7 @@ public class RewriteCandidateService {
         String model = modelSelection == null ? settings.model() : modelSelection.model();
         String apiKey = modelSelection == null
                 ? ChatModelSettings.apiKey(runtimeEnvService, openAi) : modelSelection.apiKey(runtimeEnvService::get);
-        String userPrompt = buildRewriteUserPrompt(rawQuery, sessionContext, memories, candidateCount,
+        String userPrompt = prompt.userPrompt(rawQuery, sessionContext, memories, candidateCount,
                 rewriteQueryProfile, anchorInjectionEnabled, domainContext);
         ChatCompletionResult result = httpChatClient.complete(new ChatCompletionRequest(
                 Stage.REWRITE,
@@ -294,7 +247,7 @@ public class RewriteCandidateService {
                 REQUEST_TIMEOUT
         ));
         observeAttempt(observation, openAi ? "openai" : "gemini", model, userPrompt, result.httpCalls());
-        return result.succeeded() ? parseCandidatePayload(result.text(), candidateCount) : Optional.empty();
+        return result.succeeded() ? responseParser.parse(result.text(), candidateCount) : Optional.empty();
     }
 
     private void observeAttempt(
@@ -302,168 +255,8 @@ public class RewriteCandidateService {
     ) {
         if (observation != null && httpCalls > 0) {
             observation.attempted(provider, model, httpCalls);
-            observation.promptMemories = readJsonObject(userPrompt)
-                    .map(node -> node.get("top_memory_candidates"))
-                    .orElse(null);
+            observation.promptMemories = prompt.includedMemories(userPrompt);
         }
-    }
-
-    private String buildRewriteUserPrompt(
-            String rawQuery,
-            JsonNode sessionContext,
-            List<MemoryCandidate> memories,
-            int candidateCount,
-            String rewriteQueryProfile,
-            boolean anchorInjectionEnabled,
-            JsonNode domainContext
-    ) {
-        try {
-            ObjectNode payload = objectMapper.createObjectNode();
-            payload.put("raw_query", safeTrim(rawQuery));
-            payload.put("query_language", looksKorean(rawQuery) ? "ko" : "en");
-            payload.set("session_context", safeSessionContext(sessionContext));
-            payload.set("domain_context", safeSessionContext(domainContext));
-            payload.set("top_memory_candidates", topMemoryCandidates(memories, anchorInjectionEnabled));
-            ObjectNode policy = payload.putObject("candidate_policy");
-            policy.put("mode", "memory_expanded");
-            policy.put("output_label", "expanded");
-            policy.put("memory_allowed", true);
-            policy.put("anchor_hints_allowed", anchorInjectionEnabled);
-            payload.put("rewrite_query_profile", safeTrim(rewriteQueryProfile));
-            payload.put("candidate_count", candidateCount);
-            return objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(payload);
-        } catch (Exception ignored) {
-            return "{}";
-        }
-    }
-
-    private JsonNode safeSessionContext(JsonNode value) {
-        if (value == null || value.isNull()) {
-            return objectMapper.createObjectNode();
-        }
-        return value;
-    }
-
-    private ArrayNode topMemoryCandidates(List<MemoryCandidate> memories, boolean anchorInjectionEnabled) {
-        ArrayNode rows = objectMapper.createArrayNode();
-        for (int index = 0; index < Math.min(MEMORY_CANDIDATE_LIMIT, memories.size()); index++) {
-            MemoryCandidate memory = memories.get(index);
-            ObjectNode row = rows.addObject();
-            if (memory.memoryId() != null) {
-                row.put("memory_id", memory.memoryId().toString());
-            } else {
-                row.put("memory_id", "");
-            }
-            row.put("query_text", safeTrim(memory.queryText()));
-            row.put("synthetic_query", safeTrim(memory.queryText()));
-            row.put("target_doc_id", safeTrim(memory.targetDocId()));
-            row.set("target_chunk_ids", memory.targetChunkIds() == null ? objectMapper.createArrayNode() : memory.targetChunkIds());
-            row.put("generation_strategy", safeTrim(memory.generationStrategy()));
-            row.put("similarity", memory.similarity());
-            row.put("source_gate_run_id", safeTrim(memory.sourceGateRunId()));
-            row.put("source_gating_batch_id", safeTrim(memory.sourceGatingBatchId()));
-            if (anchorInjectionEnabled) {
-                row.set("glossary_terms", memory.glossaryTerms() == null ? objectMapper.createArrayNode() : memory.glossaryTerms());
-                row.set("canonical_anchors", canonicalAnchors(memory.metadata()));
-            }
-        }
-        return rows;
-    }
-
-    private JsonNode canonicalAnchors(JsonNode metadata) {
-        if (metadata == null || !metadata.isObject()) {
-            return objectMapper.createArrayNode();
-        }
-        JsonNode canonicalAnchors = metadata.path("canonical_anchors");
-        return canonicalAnchors.isArray() ? canonicalAnchors : objectMapper.createArrayNode();
-    }
-
-    private Optional<List<CandidateTemplate>> parseCandidatePayload(String rawContent, int candidateCount) {
-        if (rawContent == null || rawContent.isBlank()) {
-            return Optional.empty();
-        }
-        String normalizedContent = unwrapJsonCodeFence(rawContent);
-        JsonNode root = readJsonObject(normalizedContent).orElse(null);
-        if (root == null) {
-            return Optional.empty();
-        }
-        JsonNode candidates = root.path("candidates");
-        if (!candidates.isArray() || candidates.isEmpty()) {
-            return Optional.empty();
-        }
-        List<CandidateTemplate> normalized = normalizeCandidates(candidates, candidateCount);
-        return normalized.isEmpty() ? Optional.empty() : Optional.of(normalized);
-    }
-
-    private List<CandidateTemplate> normalizeCandidates(JsonNode candidates, int candidateCount) {
-        List<CandidateTemplate> rows = new ArrayList<>();
-        LinkedHashSet<String> dedupe = new LinkedHashSet<>();
-        int ordinal = 0;
-        for (JsonNode row : candidates) {
-            if (!row.isObject()) {
-                continue;
-            }
-            String query = normalizeWhitespace(row.path("query").asText(""));
-            if (query.isBlank()) {
-                continue;
-            }
-            String dedupeKey = query.toLowerCase(Locale.ROOT);
-            if (!dedupe.add(dedupeKey)) {
-                continue;
-            }
-            ordinal += 1;
-            String label = canonicalLabel(row.path("label").asText(""), ordinal);
-            rows.add(new CandidateTemplate(label, query));
-            if (rows.size() >= candidateCount) {
-                break;
-            }
-        }
-        return rows;
-    }
-
-    private String canonicalLabel(String label, int ordinal) {
-        String normalized = safeTrim(label).toLowerCase(Locale.ROOT);
-        return switch (normalized) {
-            case "explicit_standalone" -> "explicit_standalone";
-            case "standalone" -> "standalone";
-            case "expanded" -> "expanded";
-            case "product_version_anchored", "memory_anchored" -> "product_version_anchored";
-            case "error_or_task_focused", "task_or_error_focused" -> "error_or_task_focused";
-            default -> "candidate_" + ordinal;
-        };
-    }
-
-    private Optional<JsonNode> readJsonObject(String raw) {
-        if (raw == null || raw.isBlank()) {
-            return Optional.empty();
-        }
-        try {
-            return Optional.of(objectMapper.readTree(raw));
-        } catch (Exception ignored) {
-            int first = raw.indexOf('{');
-            int last = raw.lastIndexOf('}');
-            if (first >= 0 && last > first) {
-                String trimmed = raw.substring(first, last + 1);
-                try {
-                    return Optional.of(objectMapper.readTree(trimmed));
-                } catch (Exception ignoredAgain) {
-                    return Optional.empty();
-                }
-            }
-            return Optional.empty();
-        }
-    }
-
-    private String unwrapJsonCodeFence(String raw) {
-        String trimmed = safeTrim(raw);
-        if (trimmed.startsWith("```")) {
-            int firstBreak = trimmed.indexOf('\n');
-            int lastFence = trimmed.lastIndexOf("```");
-            if (firstBreak >= 0 && lastFence > firstBreak) {
-                return trimmed.substring(firstBreak + 1, lastFence).trim();
-            }
-        }
-        return trimmed;
     }
 
     private List<CandidateTemplate> heuristicCandidates(
@@ -522,9 +315,5 @@ public class RewriteCandidateService {
             return "";
         }
         return value.replaceAll("\\s+", " ").trim();
-    }
-
-    private boolean looksKorean(String value) {
-        return value != null && value.matches(".*\\p{IsHangul}.*");
     }
 }
