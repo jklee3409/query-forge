@@ -5,17 +5,15 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionRequest;
 import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionResult;
-import io.queryforge.backend.rag.provider.chat.gateway.HttpChatClient;
+import io.queryforge.backend.rag.provider.chat.gateway.ChatModelGateway;
 import io.queryforge.backend.rag.provider.environment.model.ChatModelSettings;
 import io.queryforge.backend.rag.provider.environment.model.ChatModelSettings.Stage;
 import io.queryforge.backend.rag.provider.environment.service.RuntimeEnvService;
-import io.queryforge.backend.rag.provider.springai.gateway.SpringAiChatGateway;
 import io.queryforge.backend.rag.retrieval.agentic.planning.dto.AgenticPlanningDtos;
 import io.queryforge.backend.rag.retrieval.agentic.planning.prompt.PlannerPrompt;
 import io.queryforge.backend.rag.retrieval.agentic.planning.prompt.PlannerResponseParser;
 import io.queryforge.backend.rag.retrieval.memory.model.MemoryCandidate;
 import io.queryforge.backend.rag.runtime.configuration.dto.ChatConfigDtos;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
@@ -28,27 +26,20 @@ public class AgenticQueryPlannerService {
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(45);
     private final ObjectMapper objectMapper;
     private final RuntimeEnvService runtimeEnvService;
-    private final SpringAiChatGateway springAiChatGateway;
-    private final HttpChatClient httpChatClient;
+    private final ChatModelGateway chatModelGateway;
     private final PlannerPrompt prompt;
     private final PlannerResponseParser responseParser;
 
-    @Autowired
     public AgenticQueryPlannerService(
             ObjectMapper objectMapper,
             RuntimeEnvService runtimeEnvService,
-            SpringAiChatGateway springAiChatGateway
+            ChatModelGateway chatModelGateway
     ) {
         this.objectMapper = objectMapper;
         this.runtimeEnvService = runtimeEnvService;
-        this.springAiChatGateway = springAiChatGateway;
-        this.httpChatClient = new HttpChatClient(objectMapper);
+        this.chatModelGateway = chatModelGateway;
         this.prompt = new PlannerPrompt(objectMapper);
         this.responseParser = new PlannerResponseParser(objectMapper);
-    }
-
-    public AgenticQueryPlannerService(ObjectMapper objectMapper, RuntimeEnvService runtimeEnvService) {
-        this(objectMapper, runtimeEnvService, null);
     }
 
     public AgenticPlanningDtos.AgenticQueryPlan plan(
@@ -125,52 +116,9 @@ public class AgenticQueryPlannerService {
             int maxSubqueries
     ) {
         String provider = ChatModelSettings.provider(runtimeEnvService);
-        Optional<PlannerPayload> springAiPlan = requestSpringAiPlan(
-                provider,
-                rawQuery,
-                config,
-                domainContext,
-                memoryHints,
-                maxSubqueries
-        );
-        if (springAiPlan.isPresent()) {
-            return springAiPlan;
-        }
-        return requestDirectPlan(provider, rawQuery, config, domainContext, memoryHints, maxSubqueries);
-    }
-
-    private Optional<PlannerPayload> requestSpringAiPlan(
-            String provider,
-            String rawQuery,
-            ChatConfigDtos.ChatRuntimeConfigResponse config,
-            JsonNode domainContext,
-            List<MemoryCandidate> memoryHints,
-            int maxSubqueries
-    ) {
-        if (springAiChatGateway == null) {
-            return Optional.empty();
-        }
-        String model = ChatModelSettings.springAiModelLabel(runtimeEnvService, Stage.PLANNER, provider);
-        return springAiChatGateway.completeJson(
-                        provider,
-                        PlannerPrompt.SYSTEM_PROMPT,
-                        prompt.userPrompt(rawQuery, config, domainContext, memoryHints, maxSubqueries)
-                )
-                .flatMap(responseParser::parse)
-                .map(subqueries -> new PlannerPayload("spring-ai", model, subqueries));
-    }
-
-    private Optional<PlannerPayload> requestDirectPlan(
-            String provider,
-            String rawQuery,
-            ChatConfigDtos.ChatRuntimeConfigResponse config,
-            JsonNode domainContext,
-            List<MemoryCandidate> memoryHints,
-            int maxSubqueries
-    ) {
         boolean openAi = provider.startsWith("openai");
         ChatModelSettings settings = ChatModelSettings.direct(runtimeEnvService, Stage.PLANNER, openAi);
-        ChatCompletionResult result = httpChatClient.complete(new ChatCompletionRequest(
+        ChatCompletionResult result = chatModelGateway.complete(new ChatCompletionRequest(
                 Stage.PLANNER,
                 provider,
                 settings.model(),

@@ -4,19 +4,17 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionRequest;
 import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionResult;
-import io.queryforge.backend.rag.provider.chat.gateway.HttpChatClient;
+import io.queryforge.backend.rag.provider.chat.gateway.ChatModelGateway;
 import io.queryforge.backend.rag.provider.environment.model.ChatModelSettings;
 import io.queryforge.backend.rag.provider.environment.model.ChatModelSettings.Stage;
 import io.queryforge.backend.rag.provider.environment.model.RewriteModelSelection;
 import io.queryforge.backend.rag.provider.environment.service.RuntimeEnvService;
-import io.queryforge.backend.rag.provider.springai.gateway.SpringAiChatGateway;
 import io.queryforge.backend.rag.retrieval.memory.model.MemoryCandidate;
 import io.queryforge.backend.rag.retrieval.rewrite.dto.RewriteDtos;
 import io.queryforge.backend.rag.retrieval.rewrite.dto.RewriteDtos.CandidateTemplate;
 import io.queryforge.backend.rag.retrieval.rewrite.prompt.RewritePrompt;
 import io.queryforge.backend.rag.retrieval.rewrite.prompt.RewritePrompt.PromptAsset;
 import io.queryforge.backend.rag.retrieval.rewrite.prompt.RewriteResponseParser;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
@@ -31,26 +29,19 @@ public class RewriteCandidateService {
 
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(45);
     private final RuntimeEnvService runtimeEnvService;
-    private final SpringAiChatGateway springAiChatGateway;
-    private final HttpChatClient httpChatClient;
+    private final ChatModelGateway chatModelGateway;
     private final RewritePrompt prompt;
     private final RewriteResponseParser responseParser;
 
-    @Autowired
     public RewriteCandidateService(
             ObjectMapper objectMapper,
             RuntimeEnvService runtimeEnvService,
-            SpringAiChatGateway springAiChatGateway
+            ChatModelGateway chatModelGateway
     ) {
         this.runtimeEnvService = runtimeEnvService;
-        this.springAiChatGateway = springAiChatGateway;
-        this.httpChatClient = new HttpChatClient(objectMapper);
+        this.chatModelGateway = chatModelGateway;
         this.prompt = new RewritePrompt(objectMapper, runtimeEnvService);
         this.responseParser = new RewriteResponseParser(objectMapper);
-    }
-
-    public RewriteCandidateService(ObjectMapper objectMapper, RuntimeEnvService runtimeEnvService) {
-        this(objectMapper, runtimeEnvService, null);
     }
 
     public List<CandidateTemplate> buildCandidates(
@@ -161,72 +152,6 @@ public class RewriteCandidateService {
             Observation observation
     ) {
         String provider = modelSelection == null ? ChatModelSettings.provider(runtimeEnvService) : modelSelection.provider();
-        if (modelSelection == null) {
-            Optional<List<CandidateTemplate>> springAiCandidates = requestSpringAiCandidates(
-                    provider, promptAsset, rawQuery, sessionContext, memories, candidateCount, rewriteQueryProfile,
-                    anchorInjectionEnabled, domainContext, observation
-            );
-            if (springAiCandidates.isPresent()) {
-                return springAiCandidates;
-            }
-        }
-        return requestDirectCandidates(
-                provider,
-                promptAsset,
-                rawQuery,
-                sessionContext,
-                memories,
-                candidateCount,
-                rewriteQueryProfile,
-                anchorInjectionEnabled,
-                domainContext, modelSelection, observation
-        );
-    }
-
-    private Optional<List<CandidateTemplate>> requestSpringAiCandidates(
-            String provider,
-            PromptAsset promptAsset,
-            String rawQuery,
-            JsonNode sessionContext,
-            List<MemoryCandidate> memories,
-            int candidateCount,
-            String rewriteQueryProfile,
-            boolean anchorInjectionEnabled,
-            JsonNode domainContext,
-            Observation observation
-    ) {
-        if (springAiChatGateway == null) {
-            return Optional.empty();
-        }
-        String userPrompt = prompt.userPrompt(rawQuery, sessionContext, memories, candidateCount,
-                rewriteQueryProfile, anchorInjectionEnabled, domainContext);
-        if (observation == null) {
-            return springAiChatGateway.completeJson(provider, promptAsset.text(), userPrompt)
-                    .flatMap(content -> responseParser.parse(content, candidateCount));
-        }
-        SpringAiChatGateway.Completion completion = springAiChatGateway.completeJsonObserved(
-                provider, promptAsset.text(), userPrompt
-        );
-        if (!completion.attempted()) {
-            return Optional.empty();
-        }
-        observeAttempt(observation, "spring_ai", completion.model(), userPrompt, 1);
-        return responseParser.parse(completion.content(), candidateCount);
-    }
-
-    private Optional<List<CandidateTemplate>> requestDirectCandidates(
-            String provider,
-            PromptAsset promptAsset,
-            String rawQuery,
-            JsonNode sessionContext,
-            List<MemoryCandidate> memories,
-            int candidateCount,
-            String rewriteQueryProfile,
-            boolean anchorInjectionEnabled,
-            JsonNode domainContext,
-            RewriteModelSelection modelSelection,
-            Observation observation
-    ) {
         boolean openAi = provider.startsWith("openai");
         ChatModelSettings settings = ChatModelSettings.direct(runtimeEnvService, Stage.REWRITE, openAi);
         String model = modelSelection == null ? settings.model() : modelSelection.model();
@@ -234,7 +159,7 @@ public class RewriteCandidateService {
                 ? ChatModelSettings.apiKey(runtimeEnvService, openAi) : modelSelection.apiKey(runtimeEnvService::get);
         String userPrompt = prompt.userPrompt(rawQuery, sessionContext, memories, candidateCount,
                 rewriteQueryProfile, anchorInjectionEnabled, domainContext);
-        ChatCompletionResult result = httpChatClient.complete(new ChatCompletionRequest(
+        ChatCompletionResult result = chatModelGateway.complete(new ChatCompletionRequest(
                 Stage.REWRITE,
                 provider,
                 model,

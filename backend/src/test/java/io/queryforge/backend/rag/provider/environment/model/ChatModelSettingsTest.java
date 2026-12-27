@@ -29,8 +29,6 @@ class ChatModelSettingsTest {
         assertThat(ChatModelSettings.direct(environment, Stage.REWRITE, false))
                 .isEqualTo(new ChatModelSettings("rewrite-model", "https://generativelanguage.googleapis.com", 512));
         assertThat(ChatModelSettings.direct(environment, Stage.PLANNER, true).model()).isEqualTo("planner-model");
-        assertThat(ChatModelSettings.springAiModelLabel(environment, Stage.PLANNER, "openai"))
-                .isEqualTo("planner-model");
     }
 
     @Test
@@ -39,7 +37,6 @@ class ChatModelSettingsTest {
         assertThat(ChatModelSettings.provider(unset)).isEqualTo("gemini");
         assertThat(ChatModelSettings.direct(unset, Stage.REWRITE, false).model()).isEqualTo("gemini-2.5-flash-lite");
         assertThat(ChatModelSettings.direct(unset, Stage.ANSWER, true).model()).isEqualTo("gpt-4o-mini");
-        assertThat(ChatModelSettings.springAiModelLabel(unset, Stage.PLANNER, "openai")).isEqualTo("spring-ai-chat");
 
         var zero = environment(Map.of("QUERY_FORGE_LLM_MAX_OUTPUT_TOKENS", "0"));
         var invalid = environment(Map.of("QUERY_FORGE_LLM_MAX_OUTPUT_TOKENS", "invalid"));

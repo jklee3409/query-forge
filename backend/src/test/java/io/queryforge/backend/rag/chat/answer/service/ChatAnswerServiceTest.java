@@ -5,8 +5,12 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import io.queryforge.backend.rag.chat.answer.dto.ChatAnswerDtos;
 import io.queryforge.backend.rag.chat.answer.exception.GeminiServiceUnavailableException;
+import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionRequest;
+import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionResult;
+import io.queryforge.backend.rag.provider.chat.dto.ChatTransport;
+import io.queryforge.backend.rag.provider.chat.gateway.ChatModelGateway;
+import io.queryforge.backend.rag.provider.chat.gateway.HttpChatClient;
 import io.queryforge.backend.rag.provider.environment.service.RuntimeEnvService;
-import io.queryforge.backend.rag.provider.springai.gateway.SpringAiChatGateway;
 import io.queryforge.backend.rag.retrieval.candidate.model.RetrievalDoc;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -18,12 +22,11 @@ import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
-import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -34,24 +37,24 @@ class ChatAnswerServiceTest {
     @Mock
     private RuntimeEnvService runtimeEnvService;
     @Mock
-    private SpringAiChatGateway springAiChatGateway;
+    private ChatModelGateway chatModelGateway;
 
     @Test
-    void openAiProviderUsesSpringAiGatewayWhenAvailableAndPreservesCitationFiltering() {
+    void openAiAnswerKeepsOnlyRetrievedCitationIds() {
         when(runtimeEnvService.getOrDefault("QUERY_FORGE_LLM_PROVIDER", "gemini")).thenReturn("openai");
         when(runtimeEnvService.getOrDefault("QUERY_FORGE_LLM_MODEL", "gpt-4o-mini")).thenReturn("gpt-test");
-        when(springAiChatGateway.completeJson(
-                anyString(),
-                anyString(),
-                anyString()
-        )).thenReturn(Optional.of("""
+        when(runtimeEnvService.getOrDefault("QUERY_FORGE_OPENAI_BASE_URL", "https://api.openai.com/v1"))
+                .thenReturn("https://api.openai.com/v1");
+        when(runtimeEnvService.getOrDefault("QUERY_FORGE_LLM_MAX_OUTPUT_TOKENS", "384")).thenReturn("384");
+        when(runtimeEnvService.getOrDefault("OPENAI_API_KEY", "")).thenReturn("test-key");
+        when(chatModelGateway.complete(any(ChatCompletionRequest.class))).thenReturn(new ChatCompletionResult("""
                 {
-                  "answer": "Spring AI answer",
+                  "answer": "Gateway answer",
                   "used_document_ids": ["doc-1", "not-allowed"],
                   "used_chunk_ids": ["chunk-1", "not-allowed"]
                 }
-                """));
-        ChatAnswerService service = new ChatAnswerService(objectMapper, runtimeEnvService, springAiChatGateway);
+                """, "gpt-test", ChatTransport.HTTP, 1, null));
+        ChatAnswerService service = new ChatAnswerService(objectMapper, runtimeEnvService, chatModelGateway);
 
         ChatAnswerDtos.GeneratedAnswer answer = service.generateAnswer(
                 "How does FilterChainProxy work?",
@@ -60,7 +63,7 @@ class ChatAnswerServiceTest {
                 docs()
         );
 
-        assertThat(answer.answerText()).isEqualTo("Spring AI answer");
+        assertThat(answer.answerText()).isEqualTo("Gateway answer");
         assertThat(answer.modelName()).isEqualTo("gpt-test");
         assertThat(answer.citedDocumentIds()).containsExactly("doc-1");
         assertThat(answer.citedChunkIds()).containsExactly("chunk-1");
@@ -79,7 +82,7 @@ class ChatAnswerServiceTest {
         });
         try {
             configureGemini(server);
-            ChatAnswerService service = new ChatAnswerService(objectMapper, runtimeEnvService);
+            ChatAnswerService service = geminiAnswerService();
 
             ChatAnswerDtos.GeneratedAnswer answer = service.generateAnswer(
                     "스프링 필터 순서",
@@ -106,7 +109,7 @@ class ChatAnswerServiceTest {
         });
         try {
             configureGemini(server);
-            ChatAnswerService service = new ChatAnswerService(objectMapper, runtimeEnvService);
+            ChatAnswerService service = geminiAnswerService();
 
             assertThatThrownBy(() -> service.generateAnswer(
                     "스프링 필터 순서",
@@ -127,6 +130,11 @@ class ChatAnswerServiceTest {
         }
     }
 
+    private ChatAnswerService geminiAnswerService() {
+        return new ChatAnswerService(objectMapper, runtimeEnvService,
+                new ChatModelGateway(runtimeEnvService, new HttpChatClient(objectMapper)));
+    }
+
     private void configureGemini(HttpServer server) {
         String baseUrl = "http://localhost:" + server.getAddress().getPort();
         when(runtimeEnvService.getOrDefault("QUERY_FORGE_LLM_PROVIDER", "gemini")).thenReturn("gemini");
@@ -136,6 +144,8 @@ class ChatAnswerServiceTest {
         when(runtimeEnvService.getOrDefault("QUERY_FORGE_GEMINI_BASE_URL", "https://generativelanguage.googleapis.com"))
                 .thenReturn(baseUrl);
         when(runtimeEnvService.getOrDefault("QUERY_FORGE_LLM_MAX_OUTPUT_TOKENS", "384")).thenReturn("384");
+        when(runtimeEnvService.getOrDefault("QUERY_FORGE_LLM_ANSWER_CLIENT", "")).thenReturn("");
+        when(runtimeEnvService.getOrDefault("QUERY_FORGE_LLM_CLIENT", "")).thenReturn("");
     }
 
     private HttpServer geminiServer(ExchangeHandler handler) throws IOException {

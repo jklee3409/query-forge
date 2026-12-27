@@ -5,9 +5,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import io.queryforge.backend.rag.chat.answer.service.ChatAnswerService;
+import io.queryforge.backend.rag.provider.chat.gateway.ChatModelGateway;
+import io.queryforge.backend.rag.provider.chat.gateway.HttpChatClient;
 import io.queryforge.backend.rag.provider.environment.model.RewriteModelSelection;
 import io.queryforge.backend.rag.provider.environment.service.RuntimeEnvService;
-import io.queryforge.backend.rag.provider.springai.gateway.SpringAiChatGateway;
 import io.queryforge.backend.rag.retrieval.agentic.planning.service.AgenticQueryPlannerService;
 import io.queryforge.backend.rag.retrieval.candidate.model.RetrievalDoc;
 import io.queryforge.backend.rag.retrieval.rewrite.dto.RewriteDtos.CandidateTemplate;
@@ -27,9 +28,9 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Stream;
@@ -37,9 +38,7 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class ProviderRequestContractTest {
@@ -61,17 +60,14 @@ class ProviderRequestContractTest {
     }
 
     @Test
-    void rewriteFallsBackFromInvalidSpringAiJsonToDirectRequest() throws Exception {
+    void rewriteSendsOpenAiRequestWithStageModel() throws Exception {
         var environment = provider(200, """
                 {"candidates":[{"query":"Order filter chain","label":"expanded"}]}
                 """);
         String systemPrompt = "Rewrite this query and return JSON {\"candidates\": []}.\n";
         Path rewriteDirectory = Files.createDirectory(promptRoot.resolve("rewrite"));
         Files.writeString(rewriteDirectory.resolve("selective_rewrite_detailed_intent_v1.md"), systemPrompt);
-        var gateway = mock(SpringAiChatGateway.class);
-        when(gateway.completeJson(eq("openai"), eq(systemPrompt), anyString()))
-                .thenReturn(Optional.of("invalid JSON"));
-        var service = new RewriteCandidateService(mapper, environment, gateway);
+        var service = rewriteService(environment);
 
         var candidates = service.buildCandidates(RAW_QUERY, mapper.readTree("""
                 {"previous_user_question":"How do filters work?"}
@@ -97,8 +93,7 @@ class ProviderRequestContractTest {
         when(environment.get("QUERY_FORGE_LLM_REWRITE_API_KEY")).thenReturn("gemini-only-key");
         Path rewriteDirectory = Files.createDirectory(promptRoot.resolve("rewrite"));
         Files.writeString(rewriteDirectory.resolve("selective_rewrite_detailed_intent_v1.md"), "Return JSON candidates");
-        var gateway = mock(SpringAiChatGateway.class);
-        var service = new RewriteCandidateService(mapper, environment, gateway);
+        var service = rewriteService(environment);
 
         var generation = service.buildObservedCandidates(
                 RAW_QUERY, mapper.createObjectNode(), List.of(), 1, "detailed_intent", false, mapper.createObjectNode(),
@@ -110,12 +105,11 @@ class ProviderRequestContractTest {
         assertThat(generation.diagnostics().model()).isEqualTo("gpt-4.1-mini");
         assertThat(generation.diagnostics().attemptCount()).isEqualTo(1);
         openAiRequest("gpt-4.1-mini", 0.2);
-        verifyNoInteractions(gateway);
     }
 
     @Test
     void plannerUsesStageModelAndReturnsOriginalQueryAfterOne503() throws Exception {
-        var service = new AgenticQueryPlannerService(mapper, provider(503, "unavailable"));
+        var service = plannerService(provider(503, "unavailable"));
 
         var plan = service.plan(RAW_QUERY, plannerConfig(), mapper.createObjectNode(), List.of(), 2);
 
@@ -132,7 +126,7 @@ class ProviderRequestContractTest {
 
     @Test
     void answerUsesCommonModelAndPreservesContextOrder() throws Exception {
-        var service = new ChatAnswerService(mapper, provider(200, """
+        var service = answerService(provider(200, """
                 {"answer":"Ordered filters","used_chunk_ids":["chunk-2","unknown"]}
                 """));
 
@@ -155,7 +149,7 @@ class ProviderRequestContractTest {
 
     @Test
     void answerReportsOpenAi503WithoutRetry() throws Exception {
-        var service = new ChatAnswerService(mapper, provider(503, "unavailable"));
+        var service = answerService(provider(503, "unavailable"));
 
         assertThatThrownBy(() -> service.generateAnswer(RAW_QUERY, RAW_QUERY, "Spring", List.of()))
                 .isInstanceOf(IllegalStateException.class)
@@ -166,7 +160,7 @@ class ProviderRequestContractTest {
     @Test
     void rewriteSendsGeminiRequestWithStageModel() throws Exception {
         String systemPrompt = writeRewritePrompt();
-        var service = new RewriteCandidateService(mapper, provider("gemini", 200, geminiBody("""
+        var service = rewriteService(provider("gemini", 200, geminiBody("""
                 {"candidates":[{"query":"Order filter chain","label":"expanded"}]}
                 """)));
 
@@ -183,7 +177,7 @@ class ProviderRequestContractTest {
 
     @Test
     void plannerSendsGeminiRequestWithStageModel() throws Exception {
-        var service = new AgenticQueryPlannerService(mapper, provider("gemini", 200, geminiBody("""
+        var service = plannerService(provider("gemini", 200, geminiBody("""
                 {"subqueries":[{"query":"Order filter chain","intent":"ordering","weight":0.8}]}
                 """)));
 
@@ -201,7 +195,7 @@ class ProviderRequestContractTest {
 
     @Test
     void answerSendsGeminiRequestWithCommonModel() throws Exception {
-        var service = new ChatAnswerService(mapper, provider("gemini", 200, geminiBody("""
+        var service = answerService(provider("gemini", 200, geminiBody("""
                 {"answer":"Ordered filters","used_chunk_ids":["chunk-1"]}
                 """)));
 
@@ -222,7 +216,7 @@ class ProviderRequestContractTest {
     @MethodSource("providerFailures")
     void rewriteReturnsHeuristicCandidateAfterProviderFailure(String provider, Failure failure) throws Exception {
         writeRewritePrompt();
-        var service = new RewriteCandidateService(mapper, failingProvider(provider, failure));
+        var service = rewriteService(failingProvider(provider, failure));
 
         var generation = service.buildObservedCandidates(RAW_QUERY, mapper.createObjectNode(), List.of(), 1,
                 "detailed_intent", false, mapper.createObjectNode());
@@ -239,7 +233,7 @@ class ProviderRequestContractTest {
     @ParameterizedTest
     @MethodSource("plannerFailures")
     void plannerReturnsOriginalQueryAfterProviderFailure(String provider, Failure failure) throws Exception {
-        var service = new AgenticQueryPlannerService(mapper, failingProvider(provider, failure));
+        var service = plannerService(failingProvider(provider, failure));
 
         var plan = service.plan(RAW_QUERY, plannerConfig(), mapper.createObjectNode(), List.of(), 2);
 
@@ -267,12 +261,83 @@ class ProviderRequestContractTest {
             "gemini, MISSING_KEY, chat answer generation is not configured: missing Gemini API key"
     })
     void answerReportsProviderFailureWithoutRetry(String provider, Failure failure, String message) throws Exception {
-        var service = new ChatAnswerService(mapper, failingProvider(provider, failure));
+        var service = answerService(failingProvider(provider, failure));
 
         assertThatThrownBy(() -> service.generateAnswer(RAW_QUERY, RAW_QUERY, "Spring", List.of()))
                 .isExactlyInstanceOf(IllegalStateException.class)
                 .hasMessage(message);
         assertThat(requests).hasSize(failure.expectedCalls());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "QUERY_FORGE_LLM_REWRITE_CLIENT, spring_ai",
+            "QUERY_FORGE_LLM_REWRITE_CLIENT, htp",
+            "QUERY_FORGE_LLM_CLIENT, spring_ai"
+    })
+    void rewriteReportsUnsupportedClientForDefaultAndExplicitModels(String key, String client) throws Exception {
+        writeRewritePrompt();
+        var service = rewriteService(providerWithClient(key, client));
+
+        for (var selection : Arrays.asList(null, new RewriteModelSelection("openai", "gpt-4.1-mini"))) {
+            assertThatThrownBy(() -> service.buildObservedCandidates(RAW_QUERY, mapper.createObjectNode(), List.of(), 1,
+                    "detailed_intent", false, mapper.createObjectNode(), selection))
+                    .isExactlyInstanceOf(IllegalStateException.class)
+                    .hasMessage(key + "=" + client + " is not a supported chat client; use http");
+        }
+        assertThat(requests).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "QUERY_FORGE_LLM_PLANNER_CLIENT, spring_ai",
+            "QUERY_FORGE_LLM_PLANNER_CLIENT, htp",
+            "QUERY_FORGE_LLM_CLIENT, spring_ai"
+    })
+    void plannerReportsUnsupportedClientInsteadOfFallingBack(String key, String client) throws Exception {
+        var service = plannerService(providerWithClient(key, client));
+
+        assertThatThrownBy(() -> service.plan(RAW_QUERY, plannerConfig(), mapper.createObjectNode(), List.of(), 2))
+                .isExactlyInstanceOf(IllegalStateException.class)
+                .hasMessage(key + "=" + client + " is not a supported chat client; use http");
+        assertThat(requests).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "QUERY_FORGE_LLM_ANSWER_CLIENT, spring_ai",
+            "QUERY_FORGE_LLM_ANSWER_CLIENT, htp",
+            "QUERY_FORGE_LLM_CLIENT, spring_ai"
+    })
+    void answerReportsUnsupportedClient(String key, String client) throws Exception {
+        var service = answerService(providerWithClient(key, client));
+
+        assertThatThrownBy(() -> service.generateAnswer(RAW_QUERY, RAW_QUERY, "Spring", List.of()))
+                .isExactlyInstanceOf(IllegalStateException.class)
+                .hasMessage(key + "=" + client + " is not a supported chat client; use http");
+        assertThat(requests).isEmpty();
+    }
+
+    private RuntimeEnvService providerWithClient(String key, String client) throws IOException {
+        var environment = provider(200, "{}");
+        when(environment.getOrDefault(key, "")).thenReturn(client);
+        return environment;
+    }
+
+    private RewriteCandidateService rewriteService(RuntimeEnvService environment) {
+        return new RewriteCandidateService(mapper, environment, gateway(environment));
+    }
+
+    private AgenticQueryPlannerService plannerService(RuntimeEnvService environment) {
+        return new AgenticQueryPlannerService(mapper, environment, gateway(environment));
+    }
+
+    private ChatAnswerService answerService(RuntimeEnvService environment) {
+        return new ChatAnswerService(mapper, environment, gateway(environment));
+    }
+
+    private ChatModelGateway gateway(RuntimeEnvService environment) {
+        return new ChatModelGateway(environment, new HttpChatClient(mapper));
     }
 
     private static Stream<Arguments> providerFailures() {

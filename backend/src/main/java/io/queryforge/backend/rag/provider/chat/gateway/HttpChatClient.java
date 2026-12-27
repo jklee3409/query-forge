@@ -10,6 +10,7 @@ import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionResult.Failure;
 import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionResult.FailureType;
 import io.queryforge.backend.rag.provider.chat.dto.ChatTransport;
 import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
 
 import java.net.URI;
 import java.net.URLEncoder;
@@ -19,6 +20,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 
+@Component
 @RequiredArgsConstructor
 public class HttpChatClient {
 

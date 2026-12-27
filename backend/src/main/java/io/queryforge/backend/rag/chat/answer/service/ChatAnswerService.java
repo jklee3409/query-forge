@@ -9,18 +9,15 @@ import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionRequest;
 import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionResult;
 import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionResult.Failure;
 import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionResult.FailureType;
-import io.queryforge.backend.rag.provider.chat.gateway.HttpChatClient;
+import io.queryforge.backend.rag.provider.chat.gateway.ChatModelGateway;
 import io.queryforge.backend.rag.provider.environment.model.ChatModelSettings;
 import io.queryforge.backend.rag.provider.environment.model.ChatModelSettings.Stage;
 import io.queryforge.backend.rag.provider.environment.service.RuntimeEnvService;
-import io.queryforge.backend.rag.provider.springai.gateway.SpringAiChatGateway;
 import io.queryforge.backend.rag.retrieval.candidate.model.RetrievalDoc;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
 import java.util.List;
-import java.util.Optional;
 
 @Component
 public class ChatAnswerService {
@@ -29,26 +26,19 @@ public class ChatAnswerService {
     private static final int GEMINI_MAX_ATTEMPTS = 2;
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(60);
     private final RuntimeEnvService runtimeEnvService;
-    private final SpringAiChatGateway springAiChatGateway;
-    private final HttpChatClient httpChatClient;
+    private final ChatModelGateway chatModelGateway;
     private final AnswerPrompt prompt;
     private final AnswerResponseParser responseParser;
 
-    @Autowired
     public ChatAnswerService(
             ObjectMapper objectMapper,
             RuntimeEnvService runtimeEnvService,
-            SpringAiChatGateway springAiChatGateway
+            ChatModelGateway chatModelGateway
     ) {
         this.runtimeEnvService = runtimeEnvService;
-        this.springAiChatGateway = springAiChatGateway;
-        this.httpChatClient = new HttpChatClient(objectMapper);
+        this.chatModelGateway = chatModelGateway;
         this.prompt = new AnswerPrompt(objectMapper);
         this.responseParser = new AnswerResponseParser(objectMapper);
-    }
-
-    public ChatAnswerService(ObjectMapper objectMapper, RuntimeEnvService runtimeEnvService) {
-        this(objectMapper, runtimeEnvService, null);
     }
 
     public GeneratedAnswer generateAnswer(
@@ -58,45 +48,6 @@ public class ChatAnswerService {
             List<RetrievalDoc> retrievedDocs
     ) {
         String provider = ChatModelSettings.provider(runtimeEnvService);
-        Optional<GeneratedAnswer> springAiAnswer = requestSpringAiAnswer(
-                provider,
-                rawQuery,
-                finalQuery,
-                domainDisplayName,
-                retrievedDocs
-        );
-        if (springAiAnswer.isPresent()) {
-            return springAiAnswer.get();
-        }
-        return requestAnswer(provider, rawQuery, finalQuery, domainDisplayName, retrievedDocs);
-    }
-
-    private Optional<GeneratedAnswer> requestSpringAiAnswer(
-            String provider,
-            String rawQuery,
-            String finalQuery,
-            String domainDisplayName,
-            List<RetrievalDoc> retrievedDocs
-    ) {
-        if (springAiChatGateway == null) {
-            return Optional.empty();
-        }
-        String model = ChatModelSettings.springAiModelLabel(runtimeEnvService, Stage.ANSWER, provider);
-        return springAiChatGateway.completeJson(
-                        provider,
-                        AnswerPrompt.SYSTEM_PROMPT,
-                        prompt.userPrompt(rawQuery, finalQuery, domainDisplayName, retrievedDocs)
-                )
-                .map(content -> responseParser.parse(content, model, retrievedDocs));
-    }
-
-    private GeneratedAnswer requestAnswer(
-            String provider,
-            String rawQuery,
-            String finalQuery,
-            String domainDisplayName,
-            List<RetrievalDoc> retrievedDocs
-    ) {
         boolean openAi = provider.startsWith("openai");
         ChatModelSettings settings = ChatModelSettings.direct(runtimeEnvService, Stage.ANSWER, openAi);
         ChatCompletionRequest request = new ChatCompletionRequest(
@@ -111,7 +62,7 @@ public class ChatAnswerService {
                 settings.maxOutputTokens(),
                 REQUEST_TIMEOUT
         );
-        ChatCompletionResult result = openAi ? httpChatClient.complete(request) : completeGeminiWithRetry(request);
+        ChatCompletionResult result = openAi ? chatModelGateway.complete(request) : completeGeminiWithRetry(request);
         if (!result.succeeded()) {
             throw answerFailure(result.failure(), openAi);
         }
@@ -119,9 +70,9 @@ public class ChatAnswerService {
     }
 
     private ChatCompletionResult completeGeminiWithRetry(ChatCompletionRequest request) {
-        ChatCompletionResult result = httpChatClient.complete(request);
+        ChatCompletionResult result = chatModelGateway.complete(request);
         for (int attempt = 1; attempt < GEMINI_MAX_ATTEMPTS && isServiceUnavailable(result); attempt++) {
-            result = httpChatClient.complete(request);
+            result = chatModelGateway.complete(request);
         }
         if (isServiceUnavailable(result)) {
             throw new GeminiServiceUnavailableException(

@@ -18,12 +18,6 @@ public record ChatModelSettings(String model, String baseUrl, int maxOutputToken
         return environment.getOrDefault("QUERY_FORGE_LLM_PROVIDER", "gemini").toLowerCase(Locale.ROOT);
     }
 
-    public static String springAiModelLabel(RuntimeEnvService environment, Stage stage, String provider) {
-        String fallback = stage == Stage.ANSWER && provider.startsWith("openai")
-                ? DEFAULT_OPENAI_MODEL : "spring-ai-chat";
-        return stageModel(environment, stage, fallback);
-    }
-
     public static ChatModelSettings direct(RuntimeEnvService environment, Stage stage, boolean openAi) {
         String model = stageModel(environment, stage, openAi ? DEFAULT_OPENAI_MODEL : DEFAULT_GEMINI_MODEL);
         String baseUrl = openAi

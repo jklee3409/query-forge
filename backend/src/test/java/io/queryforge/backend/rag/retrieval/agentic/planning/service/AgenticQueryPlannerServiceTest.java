@@ -1,8 +1,12 @@
 package io.queryforge.backend.rag.retrieval.agentic.planning.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionRequest;
+import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionResult;
+import io.queryforge.backend.rag.provider.chat.dto.ChatTransport;
+import io.queryforge.backend.rag.provider.chat.gateway.ChatModelGateway;
+import io.queryforge.backend.rag.provider.chat.gateway.HttpChatClient;
 import io.queryforge.backend.rag.provider.environment.service.RuntimeEnvService;
-import io.queryforge.backend.rag.provider.springai.gateway.SpringAiChatGateway;
 import io.queryforge.backend.rag.retrieval.agentic.planning.dto.AgenticPlanningDtos;
 import io.queryforge.backend.rag.runtime.configuration.dto.ChatConfigDtos;
 import org.junit.jupiter.api.BeforeEach;
@@ -13,12 +17,11 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.Instant;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
@@ -30,13 +33,14 @@ class AgenticQueryPlannerServiceTest {
     @Mock
     private RuntimeEnvService runtimeEnvService;
     @Mock
-    private SpringAiChatGateway springAiChatGateway;
+    private ChatModelGateway chatModelGateway;
 
     private AgenticQueryPlannerService plannerService;
 
     @BeforeEach
     void setUp() {
-        plannerService = new AgenticQueryPlannerService(objectMapper, runtimeEnvService);
+        plannerService = new AgenticQueryPlannerService(objectMapper, runtimeEnvService,
+                new ChatModelGateway(runtimeEnvService, new HttpChatClient(objectMapper)));
         lenient().when(runtimeEnvService.getOrDefault(anyString(), anyString()))
                 .thenAnswer(invocation -> invocation.getArgument(1));
         lenient().when(runtimeEnvService.get(anyString())).thenReturn(null);
@@ -60,17 +64,17 @@ class AgenticQueryPlannerServiceTest {
     }
 
     @Test
-    void planCanUseSpringAiGatewayAndKeepsExistingPlanNormalization() {
+    void planNormalizesDuplicateSubqueriesAndWeights() {
         UUID domainId = UUID.randomUUID();
-        AgenticQueryPlannerService springAiPlanner = new AgenticQueryPlannerService(
+        AgenticQueryPlannerService gatewayPlanner = new AgenticQueryPlannerService(
                 objectMapper,
                 runtimeEnvService,
-                springAiChatGateway
+                chatModelGateway
         );
         when(runtimeEnvService.getOrDefault("QUERY_FORGE_LLM_PROVIDER", "gemini")).thenReturn("openai");
-        when(runtimeEnvService.getOrDefault("QUERY_FORGE_LLM_MODEL", "spring-ai-chat")).thenReturn("gpt-test");
-        when(springAiChatGateway.completeJson(eq("openai"), anyString(), anyString()))
-                .thenReturn(Optional.of("""
+        when(runtimeEnvService.getOrDefault("QUERY_FORGE_LLM_MODEL", "gpt-4o-mini")).thenReturn("gpt-test");
+        when(chatModelGateway.complete(any(ChatCompletionRequest.class)))
+                .thenReturn(new ChatCompletionResult("""
                         {
                           "subqueries": [
                             {"query": "FilterChainProxy ordering", "intent": "filter_chain", "weight": 0.8},
@@ -78,9 +82,9 @@ class AgenticQueryPlannerServiceTest {
                             {"query": "SecurityFilterChain matching", "intent": "matching", "weight": 1.2}
                           ]
                         }
-                        """));
+                        """, "gpt-test", ChatTransport.HTTP, 1, null));
 
-        AgenticPlanningDtos.AgenticQueryPlan plan = springAiPlanner.plan(
+        AgenticPlanningDtos.AgenticQueryPlan plan = gatewayPlanner.plan(
                 "How does Spring Security filter ordering work?",
                 config(domainId),
                 objectMapper.createObjectNode(),
@@ -90,7 +94,7 @@ class AgenticQueryPlannerServiceTest {
 
         assertThat(plan.fallbackApplied()).isFalse();
         assertThat(plan.plannerModel()).isEqualTo("gpt-test");
-        assertThat(plan.metadata().path("planner_provider").asText()).isEqualTo("spring-ai");
+        assertThat(plan.metadata().path("planner_provider").asText()).isEqualTo("openai");
         assertThat(plan.subqueries()).extracting(AgenticPlanningDtos.AgenticSubquery::query)
                 .containsExactly("FilterChainProxy ordering", "SecurityFilterChain matching");
         assertThat(plan.subqueries().get(1).weight()).isEqualTo(1.0d);
