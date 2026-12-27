@@ -106,6 +106,7 @@ public class RewriteCandidateService {
             RewriteModelSelection modelSelection,
             Observation observation
     ) {
+        chatModelGateway.requireSupportedClient(Stage.REWRITE);
         int limitedCount = Math.max(1, Math.min(candidateCount, 2));
         List<CandidateTemplate> fallback = heuristicCandidates(rawQuery, sessionContext, memories, limitedCount);
         Optional<PromptAsset> promptAsset = prompt.resolveAsset(rewriteQueryProfile);

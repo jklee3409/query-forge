@@ -18,11 +18,11 @@ public class ChatModelGateway {
     private final HttpChatClient httpChatClient;
 
     public ChatCompletionResult complete(ChatCompletionRequest request) {
-        requireHttpClient(request.stage());
+        requireSupportedClient(request.stage());
         return httpChatClient.complete(request);
     }
 
-    private void requireHttpClient(Stage stage) {
+    public void requireSupportedClient(Stage stage) {
         String stageKey = "QUERY_FORGE_LLM_" + stage.name() + "_CLIENT";
         String stageClient = client(stageKey);
         if (!stageClient.isEmpty()) {

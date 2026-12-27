@@ -15,6 +15,7 @@ import io.queryforge.backend.rag.retrieval.agentic.planning.service.AgenticQuery
 import io.queryforge.backend.rag.retrieval.candidate.model.RetrievalDoc;
 import io.queryforge.backend.rag.retrieval.rewrite.dto.RewriteDtos.CandidateTemplate;
 import io.queryforge.backend.rag.retrieval.rewrite.dto.RewriteDtos.GenerationDiagnostics;
+import io.queryforge.backend.rag.retrieval.rewrite.prompt.RewritePrompt;
 import io.queryforge.backend.rag.retrieval.rewrite.service.RewriteCandidateService;
 import io.queryforge.backend.rag.runtime.configuration.dto.ChatConfigDtos.ChatRuntimeConfigResponse;
 import org.junit.jupiter.api.AfterEach;
@@ -36,6 +37,7 @@ import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
@@ -45,6 +47,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.when;
 
 class ProviderRequestContractTest {
@@ -292,6 +295,23 @@ class ProviderRequestContractTest {
                     "detailed_intent", false, mapper.createObjectNode(), selection))
                     .isExactlyInstanceOf(IllegalStateException.class)
                     .hasMessage(key + "=" + client + " is not a supported chat client; use http");
+        }
+        assertThat(requests).isEmpty();
+    }
+
+    @Test
+    void rewriteReportsUnsupportedClientWhenPromptFileIsMissing() throws Exception {
+        var environment = providerWithClient("QUERY_FORGE_LLM_REWRITE_CLIENT", "spring_ai");
+
+        // The prompt lookup also searches the repository's own prompts, so an empty prompt root is not enough.
+        try (var ignored = mockConstruction(RewritePrompt.class, (prompt, context) ->
+                when(prompt.resolveAsset(anyString())).thenReturn(Optional.empty()))) {
+            var service = rewriteService(environment);
+
+            assertThatThrownBy(() -> service.buildCandidates(RAW_QUERY, mapper.createObjectNode(), List.of(), 1,
+                    "detailed_intent", false, mapper.createObjectNode()))
+                    .isExactlyInstanceOf(IllegalStateException.class)
+                    .hasMessage("QUERY_FORGE_LLM_REWRITE_CLIENT=spring_ai is not a supported chat client; use http");
         }
         assertThat(requests).isEmpty();
     }
