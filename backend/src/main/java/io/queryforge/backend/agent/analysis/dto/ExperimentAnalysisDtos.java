@@ -117,7 +117,7 @@ public final class ExperimentAnalysisDtos {
     public record SettingComparison(
             Boolean singleVariable,
             List<String> variables,
-            List<SettingChange> changes,
+            Page<SettingChange> changes,
             List<String> recordedInOneRunOnly
     ) {
     }

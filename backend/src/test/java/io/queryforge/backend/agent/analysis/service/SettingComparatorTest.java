@@ -17,7 +17,7 @@ class SettingComparatorTest {
                 "{'experiment_key':'a','run_name':'first','rewrite_threshold':0.05}",
                 "{'experiment_key':'b','run_name':'second','rewrite_threshold':0.05}");
 
-        assertThat(result.changes()).isEmpty();
+        assertThat(result.changes().items()).isEmpty();
         assertThat(result.variables()).isEmpty();
         assertThat(result.singleVariable()).isFalse();
     }
@@ -30,7 +30,7 @@ class SettingComparatorTest {
 
         assertThat(result.singleVariable()).isTrue();
         assertThat(result.variables()).containsExactly("stage_cutoff");
-        assertThat(result.changes()).extracting(SettingChange::key).containsExactly("llm_rpm", "stage_cutoff_level");
+        assertThat(result.changes().items()).extracting(SettingChange::key).containsExactly("llm_rpm", "stage_cutoff_level");
     }
 
     @Test
@@ -87,7 +87,7 @@ class SettingComparatorTest {
                  'rewrite_adoption_policy':{'thresholds':{'min_improvement':0.1,'max_length_ratio':4.0}}}
                 """);
 
-        assertThat(result.changes()).extracting(SettingChange::key)
+        assertThat(result.changes().items()).extracting(SettingChange::key)
                 .containsExactly("retriever_mode", "rewrite_adoption_policy.thresholds.min_improvement");
     }
 

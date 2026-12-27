@@ -16,6 +16,21 @@ spring:
       pgvector:
         initialize-schema: false
         dimensions: ${QUERY_FORGE_VECTORSTORE_DIMENSIONS:384}
+    mcp:
+      server:
+        enabled: ${QUERY_FORGE_MCP_ENABLED:false}
+        protocol: STATELESS
+        name: query-forge
+        version: 0.1.0
+        instructions: 저장된 RAG 실험과 기술 문서를 조회한다. 점수 차이와 설정 차이는 도구가 계산한 값을 그대로 쓴다.
+        capabilities:
+          resource: false
+          prompt: false
+          completion: false
+        # McpServerConfiguration registers the tools. Nothing else in the application becomes a tool.
+        tool-callback-converter: false
+        annotation-scanner:
+          enabled: false
   datasource:
     url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:query_forge}
     username: ${POSTGRES_USER:query_forge}

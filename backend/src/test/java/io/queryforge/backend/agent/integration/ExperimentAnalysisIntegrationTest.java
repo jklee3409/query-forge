@@ -1,18 +1,24 @@
 package io.queryforge.backend.agent.integration;
 
+import io.modelcontextprotocol.server.McpStatelessSyncServer;
 import io.queryforge.backend.agent.analysis.dto.ExperimentAnalysisDtos.StoredQueryResult;
 import io.queryforge.backend.agent.analysis.repository.ExperimentReadRepository;
 import io.queryforge.backend.agent.analysis.service.ExperimentAnalysisService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.mcp.server.common.autoconfigure.annotations.McpServerAnnotationScannerAutoConfiguration.ServerAnnotatedMethodBeanPostProcessor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -22,18 +28,21 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 
+import static io.queryforge.backend.agent.integration.ExperimentFixture.BASE;
+import static io.queryforge.backend.agent.integration.ExperimentFixture.DATASET;
+import static io.queryforge.backend.agent.integration.ExperimentFixture.TARGET;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
+import static org.springframework.http.MediaType.APPLICATION_JSON;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
+@AutoConfigureMockMvc
 @Testcontainers(disabledWithoutDocker = true)
 class ExperimentAnalysisIntegrationTest {
-
-    private static final UUID DATASET = UUID.fromString("00000000-0000-0000-0000-0000000000d1");
-    private static final UUID BASE = UUID.fromString("00000000-0000-0000-0000-000000000001");
-    private static final UUID TARGET = UUID.fromString("00000000-0000-0000-0000-000000000002");
 
     @Container
     static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>(
@@ -45,6 +54,12 @@ class ExperimentAnalysisIntegrationTest {
         registry.add("spring.datasource.username", postgres::getUsername);
         registry.add("spring.datasource.password", postgres::getPassword);
     }
+
+    @Autowired
+    private ApplicationContext context;
+
+    @Autowired
+    private MockMvc mockMvc;
 
     @Autowired
     private NamedParameterJdbcTemplate jdbcTemplate;
@@ -60,17 +75,15 @@ class ExperimentAnalysisIntegrationTest {
 
     @BeforeEach
     void storeExperiments() {
-        jdbcTemplate.getJdbcTemplate().execute("TRUNCATE rag_test_run, eval_samples, eval_dataset CASCADE");
-        update("""
-                INSERT INTO eval_dataset (dataset_id, dataset_key, dataset_name) VALUES (:dataset, 'fixture', 'Fixture');
-                INSERT INTO eval_samples (sample_id, split, user_query_ko, query_category, expected_chunk_ids)
-                VALUES ('q1', 'test', '필터 순서', 'short_user', '["chk-1"]')
-                """, Map.of("dataset", DATASET));
-        storeRun(BASE, "2026-01-01T00:00:00Z", 0.05);
-        storeRun(TARGET, "2026-01-02T00:00:00Z", 0.1);
-        // The base row has no stored rank, as in runs recorded before it was added.
-        storeResult(BASE, "{\"mode\":\"selective_rewrite\",\"mode_mrr\":0.3333333333333333,\"mode_ndcg\":0.5}");
-        storeResult(TARGET, "{\"mode\":\"selective_rewrite\",\"mode_mrr\":0.0,\"mode_ndcg\":0.0,\"final_rank\":null}");
+        ExperimentFixture.store(jdbcTemplate);
+    }
+
+    @Test
+    void mcpServerIsAbsentByDefault() throws Exception {
+        assertThat(context.getBeansOfType(McpStatelessSyncServer.class)).isEmpty();
+        assertThat(context.getBeansOfType(ServerAnnotatedMethodBeanPostProcessor.class)).isEmpty();
+        assertThat(context.getBeansOfType(ChatModel.class)).isEmpty();
+        mockMvc.perform(post("/mcp").contentType(APPLICATION_JSON).content("{}")).andExpect(status().isNotFound());
     }
 
     @Test
@@ -101,27 +114,6 @@ class ExperimentAnalysisIntegrationTest {
         assertThatThrownBy(() -> service.getExperiment(BASE)).hasMessageContaining("read-only transaction");
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM rag_test_run WHERE run_label = 'changed'", Map.of(), Integer.class)).isZero();
-    }
-
-    private void storeRun(UUID runId, String createdAt, double threshold) {
-        update("""
-                INSERT INTO rag_test_run (rag_test_run_id, run_label, status, dataset_id, created_at, metrics_json)
-                VALUES (:runId, 'fixture', 'completed', :dataset, CAST(:createdAt AS timestamptz),
-                        '{"retrieval":{"summary":[{"mode":"selective_rewrite","ndcg@10":0.5}]}}');
-                INSERT INTO rag_test_run_config (rag_test_run_id, config_json)
-                VALUES (:runId, jsonb_build_object('snapshot_id', 's1', 'rewrite_threshold', :threshold))
-                """, Map.of("runId", runId, "dataset", DATASET, "createdAt", createdAt, "threshold", threshold));
-    }
-
-    private void storeResult(UUID runId, String metrics) {
-        update("""
-                INSERT INTO rag_test_result_detail (
-                    rag_test_run_id, sample_id, raw_query, rewrite_query, rewrite_applied, retrieved_chunks, metric_contribution
-                ) VALUES (
-                    :runId, 'q1', '필터 순서', '필터 순서', FALSE,
-                    '[{"chunk_id":"chk-9","score":0.9},{"chunk_id":"chk-1","score":0.8}]', CAST(:metrics AS jsonb)
-                )
-                """, Map.of("runId", runId, "metrics", metrics));
     }
 
     private int update(String sql, Map<String, ?> parameters) {

@@ -2,6 +2,7 @@ package io.queryforge.backend.agent.analysis.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import io.queryforge.backend.agent.analysis.dto.ExperimentAnalysisDtos.Page;
 import io.queryforge.backend.agent.analysis.dto.ExperimentAnalysisDtos.SettingChange;
 import io.queryforge.backend.agent.analysis.dto.ExperimentAnalysisDtos.SettingComparison;
 
@@ -110,7 +111,7 @@ final class SettingComparator {
         return new SettingComparison(
                 singleVariable(variables.size(), !recordedOnce.isEmpty()),
                 List.copyOf(variables),
-                List.copyOf(changes),
+                new Page<>(List.copyOf(changes), changes.size(), false),
                 List.copyOf(recordedOnce)
         );
     }
