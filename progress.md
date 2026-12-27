@@ -1,5 +1,9 @@
 # progress.md
 
+## [2026-12-27] RAG 04-E 기능별 전환
+
+- 계획, 답변, 재작성의 기본 전송 경로를 Spring AI로 바꿨다. 실제 공급자의 성공 응답 없이 가짜 서버 비교를 근거로 전환했으며, `QUERY_FORGE_LLM_CLIENT=http`로 되돌린다. 대상 Java 284건 통과. 결제가 가능해지면 실제 확인을 진행한다. [RAG 작업 진행표](docs/architecture/rag-work-plan/progress.md)
+
 ## [2026-12-27] RAG 04-E 실제 확인 시도
 
 - Gemini `topP` 기본값 0.95를 확인해 반영했다. 실제 생성 호출 4회는 HTTP 402로 모두 거절돼 기본 전송 경로를 `http`로 유지했다. 대상 Java 277건 통과. 결제가 가능해질 때까지 실제 확인과 전환을 보류한다. [RAG 작업 진행표](docs/architecture/rag-work-plan/progress.md)

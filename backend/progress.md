@@ -1,5 +1,11 @@
 # progress.md
 
+## [2026-12-27] 기본 전송 경로를 Spring AI로 전환
+
+- 계획, 답변, 재작성의 기본 전송 경로를 `spring_ai`로 바꿨다. `QUERY_FORGE_LLM_<PLANNER|ANSWER|REWRITE>_CLIENT=http`로 기능별로 되돌린다. `topP`를 확인하지 않은 Gemini 모델은 `http`를 유지한다.
+- 근거는 가짜 서버 비교 테스트다. 실제 공급자의 성공 응답으로는 확인하지 못했다.
+- 대상 15개 클래스 284건을 통과했다. Docker가 꺼져 있어 PostgreSQL 통합 테스트는 실행하지 못했다.
+
 ## [2026-12-27] Gemini topP 기본값과 실제 호출 확인 시도
 
 - 모델 정보 API에서 확인한 `gemini-2.5-flash-lite=0.95`를 topP 기본값으로 넣고, 환경변수를 켜야만 실행되는 `RealProviderCheckTest`를 추가했다.

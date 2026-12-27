@@ -5,8 +5,31 @@
 | [01 설정과 API 계약](01-runtime-and-api-contracts.md) | 구현·검증 완료 | Java 102건, Python 38건, React HTTP 계약 확인 |
 | [02 Java 검색과 재작성 공통화](02-java-retrieval-execution.md) | 구현·검증 완료 | 대상 Java 87건 통과 |
 | [03 공식 연구 평가 교정과 검색 결과 재사용](03-research-evaluation.md) | 공식 스냅샷·실행 설정 보완과 산출물 복구 완료, Anchor 실측 대기 | 03-C Java 53건(PostgreSQL 통합 12건 포함), Python 10건 통과 |
-| [04 Spring AI 모델 호출과 프롬프트](04-spring-ai-provider-and-prompts.md) | 04-A–D 구현·검증 완료, 04-E 실제 확인과 기본 경로 전환 보류 | 대상 Java 277건 통과, 실제 생성 호출 4회는 모두 HTTP 402 |
+| [04 Spring AI 모델 호출과 프롬프트](04-spring-ai-provider-and-prompts.md) | 구현·기본 경로 전환 완료, 실제 공급자 확인 보류 | 대상 Java 284건 통과, 실제 생성 호출 4회는 모두 HTTP 402 |
 | [05 Spring AI RAG와 Tool](05-spring-ai-rag-and-tools.md) | 설계 완료 | 구현 대기 |
+
+## 2026-12-27 · 04-E 기능별 전환
+
+- 보류로 적은 뒤 소유자가 실제 확인 없이 전환하기로 결정했다. 계획, 답변, 재작성 순으로 기본 전송 경로를 `http`에서 `spring_ai`로 바꿨다.
+- 실제 공급자에서 성공한 응답으로 확인한 적은 없다. 계획 기능의 실제 호출 4회는 두 경로 모두 HTTP 402였고 원인은 확인하지 못했다. 답변, 재작성과 OpenAI는 실제로 호출하지 않았다. 전환 근거는 가짜 서버로 요청과 결과를 비교한 테스트다.
+- OpenAI와 `gemini-2.5-flash-lite`는 기본값으로 Spring AI를 쓴다. `topP`를 확인하지 않은 다른 Gemini 모델은 계속 `http`로 간다.
+- 재작성은 온라인, 미리보기, Agentic 하위 질의, 평가에 같은 기본값을 쓴다. 이전 평가 결과는 `http`로 실행했으므로 새 결과와 비교할 때는 `generation.transport`를 확인하고 한쪽 경로로 맞춘다.
+
+| 기능 | 기본값 | 되돌리는 값 |
+| --- | --- | --- |
+| 계획 | `spring_ai` | `QUERY_FORGE_LLM_PLANNER_CLIENT=http` |
+| 답변 | `spring_ai` | `QUERY_FORGE_LLM_ANSWER_CLIENT=http` |
+| 재작성 | `spring_ai` | `QUERY_FORGE_LLM_REWRITE_CLIENT=http` |
+| 전체 | `spring_ai` | 기능별 키를 비우고 `QUERY_FORGE_LLM_CLIENT=http` |
+
+| 완료 기준 | 결과 |
+| --- | --- |
+| 여섯 조합의 `spring_ai` 동작과 `http` 복구 | 가짜 서버 테스트에서 충족 |
+| 결과·오류·호출 횟수의 동등성 | 기록된 응답에서 충족. OpenAI SDK가 302를 따라가 추가 호출하는 차이는 남아 있다. |
+| 대상 테스트 통과 | 충족. 15개 클래스 284건 통과, `RealProviderCheckTest` 3건 건너뜀 |
+
+- 확인하지 못한 것: 실제 공급자의 성공 응답, 지연과 응답 모델, `topP` 기본값과 전환을 반영한 뒤의 Spring 컨텍스트 기동(Docker가 꺼져 있었다).
+- 남은 일: 결제가 가능해지면 `RealProviderCheckTest`로 세 기능을 확인한다. 생성 호출 12회가 필요하고 실행 전에 승인을 받는다. 문제가 있으면 위의 값으로 되돌린다.
 
 ## 2026-12-27 · 04-E 보류
 

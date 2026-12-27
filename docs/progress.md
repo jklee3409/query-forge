@@ -3,6 +3,10 @@
 ## Overview
 High-level progress tracking for the `docs` directory.
 
+## [2026-12-27] RAG 04-E 기능별 전환
+
+- 기본 전송 경로가 `spring_ai`로 바뀐 것을 01 유효값 표, 04 스위치 표, backend 기능 경계 문서에 반영했다. 실제 공급자 확인이 보류된 사실과 되돌리는 값을 진행 기록에 적었다. [RAG 작업 진행표](architecture/rag-work-plan/progress.md)
+
 ## [2026-12-27] RAG 04 설계 개정
 
 - Spring AI 2.0.0에서 확인한 결함과 요청 재현 조건을 반영하고 실행 단계를 04-A–E로 나눴다. 작업 계획 index의 04 설명과 회귀 기준도 맞췄다. [04 작업 문서](architecture/rag-work-plan/04-spring-ai-provider-and-prompts.md)

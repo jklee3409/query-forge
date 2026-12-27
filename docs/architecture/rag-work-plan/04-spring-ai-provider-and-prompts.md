@@ -97,9 +97,9 @@
 | `QUERY_FORGE_LLM_PLANNER_CLIENT` | `http`, `spring_ai` | `QUERY_FORGE_LLM_CLIENT` |
 | `QUERY_FORGE_LLM_ANSWER_CLIENT` | `http`, `spring_ai` | `QUERY_FORGE_LLM_CLIENT` |
 | `QUERY_FORGE_LLM_REWRITE_CLIENT` | `http`, `spring_ai` | `QUERY_FORGE_LLM_CLIENT` |
-| `QUERY_FORGE_LLM_CLIENT` | 기존 키. `spring_ai`와 `spring-ai`를 모두 받는다. | `http` |
+| `QUERY_FORGE_LLM_CLIENT` | 기존 키. `spring_ai`와 `spring-ai`를 모두 받는다. | `spring_ai`(04-E 전에는 `http`) |
 
-04-B 전에는 스위치가 없고 provider가 `openai`로 시작하면 Spring AI를 먼저 시도했다. 이 자동 선택은 없앴다. 기본 설정에서는 예외가 나거나 실패한 뒤 직접 HTTP로 가던 경로이므로, 기준 동작과 같은 `http`가 기본값이다. 새 키에 지원하지 않는 값이 있으면 설정 오류로 알린다. `QUERY_FORGE_LLM_CLIENT`의 그 밖의 값은 이전처럼 직접 HTTP로 처리한다.
+04-B 전에는 스위치가 없고 provider가 `openai`로 시작하면 Spring AI를 먼저 시도했다. 이 자동 선택은 없앴다. 기본 설정에서는 예외가 나거나 실패한 뒤 직접 HTTP로 가던 경로이므로, 04-D까지는 기준 동작과 같은 `http`를 기본값으로 두었고 04-E에서 `spring_ai`로 바꿨다. 새 키에 지원하지 않는 값이 있으면 설정 오류로 알린다. `QUERY_FORGE_LLM_CLIENT`의 그 밖의 값은 이전처럼 직접 HTTP로 처리한다.
 
 재작성 스위치는 온라인, 미리보기, Agentic, 평가에 함께 적용한다. 온라인과 공식 평가가 다른 전송 경로를 쓰지 않게 하기 위해서다. 평가 실행 중에는 스위치를 바꾸지 않는다.
 
@@ -150,6 +150,8 @@
 1. 대상 테스트를 `http`와 `spring_ai` 양쪽에서 통과시킨다.
 2. 실제 공급자에 소규모로 호출해 성공 여부, 지연, 토큰, 응답 모델을 기록한다. 비용이 드므로 호출 수와 모델을 알리고 승인을 받는다.
 3. 전환한 값과 되돌리는 값을 진행 기록에 적는다.
+
+2026-12-27에 세 기능의 기본값을 `spring_ai`로 바꿨다. 2번은 마치지 못했다. 계획 기능의 실제 호출 4회가 두 경로 모두 HTTP 402로 거절됐고, 소유자가 실제 확인 없이 전환하기로 결정했다. 근거는 가짜 서버로 요청과 결과를 비교한 테스트다. 결과와 남은 일은 [진행 기록](progress.md)에 있다.
 
 공식 평가는 재작성 진단(`trace.retrievalTrace.generation`)의 선택 필드 `transport`에 실제로 쓴 전송 경로를 `http` 또는 `spring_ai`로 남긴다. 모델을 호출하지 않았으면 null이다. `topP`를 확인하지 않은 Gemini 모델은 스위치가 `spring_ai`여도 `http`로 남는다. 비교할 실험 행은 모두 같은 전송 경로로 실행하고, 이 값이 섞이지 않았는지 확인한다.
 
