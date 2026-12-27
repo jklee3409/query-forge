@@ -8,11 +8,15 @@ import io.queryforge.backend.rag.provider.environment.service.RuntimeEnvService;
 import io.queryforge.backend.rag.provider.springai.gateway.SpringAiEmbeddingGateway;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.embedding.EmbeddingModel;
+import org.springframework.ai.model.chat.client.autoconfigure.ChatClientAutoConfiguration;
 import org.springframework.ai.model.openai.autoconfigure.OpenAiChatAutoConfiguration;
 import org.springframework.ai.model.openai.autoconfigure.OpenAiEmbeddingAutoConfiguration;
+import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.context.annotation.ImportCandidates;
 import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.core.io.ClassPathResource;
@@ -81,8 +85,13 @@ class SpringAiOpenAiConfigurationTest {
 
         new ApplicationContextRunner()
                 .withPropertyValues(property(defaults, "spring.ai.model.chat"))
-                .withConfiguration(AutoConfigurations.of(OpenAiChatAutoConfiguration.class))
-                .run(context -> assertThat(context).hasNotFailed().doesNotHaveBean(ChatModel.class));
+                .withConfiguration(AutoConfigurations.of(
+                        OpenAiChatAutoConfiguration.class, ChatClientAutoConfiguration.class))
+                .run(context -> assertThat(context).hasNotFailed()
+                        .doesNotHaveBean(ChatModel.class)
+                        .doesNotHaveBean(ChatClient.class));
+        assertThat(ImportCandidates.load(AutoConfiguration.class, getClass().getClassLoader()).getCandidates())
+                .noneMatch(name -> name.contains("google.genai"));
     }
 
     private MockEnvironment applicationDefaults() throws IOException {

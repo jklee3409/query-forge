@@ -25,14 +25,16 @@ import static org.mockito.Mockito.when;
 class ChatModelGatewayTest {
 
     private static final String COMMON_KEY = "QUERY_FORGE_LLM_CLIENT";
+    private static final String TOP_P_KEY = "QUERY_FORGE_LLM_GEMINI_VERIFIED_TOP_P";
     private final Map<String, String> values = new HashMap<>();
     private final HttpChatClient httpChatClient = mock(HttpChatClient.class);
-    private final ChatModelGateway gateway = new ChatModelGateway(environment(), httpChatClient);
+    private final SpringAiChatClient springAiChatClient = mock(SpringAiChatClient.class);
+    private final ChatModelGateway gateway = new ChatModelGateway(environment(), httpChatClient, springAiChatClient);
 
     @ParameterizedTest
     @EnumSource(Stage.class)
     void sendsOneHttpRequestWhenNoClientIsConfigured(Stage stage) {
-        assertSentOnceOverHttp(stage);
+        assertSentOnceOverHttp(request(stage, "openai"));
     }
 
     @ParameterizedTest
@@ -41,7 +43,7 @@ class ChatModelGatewayTest {
         values.put(COMMON_KEY, "spring_ai");
         values.put(stageKey(stage), " HTTP ");
 
-        assertSentOnceOverHttp(stage);
+        assertSentOnceOverHttp(request(stage, "openai"));
     }
 
     @ParameterizedTest
@@ -53,26 +55,37 @@ class ChatModelGatewayTest {
             }
         }
 
-        assertSentOnceOverHttp(stage);
+        assertSentOnceOverHttp(request(stage, "openai"));
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"spring_ai", "spring-ai", "direct"})
-    void stageClientRejectsEverythingExceptHttp(String client) {
+    @EnumSource(Stage.class)
+    void stageClientSelectsSpringAi(Stage stage) {
+        values.put(COMMON_KEY, "http");
+        values.put(stageKey(stage), "spring_ai");
+
+        assertSentOnceOverSpringAi(request(stage, "openai"), null);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"spring_ai", "spring-ai", " SPRING_AI "})
+    void commonClientSelectsSpringAi(String client) {
+        values.put(COMMON_KEY, client);
+
+        assertSentOnceOverSpringAi(request(Stage.ANSWER, "openai"), null);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"spring-ai", "direct"})
+    void stageClientRejectsUnknownValues(String client) {
         values.put(COMMON_KEY, "http");
         values.put("QUERY_FORGE_LLM_PLANNER_CLIENT", client);
 
-        assertUnsupported(Stage.PLANNER, "QUERY_FORGE_LLM_PLANNER_CLIENT", client);
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"spring_ai", "spring-ai"})
-    void commonSpringAiClientIsReportedInsteadOfUsingHttp(String client) {
-        values.put(COMMON_KEY, client);
-
-        for (Stage stage : Stage.values()) {
-            assertUnsupported(stage, COMMON_KEY, client);
-        }
+        assertThatThrownBy(() -> gateway.complete(request(Stage.PLANNER, "openai")))
+                .isExactlyInstanceOf(IllegalStateException.class)
+                .hasMessage("QUERY_FORGE_LLM_PLANNER_CLIENT=" + client
+                        + " is not a supported chat client; use http or spring_ai");
+        verifyNoInteractions(httpChatClient, springAiChatClient);
     }
 
     @ParameterizedTest
@@ -80,36 +93,70 @@ class ChatModelGatewayTest {
     void otherCommonClientValuesKeepUsingHttp(String client) {
         values.put(COMMON_KEY, client);
 
-        assertSentOnceOverHttp(Stage.ANSWER);
+        assertSentOnceOverHttp(request(Stage.ANSWER, "openai"));
     }
 
     @Test
     void readsClientOnEveryCall() {
-        assertSentOnceOverHttp(Stage.REWRITE);
+        assertSentOnceOverHttp(request(Stage.REWRITE, "openai"));
 
-        values.put("QUERY_FORGE_LLM_REWRITE_CLIENT", "spring_ai");
+        values.put("QUERY_FORGE_LLM_REWRITE_CLIENT", "htp");
 
-        assertThatThrownBy(() -> gateway.complete(request(Stage.REWRITE))).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> gateway.complete(request(Stage.REWRITE, "openai")))
+                .isInstanceOf(IllegalStateException.class);
     }
 
-    private void assertSentOnceOverHttp(Stage stage) {
-        ChatCompletionRequest request = request(stage);
+    @Test
+    void geminiUsesSpringAiWithVerifiedTopP() {
+        values.put(COMMON_KEY, "spring_ai");
+        values.put(TOP_P_KEY, "other-model=1, test-model = 0.95");
+
+        assertSentOnceOverSpringAi(request(Stage.ANSWER, "gemini"), 0.95d);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "other-model=0.95"})
+    void geminiStaysOnHttpWithoutVerifiedTopP(String configured) {
+        values.put(COMMON_KEY, "spring_ai");
+        values.put(TOP_P_KEY, configured);
+
+        assertSentOnceOverHttp(request(Stage.ANSWER, "gemini"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"test-model", "=0.95", "test-model=", "test-model=high", "test-model=1.1",
+            "test-model=-0.1", "test-model=NaN", "test-model=0.9,", "test-model=0.9,test-model=0.95"})
+    void invalidVerifiedTopPIsAConfigurationError(String configured) {
+        values.put(COMMON_KEY, "spring_ai");
+        values.put(TOP_P_KEY, configured);
+
+        assertThatThrownBy(() -> gateway.complete(request(Stage.ANSWER, "gemini")))
+                .isExactlyInstanceOf(IllegalStateException.class)
+                .hasMessageStartingWith(TOP_P_KEY + " has an invalid entry '")
+                .hasMessageEndingWith("'; use model=value,model=value");
+        verifyNoInteractions(httpChatClient, springAiChatClient);
+    }
+
+    private void assertSentOnceOverHttp(ChatCompletionRequest request) {
         ChatCompletionResult result = new ChatCompletionResult("{}", "test-model", ChatTransport.HTTP, 1, null);
         when(httpChatClient.complete(request)).thenReturn(result);
 
         assertThat(gateway.complete(request)).isSameAs(result);
         verify(httpChatClient).complete(request);
+        verifyNoInteractions(springAiChatClient);
     }
 
-    private void assertUnsupported(Stage stage, String key, String client) {
-        assertThatThrownBy(() -> gateway.complete(request(stage)))
-                .isExactlyInstanceOf(IllegalStateException.class)
-                .hasMessage(key + "=" + client + " is not a supported chat client; use http");
+    private void assertSentOnceOverSpringAi(ChatCompletionRequest request, Double topP) {
+        ChatCompletionResult result = new ChatCompletionResult("{}", "test-model", ChatTransport.SPRING_AI, 1, null);
+        when(springAiChatClient.complete(request, topP)).thenReturn(result);
+
+        assertThat(gateway.complete(request)).isSameAs(result);
+        verify(springAiChatClient).complete(request, topP);
         verifyNoInteractions(httpChatClient);
     }
 
-    private ChatCompletionRequest request(Stage stage) {
-        return new ChatCompletionRequest(stage, "openai", "test-model", "http://127.0.0.1", "test-key",
+    private ChatCompletionRequest request(Stage stage, String provider) {
+        return new ChatCompletionRequest(stage, provider, "test-model", "http://127.0.0.1", "test-key",
                 "system", "user", 0.1d, 384, Duration.ofSeconds(1));
     }
 

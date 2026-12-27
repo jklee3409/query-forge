@@ -89,17 +89,17 @@ public class ChatAnswerService {
     }
 
     private IllegalStateException answerFailure(Failure failure, boolean openAi) {
-        if (failure.cause() != null) {
-            return new IllegalStateException("chat answer generation failed", failure.cause());
-        }
-        return new IllegalStateException(switch (failure.type()) {
-            case CONFIGURATION -> "chat answer generation is not configured: missing "
+        String message = switch (failure.type()) {
+            case CONFIGURATION -> failure.cause() != null
+                    ? "chat answer generation failed"
+                    : "chat answer generation is not configured: missing "
                     + (openAi ? "OpenAI" : "Gemini") + " API key";
             case HTTP_STATUS -> "chat answer generation failed with status: " + failure.statusCode();
             case IO -> "chat answer generation failed";
             case NO_RESULT -> openAi
                     ? "chat answer generation returned no choices" : "chat answer generation returned empty content";
             case EMPTY_CONTENT -> "chat answer generation returned empty content";
-        });
+        };
+        return new IllegalStateException(message, failure.cause());
     }
 }

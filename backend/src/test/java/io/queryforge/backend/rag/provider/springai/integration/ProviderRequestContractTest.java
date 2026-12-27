@@ -9,6 +9,7 @@ import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionRequest;
 import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionResult;
 import io.queryforge.backend.rag.provider.chat.gateway.ChatModelGateway;
 import io.queryforge.backend.rag.provider.chat.gateway.HttpChatClient;
+import io.queryforge.backend.rag.provider.chat.gateway.SpringAiChatClient;
 import io.queryforge.backend.rag.provider.environment.model.RewriteModelSelection;
 import io.queryforge.backend.rag.provider.environment.service.RuntimeEnvService;
 import io.queryforge.backend.rag.retrieval.agentic.planning.service.AgenticQueryPlannerService;
@@ -282,9 +283,8 @@ class ProviderRequestContractTest {
 
     @ParameterizedTest
     @CsvSource({
-            "QUERY_FORGE_LLM_REWRITE_CLIENT, spring_ai",
-            "QUERY_FORGE_LLM_REWRITE_CLIENT, htp",
-            "QUERY_FORGE_LLM_CLIENT, spring_ai"
+            "QUERY_FORGE_LLM_REWRITE_CLIENT, spring-ai",
+            "QUERY_FORGE_LLM_REWRITE_CLIENT, htp"
     })
     void rewriteReportsUnsupportedClientForDefaultAndExplicitModels(String key, String client) throws Exception {
         writeRewritePrompt();
@@ -294,14 +294,14 @@ class ProviderRequestContractTest {
             assertThatThrownBy(() -> service.buildObservedCandidates(RAW_QUERY, mapper.createObjectNode(), List.of(), 1,
                     "detailed_intent", false, mapper.createObjectNode(), selection))
                     .isExactlyInstanceOf(IllegalStateException.class)
-                    .hasMessage(key + "=" + client + " is not a supported chat client; use http");
+                    .hasMessage(key + "=" + client + " is not a supported chat client; use http or spring_ai");
         }
         assertThat(requests).isEmpty();
     }
 
     @Test
     void rewriteReportsUnsupportedClientWhenPromptFileIsMissing() throws Exception {
-        var environment = providerWithClient("QUERY_FORGE_LLM_REWRITE_CLIENT", "spring_ai");
+        var environment = providerWithClient("QUERY_FORGE_LLM_REWRITE_CLIENT", "htp");
 
         // The prompt lookup also searches the repository's own prompts, so an empty prompt root is not enough.
         try (var ignored = mockConstruction(RewritePrompt.class, (prompt, context) ->
@@ -311,38 +311,36 @@ class ProviderRequestContractTest {
             assertThatThrownBy(() -> service.buildCandidates(RAW_QUERY, mapper.createObjectNode(), List.of(), 1,
                     "detailed_intent", false, mapper.createObjectNode()))
                     .isExactlyInstanceOf(IllegalStateException.class)
-                    .hasMessage("QUERY_FORGE_LLM_REWRITE_CLIENT=spring_ai is not a supported chat client; use http");
+                    .hasMessage("QUERY_FORGE_LLM_REWRITE_CLIENT=htp is not a supported chat client; use http or spring_ai");
         }
         assertThat(requests).isEmpty();
     }
 
     @ParameterizedTest
     @CsvSource({
-            "QUERY_FORGE_LLM_PLANNER_CLIENT, spring_ai",
-            "QUERY_FORGE_LLM_PLANNER_CLIENT, htp",
-            "QUERY_FORGE_LLM_CLIENT, spring_ai"
+            "QUERY_FORGE_LLM_PLANNER_CLIENT, spring-ai",
+            "QUERY_FORGE_LLM_PLANNER_CLIENT, htp"
     })
     void plannerReportsUnsupportedClientInsteadOfFallingBack(String key, String client) throws Exception {
         var service = plannerService(providerWithClient(key, client));
 
         assertThatThrownBy(() -> service.plan(RAW_QUERY, plannerConfig(), mapper.createObjectNode(), List.of(), 2))
                 .isExactlyInstanceOf(IllegalStateException.class)
-                .hasMessage(key + "=" + client + " is not a supported chat client; use http");
+                .hasMessage(key + "=" + client + " is not a supported chat client; use http or spring_ai");
         assertThat(requests).isEmpty();
     }
 
     @ParameterizedTest
     @CsvSource({
-            "QUERY_FORGE_LLM_ANSWER_CLIENT, spring_ai",
-            "QUERY_FORGE_LLM_ANSWER_CLIENT, htp",
-            "QUERY_FORGE_LLM_CLIENT, spring_ai"
+            "QUERY_FORGE_LLM_ANSWER_CLIENT, spring-ai",
+            "QUERY_FORGE_LLM_ANSWER_CLIENT, htp"
     })
     void answerReportsUnsupportedClient(String key, String client) throws Exception {
         var service = answerService(providerWithClient(key, client));
 
         assertThatThrownBy(() -> service.generateAnswer(RAW_QUERY, RAW_QUERY, "Spring", List.of()))
                 .isExactlyInstanceOf(IllegalStateException.class)
-                .hasMessage(key + "=" + client + " is not a supported chat client; use http");
+                .hasMessage(key + "=" + client + " is not a supported chat client; use http or spring_ai");
         assertThat(requests).isEmpty();
     }
 
@@ -394,7 +392,7 @@ class ProviderRequestContractTest {
     }
 
     private ChatModelGateway shortTimeoutGateway(RuntimeEnvService environment, int expectedSeconds) {
-        return new ChatModelGateway(environment, new HttpChatClient(mapper)) {
+        return new ChatModelGateway(environment, new HttpChatClient(mapper), new SpringAiChatClient()) {
             @Override
             public ChatCompletionResult complete(ChatCompletionRequest request) {
                 assertThat(request.timeout()).isEqualTo(Duration.ofSeconds(expectedSeconds));
@@ -424,7 +422,7 @@ class ProviderRequestContractTest {
     }
 
     private ChatModelGateway gateway(RuntimeEnvService environment) {
-        return new ChatModelGateway(environment, new HttpChatClient(mapper));
+        return new ChatModelGateway(environment, new HttpChatClient(mapper), new SpringAiChatClient());
     }
 
     private static Stream<Arguments> providerFailures() {

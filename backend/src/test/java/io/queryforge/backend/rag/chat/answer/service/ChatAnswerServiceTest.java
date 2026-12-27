@@ -10,6 +10,7 @@ import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionResult;
 import io.queryforge.backend.rag.provider.chat.dto.ChatTransport;
 import io.queryforge.backend.rag.provider.chat.gateway.ChatModelGateway;
 import io.queryforge.backend.rag.provider.chat.gateway.HttpChatClient;
+import io.queryforge.backend.rag.provider.chat.gateway.SpringAiChatClient;
 import io.queryforge.backend.rag.provider.environment.service.RuntimeEnvService;
 import io.queryforge.backend.rag.retrieval.candidate.model.RetrievalDoc;
 import org.junit.jupiter.api.Test;
@@ -132,7 +133,7 @@ class ChatAnswerServiceTest {
 
     private ChatAnswerService geminiAnswerService() {
         return new ChatAnswerService(objectMapper, runtimeEnvService,
-                new ChatModelGateway(runtimeEnvService, new HttpChatClient(objectMapper)));
+                new ChatModelGateway(runtimeEnvService, new HttpChatClient(objectMapper), new SpringAiChatClient()));
     }
 
     private void configureGemini(HttpServer server) {

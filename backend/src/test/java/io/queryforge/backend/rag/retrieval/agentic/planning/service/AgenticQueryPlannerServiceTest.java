@@ -6,6 +6,7 @@ import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionResult;
 import io.queryforge.backend.rag.provider.chat.dto.ChatTransport;
 import io.queryforge.backend.rag.provider.chat.gateway.ChatModelGateway;
 import io.queryforge.backend.rag.provider.chat.gateway.HttpChatClient;
+import io.queryforge.backend.rag.provider.chat.gateway.SpringAiChatClient;
 import io.queryforge.backend.rag.provider.environment.service.RuntimeEnvService;
 import io.queryforge.backend.rag.retrieval.agentic.planning.dto.AgenticPlanningDtos;
 import io.queryforge.backend.rag.runtime.configuration.dto.ChatConfigDtos;
@@ -40,7 +41,7 @@ class AgenticQueryPlannerServiceTest {
     @BeforeEach
     void setUp() {
         plannerService = new AgenticQueryPlannerService(objectMapper, runtimeEnvService,
-                new ChatModelGateway(runtimeEnvService, new HttpChatClient(objectMapper)));
+                new ChatModelGateway(runtimeEnvService, new HttpChatClient(objectMapper), new SpringAiChatClient()));
         lenient().when(runtimeEnvService.getOrDefault(anyString(), anyString()))
                 .thenAnswer(invocation -> invocation.getArgument(1));
         lenient().when(runtimeEnvService.get(anyString())).thenReturn(null);
