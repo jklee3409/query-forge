@@ -1,6 +1,6 @@
 # MCP 도구
 
-MCP 클라이언트에서 저장된 RAG 실험을 비교하고 기술 문서를 찾는 읽기 전용 도구입니다. 점수 차이와 설정 차이는 서버가 계산하므로 모델이 직접 계산하지 않습니다. 구현은 `backend/src/main/java/io/queryforge/backend/agent/`에 있습니다.
+MCP 클라이언트에서 기술 문서를 찾는 읽기 전용 도구입니다. 저장된 RAG 실험을 비교하는 도구는 설정으로 추가합니다. 점수 차이와 설정 차이는 서버가 계산하므로 모델이 직접 계산하지 않습니다. 구현은 `backend/src/main/java/io/queryforge/backend/agent/`에 있습니다.
 
 ## 켜는 방법
 
@@ -9,9 +9,22 @@ MCP 클라이언트에서 저장된 RAG 실험을 비교하고 기술 문서를 
 - 주소: `http://localhost:8080/mcp`
 - 전송 방식: Streamable HTTP. 세션을 유지하지 않는 stateless 서버입니다.
 
+기본 목록은 문서 도구 `search_documents`와 `get_chunk` 2개입니다. `QUERY_FORGE_MCP_EXPERIMENT_TOOLS_ENABLED=true`를 함께 지정하면 실험 조회 도구 4개를 더해 6개가 됩니다.
+
 MCP Inspector에서는 전송 방식으로 Streamable HTTP를 고르고 같은 주소를 넣습니다. 인증이 없으므로 `localhost`, `127.0.0.1`, `[::1]`로 온 요청만 받습니다. 다른 Host는 421, 다른 웹페이지의 Origin은 403으로 거부합니다. `SERVER_ADDRESS`를 바꿔도 이 제한은 그대로입니다. 브라우저가 아닌 프로그램은 Host를 꾸밀 수 있으므로, 서버를 외부에 공개하려면 인증을 먼저 추가해야 합니다.
 
 ## 도구
+
+기본 도구:
+
+| 이름 | 입력 | 출력 |
+| --- | --- | --- |
+| `search_documents` | `domainId`, `query`(최대 1,000자), `topK`(기본 5, 최대 10) | 청크 ID, 문서 ID, 점수, 본문 앞 300자, 사용한 검색 방식 |
+| `get_chunk` | `chunkId` | 본문(최대 4,000자), 문서 안의 위치, 앞뒤 청크 ID |
+
+`domainId`는 `GET /api/admin/domains`의 응답에서 확인합니다. 실험 조회 도구를 켰다면 `list_experiments`의 결과에도 있습니다.
+
+설정으로 추가하는 실험 조회 도구:
 
 | 이름 | 입력 | 출력 |
 | --- | --- | --- |
@@ -19,8 +32,6 @@ MCP Inspector에서는 전송 방식으로 Streamable HTTP를 고르고 같은 �
 | `get_experiment` | `runId` | 실험 하나의 핵심 설정, 모드별 점수, 재작성 실패 건수 |
 | `compare_experiments` | `baseRunId`, `targetRunId`, `mode`(생략 가능) | 모드별 점수 차이(target − base), 좋아진·나빠진·같은 질의 수, 설정 차이, 경고 |
 | `list_regressed_queries` | `baseRunId`, `targetRunId`, `mode`(생략 가능), `limit`(기본 10, 최대 20) | 많이 나빠진 순서의 질의. 두 실험의 최종 질의, 순위, 점수, 정답 청크 ID, 관찰된 변화 |
-| `search_documents` | `domainId`, `query`(최대 1,000자), `topK`(기본 5, 최대 10) | 청크 ID, 문서 ID, 점수, 본문 앞 300자, 사용한 검색 방식 |
-| `get_chunk` | `chunkId` | 본문(최대 4,000자), 문서 안의 위치, 앞뒤 청크 ID |
 
 목록은 `items`, `totalCount`, `truncated`로 줍니다. 응답 하나는 12,000자를 넘지 않습니다. 넘으면 뒤쪽 항목을 빼고 `truncated`를 `true`로 표시합니다. 그래서 `list_experiments`는 30개를 요청해도 15개 안팎만 돌아올 수 있습니다. 이때는 `datasetId`로 범위를 좁힙니다.
 

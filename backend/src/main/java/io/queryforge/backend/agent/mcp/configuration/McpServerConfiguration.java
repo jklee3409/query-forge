@@ -13,11 +13,13 @@ import org.springframework.ai.mcp.annotation.spring.SyncMcpAnnotationProviders;
 import org.springframework.ai.mcp.server.common.autoconfigure.properties.McpServerStreamableHttpProperties;
 import org.springframework.ai.mcp.server.webmvc.transport.WebMvcStatelessServerTransport;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /** Registers exactly the tools listed here. The starter's own scanning is switched off in application.yml. */
@@ -29,13 +31,15 @@ public class McpServerConfiguration {
     List<SyncToolSpecification> mcpToolSpecifications(
             ExperimentAnalysisService experiments,
             DocumentLookupService documents,
-            ObjectMapper objectMapper
+            ObjectMapper objectMapper,
+            @Value("${query-forge.mcp.experiment-tools-enabled:false}") boolean experimentToolsEnabled
     ) {
         McpToolResponses responses = new McpToolResponses(objectMapper);
-        return SyncMcpAnnotationProviders.statelessToolSpecifications(List.of(
-                        new McpExperimentTools(experiments, responses),
-                        new McpDocumentTools(documents, responses)))
-                .stream()
+        List<Object> tools = new ArrayList<>(List.of(new McpDocumentTools(documents, responses)));
+        if (experimentToolsEnabled) {
+            tools.add(new McpExperimentTools(experiments, responses));
+        }
+        return SyncMcpAnnotationProviders.statelessToolSpecifications(tools).stream()
                 .map(McpToolResponses::withArgumentErrors)
                 .toList();
     }

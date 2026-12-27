@@ -45,7 +45,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = "QUERY_FORGE_MCP_ENABLED=true"
+        properties = {"QUERY_FORGE_MCP_ENABLED=true", "QUERY_FORGE_MCP_EXPERIMENT_TOOLS_ENABLED=true"}
 )
 @Testcontainers(disabledWithoutDocker = true)
 class McpServerIntegrationTest {

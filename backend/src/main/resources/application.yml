@@ -22,7 +22,7 @@ spring:
         protocol: STATELESS
         name: query-forge
         version: 0.1.0
-        instructions: 저장된 RAG 실험과 기술 문서를 조회한다. 점수 차이와 설정 차이는 도구가 계산한 값을 그대로 쓴다.
+        instructions: 기술 문서를 검색하고 본문을 읽는다. 실험 조회 도구가 있으면 점수 차이와 설정 차이는 도구가 계산한 값을 그대로 쓴다.
         capabilities:
           resource: false
           prompt: false
@@ -71,6 +71,8 @@ query-forge:
   config-dir: ${QUERY_FORGE_CONFIG_DIR:../configs/app}
   prompt-root: ${PROMPT_ROOT:../configs/prompts}
   experiment-root: ${EXPERIMENT_ROOT:../configs/experiments}
+  mcp:
+    experiment-tools-enabled: ${QUERY_FORGE_MCP_EXPERIMENT_TOOLS_ENABLED:false}
   admin:
     pipeline:
       repo-root: ${QUERY_FORGE_REPO_ROOT:.}
