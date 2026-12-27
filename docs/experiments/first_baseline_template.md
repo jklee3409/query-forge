@@ -19,7 +19,6 @@
 make generate-queries EXPERIMENT=<gen_exp>
 make gate-queries EXPERIMENT=<gate_exp>
 make build-memory EXPERIMENT=<gate_exp>
-make build-eval-dataset EXPERIMENT=<eval_exp>
 make eval-retrieval EXPERIMENT=<eval_exp>
 make eval-answer EXPERIMENT=<eval_exp>
 ```

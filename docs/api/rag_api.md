@@ -92,7 +92,6 @@ chunk/memory 임베딩 재색인.
 - `generate-queries`
 - `gate-queries`
 - `build-memory`
-- `build-eval-dataset`
 - `eval-retrieval`
 - `eval-answer`
 

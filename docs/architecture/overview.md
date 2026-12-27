@@ -55,7 +55,7 @@ Query Forge는 "영문 기술 문서 + 한국어/영어 질의 혼합" 상황에
 1. `generate-queries`: A/B/C/D/E 합성 질의 생성, 프롬프트 hash/version DB 기록
 2. `gate-queries`: rule/llm/utility/diversity/final-score
 3. `build-memory`: 승인 질의 memory table 구축 + 임베딩 저장
-4. `build-eval-dataset`: retrieval-aware eval 샘플 생성(`query_language`, grounding 필드 포함)
+4. 평가 데이터셋 준비: `scripts/`의 데이터셋 스크립트로 만들거나 `import-eval-jsonl`로 등록(`query_language`, grounding 필드 포함). `build-eval-dataset` 명령은 안내만 출력
 5. `eval-retrieval`, `eval-answer`: 비교군/카테고리별 지표 계산
 6. `docs/experiments/latest_report.md`, `latest_answer_report.md` 자동 갱신
 

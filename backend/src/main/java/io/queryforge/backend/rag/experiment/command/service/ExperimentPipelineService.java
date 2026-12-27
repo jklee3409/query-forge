@@ -37,7 +37,6 @@ public class ExperimentPipelineService {
             "gate-queries",
             "build-memory",
             "materialize-chunk-embeddings",
-            "build-eval-dataset",
             "eval-retrieval",
             "eval-answer"
     );

@@ -909,7 +909,7 @@ For each directory, it lists core features, key methods (or entry points), and r
   - `generation/synthetic_query_generator.py::run_generation`, `run_generation_from_env`
   - `gating/quality_gating.py::run_quality_gating`, `run_quality_gating_from_env`
   - `memory/build_memory.py::run_memory_build`, `run_memory_build_from_env`
-  - `datasets/build_eval_dataset.py::run_eval_dataset_builder`, `run_eval_dataset_builder_from_env`
+  - `datasets/import_eval_jsonl.py::run_eval_jsonl_import`
   - `eval/retrieval_eval.py::run_retrieval_eval`, `eval/answer_eval.py::run_answer_eval`
   - `eval/java_retrieval_client.py`
   - `eval/retrieval_eval_compare.py`

@@ -18,7 +18,7 @@ Pipeline은 AGENTS에 정의된 고정 순서를 지켜야 합니다. 기본 흐
 | `gate-queries` | rule, LLM self-eval, retrieval utility, diversity 기반 quality gating을 실행합니다. |
 | `materialize-chunk-embeddings` | DB ANN 평가를 위한 `chunk_embeddings`를 materialize합니다. |
 | `build-memory` | accepted synthetic query를 snapshot-aware `memory_entries`로 구성합니다. |
-| `build-eval-dataset` | corpus-grounded eval dataset 후보를 생성합니다. |
+| `build-eval-dataset` | 평가 문항을 만들거나 지우지 않고 안내만 출력합니다. 데이터셋은 `scripts/`의 스크립트로 만들거나 `import-eval-jsonl`로 등록합니다. |
 | `import-eval-jsonl` | retrieval-aware JSONL eval dataset을 DB에 등록합니다. |
 | `eval-retrieval` | raw/query rewrite/memory condition별 retrieval metric과 detail report를 생성합니다. |
 | `eval-answer` | answer-level correctness, grounding, hallucination, latency payload를 평가합니다. |

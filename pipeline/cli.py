@@ -7,7 +7,6 @@ import sys
 from pathlib import Path
 
 from collectors.spring_docs_collector import collect_documents
-from datasets.build_eval_dataset import run_eval_dataset_builder_from_env
 from datasets.import_eval_jsonl import run_eval_jsonl_import
 from eval.answer_eval import run_answer_eval_from_env
 from eval.retrieval_context import RetrievalContextError
@@ -272,9 +271,12 @@ def main() -> int:
         return 0
 
     if args.command == "build-eval-dataset":
-        summary = run_eval_dataset_builder_from_env(args.experiment)
-        LOGGER.info("[pipeline] command=%s finished summary=%s", args.command, summary)
-        print(json.dumps(summary, ensure_ascii=False, indent=2))
+        # Kept so the documented stage order still runs. It used to delete and rebuild every stored sample.
+        print(json.dumps({
+            "status": "skipped",
+            "message": "이 명령은 평가 문항을 만들거나 지우지 않습니다. "
+                       "scripts/의 데이터셋 스크립트를 쓰거나, 준비한 JSONL을 import-eval-jsonl로 등록하세요.",
+        }, ensure_ascii=False, indent=2))
         return 0
 
     if args.command == "import-eval-jsonl":

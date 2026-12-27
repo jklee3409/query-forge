@@ -9,7 +9,7 @@ Python pipeline for data processing, synthetic query generation, quality gating,
 - `generation/synthetic_query_generator.py`: synthetic query generation (A/B/C/D/E/F/G)
 - `gating/quality_gating.py`: quality gating
 - `memory/build_memory.py`: memory entry construction
-- `datasets/build_eval_dataset.py`: evaluation dataset creation
+- `datasets/import_eval_jsonl.py`: adds and updates evaluation samples from JSONL without deleting others
 - `eval/*`: retrieval/answer evaluation stages
 - `eval/java_retrieval_client.py`: optional Java retrieval eval endpoint client for `POST /api/rag/eval/retrieval`
 - The Java retrieval client forwards recorded rewrite model identifiers and Agentic execution limits with the other Java runtime overrides. Server-side configuration supplies provider credentials.

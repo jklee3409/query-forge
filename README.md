@@ -58,7 +58,7 @@ collect
   -> eval-answer
 ```
 
-Spring Boot backend와 React Admin Console은 이 pipeline을 운영하기 위한 control plane이고, Python pipeline이 실제 corpus 처리, query generation, gating, memory build, retrieval/answer evaluation을 수행합니다. Admin에서 만든 `admin_gen_*`, `admin_gate_*`, `admin_eval_*` experiment config는 runtime artifact로 취급하며, 재현 가능한 실험 조건은 명명된 preset 또는 DB run record와 `data/reports/` 산출물로 남깁니다.
+Spring Boot backend와 React Admin Console은 이 pipeline을 운영하기 위한 control plane이고, Python pipeline이 실제 corpus 처리, query generation, gating, memory build, retrieval/answer evaluation을 수행합니다. `build-eval-dataset` 단계는 평가 문항을 만들지 않고 안내만 출력합니다. 평가 데이터셋은 `scripts/`의 데이터셋 스크립트로 만들거나 `import-eval-jsonl`로 등록합니다. Admin에서 만든 `admin_gen_*`, `admin_gate_*`, `admin_eval_*` experiment config는 runtime artifact로 취급하며, 재현 가능한 실험 조건은 명명된 preset 또는 DB run record와 `data/reports/` 산출물로 남깁니다.
 
 ---
 
@@ -353,7 +353,6 @@ make import-corpus EXPERIMENT=scaffold
 make generate-queries EXPERIMENT=gen_a
 make gate-queries EXPERIMENT=full_gating
 make build-memory EXPERIMENT=e2e_eval_a
-make build-eval-dataset EXPERIMENT=e2e_eval_a
 make eval-retrieval EXPERIMENT=e2e_eval_a
 make eval-answer EXPERIMENT=e2e_eval_a
 ```

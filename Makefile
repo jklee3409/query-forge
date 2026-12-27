@@ -1,7 +1,7 @@
 EXPERIMENT ?= scaffold
 GRADLEW ?= ./backend/gradlew
 
-.PHONY: up down logs backend-test run-backend collect-docs preprocess chunk-docs glossary-docs import-corpus generate-queries gate-queries build-memory build-eval-dataset eval-retrieval eval-answer
+.PHONY: up down logs backend-test run-backend collect-docs preprocess chunk-docs glossary-docs import-corpus generate-queries gate-queries build-memory eval-retrieval eval-answer
 
 up:
 	docker compose up -d postgres
@@ -41,9 +41,6 @@ gate-queries:
 
 build-memory:
 	python pipeline/cli.py build-memory --experiment $(EXPERIMENT)
-
-build-eval-dataset:
-	python pipeline/cli.py build-eval-dataset --experiment $(EXPERIMENT)
 
 eval-retrieval:
 	python pipeline/cli.py eval-retrieval --experiment $(EXPERIMENT)
