@@ -333,6 +333,26 @@ class LlmJobFinalizationIntegrationTest {
     }
 
     @Test
+    void storesTheModelAndTransportUsedForEachRewrite() throws Exception {
+        RagRun run = createRun();
+        Files.writeString(run.report(), """
+                [{"sample_id": "%s", "mode": "selective_rewrite", "final_query": "settings", "eval_policy_version": 2,
+                  "rewrite_generation": {"attempted": true, "succeeded": false, "provider": "gemini",
+                    "model": "fixture-model", "transport": "spring_ai", "failureType": "NETWORK_ERROR"}}]
+                """.formatted(run.sampleId()));
+        assertThat(jobs.tryMarkJobRunning(run.jobId(), job(run).nextRunAt())).isTrue();
+
+        assertThat(resultService.finalizeJob(job(run), run.results())).isEqualTo("completed");
+
+        JsonNode generation = objectMapper.readTree(jdbc.queryForObject("""
+                SELECT metric_contribution->'rewrite_generation' FROM rag_test_result_detail WHERE rag_test_run_id = ?
+                """, String.class, run.runId()));
+        assertThat(generation.path("model").asText()).isEqualTo("fixture-model");
+        assertThat(generation.path("transport").asText()).isEqualTo("spring_ai");
+        assertThat(generation.path("failureType").asText()).isEqualTo("NETWORK_ERROR");
+    }
+
+    @Test
     void failsOnMissingOrInvalidReportAndAcceptsAnEmptyArray() throws Exception {
         RagRun run = createRun();
         assertThat(jobs.tryMarkJobRunning(run.jobId(), job(run).nextRunAt())).isTrue();

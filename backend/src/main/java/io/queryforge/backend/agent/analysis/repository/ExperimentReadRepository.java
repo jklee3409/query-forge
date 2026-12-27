@@ -2,6 +2,7 @@ package io.queryforge.backend.agent.analysis.repository;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.queryforge.backend.agent.analysis.dto.ExperimentAnalysisDtos.RewriteModel;
 import io.queryforge.backend.agent.analysis.dto.ExperimentAnalysisDtos.StoredExperiment;
 import io.queryforge.backend.agent.analysis.dto.ExperimentAnalysisDtos.StoredQueryResult;
 import lombok.RequiredArgsConstructor;
@@ -144,6 +145,7 @@ public class ExperimentReadRepository {
                 rank(metrics, mrr),
                 nullableDouble(metrics.get("raw_ndcg")),
                 nullableDouble(metrics.get("raw_mrr")),
+                rewriteModel(metrics.path("rewrite_generation")),
                 texts(readJson(objectMapper, rs, "expected_chunk_ids")),
                 texts(readJson(objectMapper, rs, "retrieved_chunk_ids"))
         );
@@ -164,6 +166,17 @@ public class ExperimentReadRepository {
             return metrics.path("final_rank").isNumber() ? metrics.path("final_rank").intValue() : null;
         }
         return mrr > 0.0 ? (int) Math.round(1.0 / mrr) : null;
+    }
+
+    private RewriteModel rewriteModel(JsonNode generation) {
+        if (!generation.path("attempted").asBoolean(false) || !generation.hasNonNull("model")) {
+            return null;
+        }
+        return new RewriteModel(
+                generation.path("provider").textValue(),
+                generation.path("model").textValue(),
+                generation.path("transport").textValue()
+        );
     }
 
     private Double nullableDouble(JsonNode node) {

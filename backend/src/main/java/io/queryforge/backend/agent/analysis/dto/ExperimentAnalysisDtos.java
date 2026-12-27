@@ -43,9 +43,14 @@ public final class ExperimentAnalysisDtos {
             Integer rank,
             Double rawNdcg,
             Double rawMrr,
+            RewriteModel rewriteModel,
             List<String> expectedChunkIds,
             List<String> retrievedChunkIds
     ) {
+    }
+
+    /** The model that was called for a rewrite. Runs recorded before it was stored have none. */
+    public record RewriteModel(String provider, String model, String transport) {
     }
 
     /** {@code truncated} is true when more items exist than were returned. */
@@ -120,7 +125,13 @@ public final class ExperimentAnalysisDtos {
     public record AnalysisWarning(String code, String message) {
     }
 
-    public record ExperimentReference(UUID runId, String label, String snapshotId, String rewriteValidity) {
+    public record ExperimentReference(
+            UUID runId,
+            String label,
+            String snapshotId,
+            String rewriteValidity,
+            List<RewriteModel> rewriteModels
+    ) {
     }
 
     public record ExperimentComparisonResult(

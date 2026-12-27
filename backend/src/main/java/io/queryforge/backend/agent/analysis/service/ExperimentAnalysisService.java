@@ -14,6 +14,7 @@ import io.queryforge.backend.agent.analysis.dto.ExperimentAnalysisDtos.Page;
 import io.queryforge.backend.agent.analysis.dto.ExperimentAnalysisDtos.QueryChange;
 import io.queryforge.backend.agent.analysis.dto.ExperimentAnalysisDtos.QueryOutcome;
 import io.queryforge.backend.agent.analysis.dto.ExperimentAnalysisDtos.RegressedQueries;
+import io.queryforge.backend.agent.analysis.dto.ExperimentAnalysisDtos.RewriteModel;
 import io.queryforge.backend.agent.analysis.dto.ExperimentAnalysisDtos.StoredExperiment;
 import io.queryforge.backend.agent.analysis.exception.AnalysisException;
 import io.queryforge.backend.agent.analysis.repository.ExperimentReadRepository;
@@ -85,14 +86,18 @@ public class ExperimentAnalysisService {
         Pair pair = load(baseRunId, targetRunId);
         List<String> modes = mode == null ? pair.results().commonModes() : List.of(requireMode(pair, mode));
         List<ModeComparison> comparisons = modes.stream().map(name -> compareMode(pair, name)).toList();
+        ExperimentReference base = reference(pair.base(), pair.results().baseRewriteModels(modes));
+        ExperimentReference target = reference(pair.target(), pair.results().targetRewriteModels(modes));
+        List<AnalysisWarning> warnings = warnings(pair, comparisons);
+        addRewriteModelWarnings(warnings, base, target, modes);
         return new ExperimentComparisonResult(
-                reference(pair.base()),
-                reference(pair.target()),
+                base,
+                target,
                 pair.base().datasetId(),
                 pair.base().datasetName(),
                 comparisons,
                 SettingComparator.compare(pair.base().config(), pair.target().config()),
-                warnings(pair, comparisons)
+                warnings
         );
     }
 
@@ -213,6 +218,23 @@ public class ExperimentAnalysisService {
         return warnings;
     }
 
+    private void addRewriteModelWarnings(
+            List<AnalysisWarning> warnings,
+            ExperimentReference base,
+            ExperimentReference target,
+            List<String> modes
+    ) {
+        if (List.of("raw_only").equals(modes)) {
+            return;
+        }
+        if (base.rewriteModels().isEmpty() || target.rewriteModels().isEmpty()) {
+            warnings.add(new AnalysisWarning("rewrite_model_unknown",
+                    "실제로 호출한 재작성 모델과 전송 경로가 기록되지 않은 실험이 있습니다."));
+        } else if (!base.rewriteModels().equals(target.rewriteModels())) {
+            warnings.add(new AnalysisWarning("rewrite_model_differs", "실제로 호출한 재작성 모델이나 전송 경로가 다릅니다."));
+        }
+    }
+
     private ExperimentSummary summarize(StoredExperiment run) {
         List<ModeScore> scores = new ArrayList<>();
         for (JsonNode row : run.metrics().path("retrieval").path("summary")) {
@@ -232,8 +254,8 @@ public class ExperimentAnalysisService {
         );
     }
 
-    private ExperimentReference reference(StoredExperiment run) {
-        return new ExperimentReference(run.runId(), run.label(), snapshotId(run), validity(run));
+    private ExperimentReference reference(StoredExperiment run, List<RewriteModel> rewriteModels) {
+        return new ExperimentReference(run.runId(), run.label(), snapshotId(run), validity(run), rewriteModels);
     }
 
     private String validity(StoredExperiment run) {

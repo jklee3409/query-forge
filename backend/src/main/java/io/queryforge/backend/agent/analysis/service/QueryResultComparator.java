@@ -2,6 +2,7 @@ package io.queryforge.backend.agent.analysis.service;
 
 import io.queryforge.backend.agent.analysis.dto.ExperimentAnalysisDtos.QueryChange;
 import io.queryforge.backend.agent.analysis.dto.ExperimentAnalysisDtos.QueryOutcome;
+import io.queryforge.backend.agent.analysis.dto.ExperimentAnalysisDtos.RewriteModel;
 import io.queryforge.backend.agent.analysis.dto.ExperimentAnalysisDtos.StoredQueryResult;
 
 import java.util.ArrayList;
@@ -9,6 +10,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /** Compares the stored results of two runs query by query within one mode. */
 final class QueryResultComparator {
@@ -39,6 +41,27 @@ final class QueryResultComparator {
 
     int onlyInTarget(String mode) {
         return missingFrom(target.get(mode), base.get(mode));
+    }
+
+    List<RewriteModel> baseRewriteModels(List<String> modes) {
+        return rewriteModels(base, modes);
+    }
+
+    List<RewriteModel> targetRewriteModels(List<String> modes) {
+        return rewriteModels(target, modes);
+    }
+
+    private static List<RewriteModel> rewriteModels(
+            Map<String, Map<String, StoredQueryResult>> results,
+            List<String> modes
+    ) {
+        return modes.stream()
+                .flatMap(mode -> results.get(mode).values().stream())
+                .map(StoredQueryResult::rewriteModel)
+                .filter(Objects::nonNull)
+                .distinct()
+                .sorted(Comparator.comparing(RewriteModel::toString))
+                .toList();
     }
 
     /** Queries present in both runs, in sample order. */

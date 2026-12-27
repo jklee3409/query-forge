@@ -312,6 +312,7 @@ public class LlmJobResultService {
             if (versionedEval) {
                 metricContributionPayload.put("eval_policy_version", 2);
                 metricContributionPayload.put("effective_snapshot", nullableJson(row.get("effective_snapshot")));
+                metricContributionPayload.put("rewrite_generation", nullableJson(row.get("rewrite_generation")));
             }
             metricContributionPayload.put("rewrite_reason", row.path("rewrite_reason").asText(""));
             metricContributionPayload.put("raw_rank", row.hasNonNull("raw_rank") ? row.path("raw_rank").asInt() : null);

@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.queryforge.backend.agent.analysis.dto.ExperimentAnalysisDtos.AnalysisWarning;
 import io.queryforge.backend.agent.analysis.dto.ExperimentAnalysisDtos.MetricChange;
 import io.queryforge.backend.agent.analysis.dto.ExperimentAnalysisDtos.QueryChange;
+import io.queryforge.backend.agent.analysis.dto.ExperimentAnalysisDtos.RewriteModel;
 import io.queryforge.backend.agent.analysis.dto.ExperimentAnalysisDtos.StoredExperiment;
 import io.queryforge.backend.agent.analysis.dto.ExperimentAnalysisDtos.StoredQueryResult;
 import io.queryforge.backend.agent.analysis.exception.AnalysisException;
@@ -129,7 +130,21 @@ class ExperimentAnalysisServiceTest {
         results(TARGET, row("q1", SELECTIVE).score(1.0, 1));
 
         assertThat(service.compare(BASE, TARGET, null).warnings()).extracting(AnalysisWarning::code)
-                .containsExactly("snapshot_differs", "rewrite_validity_unknown");
+                .containsExactly("snapshot_differs", "rewrite_validity_unknown", "rewrite_model_unknown");
+    }
+
+    @Test
+    void warnsWhenTheCalledModelOrTransportDiffers() {
+        var http = new RewriteModel("gemini", "model-a", "http");
+        results(BASE, row("q1", SELECTIVE).score(1.0, 1).model(http), row("q2", SELECTIVE).score(1.0, 1).model(http));
+        results(TARGET,
+                row("q1", SELECTIVE).score(1.0, 1).model(new RewriteModel("gemini", "model-a", "spring_ai")),
+                row("q2", SELECTIVE).score(1.0, 1));
+
+        var comparison = service.compare(BASE, TARGET, null);
+
+        assertThat(comparison.base().rewriteModels()).containsExactly(http);
+        assertThat(comparison.warnings()).extracting(AnalysisWarning::code).contains("rewrite_model_differs");
     }
 
     @Test
@@ -185,6 +200,7 @@ class ExperimentAnalysisServiceTest {
         private Integer rank;
         private boolean applied;
         private boolean failed;
+        private RewriteModel model;
 
         private Row(String sampleId, String mode) {
             this.sampleId = sampleId;
@@ -207,9 +223,14 @@ class ExperimentAnalysisServiceTest {
             return this;
         }
 
+        private Row model(RewriteModel model) {
+            this.model = model;
+            return this;
+        }
+
         private StoredQueryResult build() {
             return new StoredQueryResult(sampleId, mode, "query " + sampleId, "final " + sampleId, applied, failed,
-                    ndcg, rank == null ? 0.0 : 1.0 / rank, rank, null, null,
+                    ndcg, rank == null ? 0.0 : 1.0 / rank, rank, null, null, model,
                     List.of("chk-" + sampleId), List.of("chk-other"));
         }
     }
