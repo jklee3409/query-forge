@@ -35,6 +35,19 @@ public record ChatModelSettings(String model, String baseUrl, int maxOutputToken
         return new ChatModelSettings(model, baseUrl, outputTokenLimit(rawLimit, stage));
     }
 
+    public static String apiKey(RuntimeEnvService environment, boolean openAi) {
+        if (openAi) {
+            return environment.getOrDefault("OPENAI_API_KEY", "").trim();
+        }
+        for (String key : new String[]{"QUERY_FORGE_GEMINI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY"}) {
+            String value = environment.get(key);
+            if (value != null && !value.isBlank()) {
+                return value.trim();
+            }
+        }
+        return "";
+    }
+
     private static String stageModel(RuntimeEnvService environment, Stage stage, String fallback) {
         String model = environment.getOrDefault("QUERY_FORGE_LLM_MODEL", fallback);
         if (stage != Stage.ANSWER) {

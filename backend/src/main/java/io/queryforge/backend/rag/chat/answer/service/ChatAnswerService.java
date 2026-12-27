@@ -6,6 +6,11 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.queryforge.backend.rag.chat.answer.dto.ChatAnswerDtos.GeneratedAnswer;
 import io.queryforge.backend.rag.chat.answer.exception.GeminiServiceUnavailableException;
+import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionRequest;
+import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionResult;
+import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionResult.Failure;
+import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionResult.FailureType;
+import io.queryforge.backend.rag.provider.chat.gateway.HttpChatClient;
 import io.queryforge.backend.rag.provider.environment.model.ChatModelSettings;
 import io.queryforge.backend.rag.provider.environment.model.ChatModelSettings.Stage;
 import io.queryforge.backend.rag.provider.environment.service.RuntimeEnvService;
@@ -14,12 +19,6 @@ import io.queryforge.backend.rag.retrieval.candidate.model.RetrievalDoc;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-import java.net.URI;
-import java.net.URLEncoder;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -48,12 +47,11 @@ public class ChatAnswerService {
     private static final int MAX_CHUNK_TEXT_LENGTH = 1400;
     private static final int GEMINI_SERVICE_UNAVAILABLE_STATUS = 503;
     private static final int GEMINI_MAX_ATTEMPTS = 2;
+    private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(60);
     private final ObjectMapper objectMapper;
     private final RuntimeEnvService runtimeEnvService;
     private final SpringAiChatGateway springAiChatGateway;
-    private final HttpClient httpClient = HttpClient.newBuilder()
-            .connectTimeout(Duration.ofSeconds(10))
-            .build();
+    private final HttpChatClient httpChatClient;
 
     @Autowired
     public ChatAnswerService(
@@ -64,6 +62,7 @@ public class ChatAnswerService {
         this.objectMapper = objectMapper;
         this.runtimeEnvService = runtimeEnvService;
         this.springAiChatGateway = springAiChatGateway;
+        this.httpChatClient = new HttpChatClient(objectMapper);
     }
 
     public ChatAnswerService(ObjectMapper objectMapper, RuntimeEnvService runtimeEnvService) {
@@ -87,10 +86,7 @@ public class ChatAnswerService {
         if (springAiAnswer.isPresent()) {
             return springAiAnswer.get();
         }
-        if (provider.startsWith("openai")) {
-            return requestOpenAiAnswer(rawQuery, finalQuery, domainDisplayName, retrievedDocs);
-        }
-        return requestGeminiAnswer(rawQuery, finalQuery, domainDisplayName, retrievedDocs);
+        return requestAnswer(provider, rawQuery, finalQuery, domainDisplayName, retrievedDocs);
     }
 
     private Optional<GeneratedAnswer> requestSpringAiAnswer(
@@ -112,131 +108,66 @@ public class ChatAnswerService {
                 .map(content -> parseAnswerPayload(content, model, retrievedDocs));
     }
 
-    private GeneratedAnswer requestGeminiAnswer(
+    private GeneratedAnswer requestAnswer(
+            String provider,
             String rawQuery,
             String finalQuery,
             String domainDisplayName,
             List<RetrievalDoc> retrievedDocs
     ) {
-        String apiKey = firstNonBlank(
-                runtimeEnvService.get("QUERY_FORGE_GEMINI_API_KEY"),
-                runtimeEnvService.get("GEMINI_API_KEY"),
-                runtimeEnvService.get("GOOGLE_API_KEY")
+        boolean openAi = provider.startsWith("openai");
+        ChatModelSettings settings = ChatModelSettings.direct(runtimeEnvService, Stage.ANSWER, openAi);
+        ChatCompletionRequest request = new ChatCompletionRequest(
+                Stage.ANSWER,
+                provider,
+                settings.model(),
+                settings.baseUrl(),
+                ChatModelSettings.apiKey(runtimeEnvService, openAi),
+                SYSTEM_PROMPT,
+                buildUserPrompt(rawQuery, finalQuery, domainDisplayName, retrievedDocs),
+                0.1d,
+                settings.maxOutputTokens(),
+                REQUEST_TIMEOUT
         );
-        if (apiKey.isBlank()) {
-            throw new IllegalStateException("chat answer generation is not configured: missing Gemini API key");
+        ChatCompletionResult result = openAi ? httpChatClient.complete(request) : completeGeminiWithRetry(request);
+        if (!result.succeeded()) {
+            throw answerFailure(result.failure(), openAi);
         }
-        ChatModelSettings settings = ChatModelSettings.direct(runtimeEnvService, Stage.ANSWER, false);
-        String model = settings.model();
-        try {
-            ObjectNode payload = objectMapper.createObjectNode();
-            payload.putObject("systemInstruction")
-                    .putArray("parts")
-                    .addObject()
-                    .put("text", SYSTEM_PROMPT);
+        return parseAnswerPayload(result.text(), settings.model(), retrievedDocs);
+    }
 
-            payload.putArray("contents")
-                    .addObject()
-                    .put("role", "user")
-                    .putArray("parts")
-                    .addObject()
-                    .put("text", buildUserPrompt(rawQuery, finalQuery, domainDisplayName, retrievedDocs));
-
-            ObjectNode generationConfig = payload.putObject("generationConfig");
-            generationConfig.put("responseMimeType", "application/json");
-            generationConfig.put("temperature", 0.1d);
-            generationConfig.put("maxOutputTokens", settings.maxOutputTokens());
-
-            String encodedModel = URLEncoder.encode(model, StandardCharsets.UTF_8);
-            URI uri = URI.create(
-                    settings.baseUrl().replaceAll("/+$", "")
-                            + "/v1beta/models/"
-                            + encodedModel
-                            + ":generateContent?key="
-                            + URLEncoder.encode(apiKey, StandardCharsets.UTF_8)
+    private ChatCompletionResult completeGeminiWithRetry(ChatCompletionRequest request) {
+        ChatCompletionResult result = httpChatClient.complete(request);
+        for (int attempt = 1; attempt < GEMINI_MAX_ATTEMPTS && isServiceUnavailable(result); attempt++) {
+            result = httpChatClient.complete(request);
+        }
+        if (isServiceUnavailable(result)) {
+            throw new GeminiServiceUnavailableException(
+                    request.model(), GEMINI_SERVICE_UNAVAILABLE_STATUS, GEMINI_MAX_ATTEMPTS
             );
-            HttpRequest request = HttpRequest.newBuilder()
-                    .uri(uri)
-                    .timeout(Duration.ofSeconds(60))
-                    .header("Content-Type", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString(payload.toString()))
-                    .build();
-            HttpResponse<String> response = sendGeminiRequestWithRetry(request, model);
-            if (response.statusCode() >= 400) {
-                throw new IllegalStateException("chat answer generation failed with status: " + response.statusCode());
-            }
-            JsonNode root = objectMapper.readTree(response.body() == null ? "{}" : response.body());
-            return parseAnswerPayload(extractGeminiText(root), model, retrievedDocs);
-        } catch (IllegalStateException exception) {
-            throw exception;
-        } catch (Exception exception) {
-            throw new IllegalStateException("chat answer generation failed", exception);
         }
+        return result;
     }
 
-    private HttpResponse<String> sendGeminiRequestWithRetry(HttpRequest request, String model) throws Exception {
-        HttpResponse<String> response = null;
-        for (int attempt = 1; attempt <= GEMINI_MAX_ATTEMPTS; attempt++) {
-            response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() != GEMINI_SERVICE_UNAVAILABLE_STATUS) {
-                return response;
-            }
-            if (attempt == GEMINI_MAX_ATTEMPTS) {
-                throw new GeminiServiceUnavailableException(model, response.statusCode(), attempt);
-            }
-        }
-        return response;
+    private boolean isServiceUnavailable(ChatCompletionResult result) {
+        return !result.succeeded()
+                && result.failure().type() == FailureType.HTTP_STATUS
+                && result.failure().statusCode() == GEMINI_SERVICE_UNAVAILABLE_STATUS;
     }
 
-    private GeneratedAnswer requestOpenAiAnswer(
-            String rawQuery,
-            String finalQuery,
-            String domainDisplayName,
-            List<RetrievalDoc> retrievedDocs
-    ) {
-        String apiKey = runtimeEnvService.get("OPENAI_API_KEY");
-        if (apiKey == null || apiKey.isBlank()) {
-            throw new IllegalStateException("chat answer generation is not configured: missing OpenAI API key");
+    private IllegalStateException answerFailure(Failure failure, boolean openAi) {
+        if (failure.cause() != null) {
+            return new IllegalStateException("chat answer generation failed", failure.cause());
         }
-        ChatModelSettings settings = ChatModelSettings.direct(runtimeEnvService, Stage.ANSWER, true);
-        String model = settings.model();
-        try {
-            ObjectNode payload = objectMapper.createObjectNode();
-            payload.put("model", model);
-            payload.put("temperature", 0.1d);
-            payload.put("max_tokens", settings.maxOutputTokens());
-            payload.putObject("response_format").put("type", "json_object");
-            ArrayNode messages = payload.putArray("messages");
-            messages.addObject()
-                    .put("role", "system")
-                    .put("content", SYSTEM_PROMPT);
-            messages.addObject()
-                    .put("role", "user")
-                    .put("content", buildUserPrompt(rawQuery, finalQuery, domainDisplayName, retrievedDocs));
-
-            HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create(settings.baseUrl().replaceAll("/+$", "") + "/chat/completions"))
-                    .timeout(Duration.ofSeconds(60))
-                    .header("Authorization", "Bearer " + apiKey)
-                    .header("Content-Type", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString(payload.toString()))
-                    .build();
-            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() >= 400) {
-                throw new IllegalStateException("chat answer generation failed with status: " + response.statusCode());
-            }
-            JsonNode root = objectMapper.readTree(response.body() == null ? "{}" : response.body());
-            JsonNode choices = root.path("choices");
-            if (!choices.isArray() || choices.isEmpty()) {
-                throw new IllegalStateException("chat answer generation returned no choices");
-            }
-            String content = choices.get(0).path("message").path("content").asText("");
-            return parseAnswerPayload(content, model, retrievedDocs);
-        } catch (IllegalStateException exception) {
-            throw exception;
-        } catch (Exception exception) {
-            throw new IllegalStateException("chat answer generation failed", exception);
-        }
+        return new IllegalStateException(switch (failure.type()) {
+            case CONFIGURATION -> "chat answer generation is not configured: missing "
+                    + (openAi ? "OpenAI" : "Gemini") + " API key";
+            case HTTP_STATUS -> "chat answer generation failed with status: " + failure.statusCode();
+            case IO -> "chat answer generation failed";
+            case NO_RESULT -> openAi
+                    ? "chat answer generation returned no choices" : "chat answer generation returned empty content";
+            case EMPTY_CONTENT -> "chat answer generation returned empty content";
+        });
     }
 
     private String buildUserPrompt(
@@ -373,28 +304,6 @@ public class ChatAnswerService {
             }
         }
         return trimmed;
-    }
-
-    private String extractGeminiText(JsonNode root) {
-        JsonNode candidates = root.path("candidates");
-        if (!candidates.isArray() || candidates.isEmpty()) {
-            return "";
-        }
-        JsonNode parts = candidates.get(0).path("content").path("parts");
-        if (!parts.isArray() || parts.isEmpty()) {
-            return "";
-        }
-        StringBuilder builder = new StringBuilder();
-        for (JsonNode part : parts) {
-            String text = part.path("text").asText("");
-            if (!text.isBlank()) {
-                if (builder.length() > 0) {
-                    builder.append('\n');
-                }
-                builder.append(text);
-            }
-        }
-        return builder.toString().trim();
     }
 
     private String compactChunkText(String value) {

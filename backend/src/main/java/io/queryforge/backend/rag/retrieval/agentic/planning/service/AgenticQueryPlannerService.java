@@ -4,6 +4,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionRequest;
+import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionResult;
+import io.queryforge.backend.rag.provider.chat.gateway.HttpChatClient;
 import io.queryforge.backend.rag.provider.environment.model.ChatModelSettings;
 import io.queryforge.backend.rag.provider.environment.model.ChatModelSettings.Stage;
 import io.queryforge.backend.rag.provider.environment.service.RuntimeEnvService;
@@ -14,12 +17,6 @@ import io.queryforge.backend.rag.runtime.configuration.dto.ChatConfigDtos;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-import java.net.URI;
-import java.net.URLEncoder;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -43,12 +40,11 @@ public class AgenticQueryPlannerService {
             }
             """;
     private static final int MEMORY_HINT_LIMIT = 5;
+    private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(45);
     private final ObjectMapper objectMapper;
     private final RuntimeEnvService runtimeEnvService;
     private final SpringAiChatGateway springAiChatGateway;
-    private final HttpClient httpClient = HttpClient.newBuilder()
-            .connectTimeout(Duration.ofSeconds(10))
-            .build();
+    private final HttpChatClient httpChatClient;
 
     @Autowired
     public AgenticQueryPlannerService(
@@ -59,6 +55,7 @@ public class AgenticQueryPlannerService {
         this.objectMapper = objectMapper;
         this.runtimeEnvService = runtimeEnvService;
         this.springAiChatGateway = springAiChatGateway;
+        this.httpChatClient = new HttpChatClient(objectMapper);
     }
 
     public AgenticQueryPlannerService(ObjectMapper objectMapper, RuntimeEnvService runtimeEnvService) {
@@ -150,10 +147,7 @@ public class AgenticQueryPlannerService {
         if (springAiPlan.isPresent()) {
             return springAiPlan;
         }
-        if (provider.startsWith("openai")) {
-            return requestOpenAiPlan(rawQuery, config, domainContext, memoryHints, maxSubqueries);
-        }
-        return requestGeminiPlan(rawQuery, config, domainContext, memoryHints, maxSubqueries);
+        return requestDirectPlan(provider, rawQuery, config, domainContext, memoryHints, maxSubqueries);
     }
 
     private Optional<PlannerPayload> requestSpringAiPlan(
@@ -177,113 +171,33 @@ public class AgenticQueryPlannerService {
                 .map(subqueries -> new PlannerPayload("spring-ai", model, subqueries));
     }
 
-    private Optional<PlannerPayload> requestGeminiPlan(
+    private Optional<PlannerPayload> requestDirectPlan(
+            String provider,
             String rawQuery,
             ChatConfigDtos.ChatRuntimeConfigResponse config,
             JsonNode domainContext,
             List<MemoryCandidate> memoryHints,
             int maxSubqueries
     ) {
-        String apiKey = firstNonBlank(
-                runtimeEnvService.get("QUERY_FORGE_GEMINI_API_KEY"),
-                runtimeEnvService.get("GEMINI_API_KEY"),
-                runtimeEnvService.get("GOOGLE_API_KEY")
-        );
-        if (apiKey.isBlank()) {
+        boolean openAi = provider.startsWith("openai");
+        ChatModelSettings settings = ChatModelSettings.direct(runtimeEnvService, Stage.PLANNER, openAi);
+        ChatCompletionResult result = httpChatClient.complete(new ChatCompletionRequest(
+                Stage.PLANNER,
+                provider,
+                settings.model(),
+                settings.baseUrl(),
+                ChatModelSettings.apiKey(runtimeEnvService, openAi),
+                SYSTEM_PROMPT,
+                buildPlannerPrompt(rawQuery, config, domainContext, memoryHints, maxSubqueries),
+                0.1d,
+                settings.maxOutputTokens(),
+                REQUEST_TIMEOUT
+        ));
+        if (!result.succeeded()) {
             return Optional.empty();
         }
-        ChatModelSettings settings = ChatModelSettings.direct(runtimeEnvService, Stage.PLANNER, false);
-        String model = settings.model();
-        try {
-            ObjectNode payload = objectMapper.createObjectNode();
-            payload.putObject("systemInstruction")
-                    .putArray("parts")
-                    .addObject()
-                    .put("text", SYSTEM_PROMPT);
-            payload.putArray("contents")
-                    .addObject()
-                    .put("role", "user")
-                    .putArray("parts")
-                    .addObject()
-                    .put("text", buildPlannerPrompt(rawQuery, config, domainContext, memoryHints, maxSubqueries));
-            ObjectNode generationConfig = payload.putObject("generationConfig");
-            generationConfig.put("responseMimeType", "application/json");
-            generationConfig.put("temperature", 0.1d);
-            generationConfig.put("maxOutputTokens", settings.maxOutputTokens());
-
-            String encodedModel = URLEncoder.encode(model, StandardCharsets.UTF_8);
-            URI uri = URI.create(
-                    settings.baseUrl().replaceAll("/+$", "")
-                            + "/v1beta/models/"
-                            + encodedModel
-                            + ":generateContent?key="
-                            + URLEncoder.encode(apiKey, StandardCharsets.UTF_8)
-            );
-            HttpRequest request = HttpRequest.newBuilder()
-                    .uri(uri)
-                    .timeout(Duration.ofSeconds(45))
-                    .header("Content-Type", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString(payload.toString()))
-                    .build();
-            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() >= 400) {
-                return Optional.empty();
-            }
-            JsonNode root = objectMapper.readTree(response.body() == null ? "{}" : response.body());
-            return parsePlannerPayload(extractGeminiText(root))
-                    .map(subqueries -> new PlannerPayload("gemini", model, subqueries));
-        } catch (Exception ignored) {
-            return Optional.empty();
-        }
-    }
-
-    private Optional<PlannerPayload> requestOpenAiPlan(
-            String rawQuery,
-            ChatConfigDtos.ChatRuntimeConfigResponse config,
-            JsonNode domainContext,
-            List<MemoryCandidate> memoryHints,
-            int maxSubqueries
-    ) {
-        String apiKey = runtimeEnvService.getOrDefault("OPENAI_API_KEY", "").trim();
-        if (apiKey.isBlank()) {
-            return Optional.empty();
-        }
-        ChatModelSettings settings = ChatModelSettings.direct(runtimeEnvService, Stage.PLANNER, true);
-        String model = settings.model();
-        try {
-            ObjectNode payload = objectMapper.createObjectNode();
-            payload.put("model", model);
-            payload.put("temperature", 0.1d);
-            payload.put("max_tokens", settings.maxOutputTokens());
-            payload.putObject("response_format").put("type", "json_object");
-            ArrayNode messages = payload.putArray("messages");
-            messages.addObject().put("role", "system").put("content", SYSTEM_PROMPT);
-            messages.addObject()
-                    .put("role", "user")
-                    .put("content", buildPlannerPrompt(rawQuery, config, domainContext, memoryHints, maxSubqueries));
-
-            HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create(settings.baseUrl().replaceAll("/+$", "") + "/chat/completions"))
-                    .timeout(Duration.ofSeconds(45))
-                    .header("Authorization", "Bearer " + apiKey)
-                    .header("Content-Type", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString(payload.toString()))
-                    .build();
-            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() >= 400) {
-                return Optional.empty();
-            }
-            JsonNode root = objectMapper.readTree(response.body() == null ? "{}" : response.body());
-            JsonNode choices = root.path("choices");
-            if (!choices.isArray() || choices.isEmpty()) {
-                return Optional.empty();
-            }
-            String content = choices.get(0).path("message").path("content").asText("");
-            return parsePlannerPayload(content)
-                    .map(subqueries -> new PlannerPayload("openai", model, subqueries));
-        } catch (Exception ignored) {
-            return Optional.empty();
-        }
+        return parsePlannerPayload(result.text())
+                .map(subqueries -> new PlannerPayload(openAi ? "openai" : "gemini", settings.model(), subqueries));
     }
 
     private String buildPlannerPrompt(
@@ -421,40 +335,6 @@ public class AgenticQueryPlannerService {
             }
         }
         return trimmed;
-    }
-
-    private String extractGeminiText(JsonNode root) {
-        JsonNode candidates = root.path("candidates");
-        if (!candidates.isArray() || candidates.isEmpty()) {
-            return "";
-        }
-        JsonNode parts = candidates.get(0).path("content").path("parts");
-        if (!parts.isArray() || parts.isEmpty()) {
-            return "";
-        }
-        StringBuilder builder = new StringBuilder();
-        for (JsonNode part : parts) {
-            String text = part.path("text").asText("");
-            if (!text.isBlank()) {
-                if (builder.length() > 0) {
-                    builder.append('\n');
-                }
-                builder.append(text);
-            }
-        }
-        return builder.toString().trim();
-    }
-
-    private String firstNonBlank(String... values) {
-        if (values == null) {
-            return "";
-        }
-        for (String value : values) {
-            if (value != null && !value.isBlank()) {
-                return value.trim();
-            }
-        }
-        return "";
     }
 
     private String normalizeWhitespace(String value) {

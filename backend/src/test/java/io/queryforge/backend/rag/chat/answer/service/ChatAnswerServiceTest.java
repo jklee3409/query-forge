@@ -131,8 +131,6 @@ class ChatAnswerServiceTest {
         String baseUrl = "http://localhost:" + server.getAddress().getPort();
         when(runtimeEnvService.getOrDefault("QUERY_FORGE_LLM_PROVIDER", "gemini")).thenReturn("gemini");
         when(runtimeEnvService.get("QUERY_FORGE_GEMINI_API_KEY")).thenReturn("test-key");
-        when(runtimeEnvService.get("GEMINI_API_KEY")).thenReturn(null);
-        when(runtimeEnvService.get("GOOGLE_API_KEY")).thenReturn(null);
         when(runtimeEnvService.getOrDefault("QUERY_FORGE_LLM_MODEL", "gemini-2.5-flash-lite"))
                 .thenReturn("gemini-test-model");
         when(runtimeEnvService.getOrDefault("QUERY_FORGE_GEMINI_BASE_URL", "https://generativelanguage.googleapis.com"))

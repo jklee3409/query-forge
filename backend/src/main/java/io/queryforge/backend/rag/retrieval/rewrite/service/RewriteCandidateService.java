@@ -4,6 +4,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionRequest;
+import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionResult;
+import io.queryforge.backend.rag.provider.chat.gateway.HttpChatClient;
 import io.queryforge.backend.rag.provider.environment.model.ChatModelSettings;
 import io.queryforge.backend.rag.provider.environment.model.ChatModelSettings.Stage;
 import io.queryforge.backend.rag.provider.environment.model.RewriteModelSelection;
@@ -15,11 +18,6 @@ import io.queryforge.backend.rag.retrieval.rewrite.dto.RewriteDtos.CandidateTemp
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-import java.net.URI;
-import java.net.URLEncoder;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -39,12 +37,11 @@ public class RewriteCandidateService {
             "selective_rewrite_v1.md"
     );
     private static final int MEMORY_CANDIDATE_LIMIT = 5;
+    private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(45);
     private final ObjectMapper objectMapper;
     private final RuntimeEnvService runtimeEnvService;
     private final SpringAiChatGateway springAiChatGateway;
-    private final HttpClient httpClient = HttpClient.newBuilder()
-            .connectTimeout(Duration.ofSeconds(10))
-            .build();
+    private final HttpChatClient httpChatClient;
 
     @Autowired
     public RewriteCandidateService(
@@ -55,6 +52,7 @@ public class RewriteCandidateService {
         this.objectMapper = objectMapper;
         this.runtimeEnvService = runtimeEnvService;
         this.springAiChatGateway = springAiChatGateway;
+        this.httpChatClient = new HttpChatClient(objectMapper);
     }
 
     public RewriteCandidateService(ObjectMapper objectMapper, RuntimeEnvService runtimeEnvService) {
@@ -151,8 +149,8 @@ public class RewriteCandidateService {
         private String failureReason = "provider_unavailable";
         private JsonNode promptMemories;
 
-        void attempted(String provider, String model) {
-            attemptCount++;
+        void attempted(String provider, String model, int httpCalls) {
+            attemptCount += httpCalls;
             this.provider = provider;
             this.model = model;
             failureReason = "provider_response_unusable";
@@ -219,19 +217,8 @@ public class RewriteCandidateService {
                 return springAiCandidates;
             }
         }
-        if (provider.startsWith("openai")) {
-            return requestOpenAiCandidates(
-                    promptAsset,
-                    rawQuery,
-                    sessionContext,
-                    memories,
-                    candidateCount,
-                    rewriteQueryProfile,
-                    anchorInjectionEnabled,
-                    domainContext, modelSelection, observation
-            );
-        }
-        return requestGeminiCandidates(
+        return requestDirectCandidates(
+                provider,
                 promptAsset,
                 rawQuery,
                 sessionContext,
@@ -270,11 +257,12 @@ public class RewriteCandidateService {
         if (!completion.attempted()) {
             return Optional.empty();
         }
-        observeAttempt(observation, "spring_ai", completion.model(), userPrompt);
+        observeAttempt(observation, "spring_ai", completion.model(), userPrompt, 1);
         return parseCandidatePayload(completion.content(), candidateCount);
     }
 
-    private Optional<List<CandidateTemplate>> requestGeminiCandidates(
+    private Optional<List<CandidateTemplate>> requestDirectCandidates(
+            String provider,
             PromptAsset promptAsset,
             String rawQuery,
             JsonNode sessionContext,
@@ -286,122 +274,34 @@ public class RewriteCandidateService {
             RewriteModelSelection modelSelection,
             Observation observation
     ) {
-        String apiKey = modelSelection == null ? firstNonBlank(
-                runtimeEnvService.get("QUERY_FORGE_GEMINI_API_KEY"),
-                runtimeEnvService.get("GEMINI_API_KEY"),
-                runtimeEnvService.get("GOOGLE_API_KEY")
-        ) : modelSelection.apiKey(runtimeEnvService::get);
-        if (apiKey.isBlank()) {
-            return Optional.empty();
-        }
-        ChatModelSettings settings = ChatModelSettings.direct(runtimeEnvService, Stage.REWRITE, false);
+        boolean openAi = provider.startsWith("openai");
+        ChatModelSettings settings = ChatModelSettings.direct(runtimeEnvService, Stage.REWRITE, openAi);
         String model = modelSelection == null ? settings.model() : modelSelection.model();
-        try {
-            ObjectNode payload = objectMapper.createObjectNode();
-            ObjectNode systemInstruction = payload.putObject("systemInstruction");
-            ArrayNode systemParts = systemInstruction.putArray("parts");
-            systemParts.addObject().put("text", promptAsset.text());
-
-            ArrayNode contents = payload.putArray("contents");
-            ObjectNode userNode = contents.addObject();
-            userNode.put("role", "user");
-            ArrayNode userParts = userNode.putArray("parts");
-            String userPrompt = buildRewriteUserPrompt(rawQuery, sessionContext, memories, candidateCount,
-                    rewriteQueryProfile, anchorInjectionEnabled, domainContext);
-            userParts.addObject().put("text", userPrompt);
-
-            ObjectNode generationConfig = payload.putObject("generationConfig");
-            generationConfig.put("responseMimeType", "application/json");
-            generationConfig.put("temperature", 0.2d);
-            generationConfig.put("maxOutputTokens", settings.maxOutputTokens());
-
-            String encodedModel = URLEncoder.encode(model, StandardCharsets.UTF_8);
-            URI uri = URI.create(
-                    settings.baseUrl().replaceAll("/+$", "")
-                            + "/v1beta/models/"
-                            + encodedModel
-                            + ":generateContent?key="
-                            + URLEncoder.encode(apiKey, StandardCharsets.UTF_8)
-            );
-            HttpRequest request = HttpRequest.newBuilder()
-                    .uri(uri)
-                    .timeout(Duration.ofSeconds(45))
-                    .header("Content-Type", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString(payload.toString()))
-                    .build();
-            observeAttempt(observation, "gemini", model, userPrompt);
-            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() >= 400) {
-                return Optional.empty();
-            }
-            JsonNode root = objectMapper.readTree(response.body() == null ? "{}" : response.body());
-            String content = extractGeminiText(root);
-            return parseCandidatePayload(content, candidateCount);
-        } catch (Exception ignored) {
-            return Optional.empty();
-        }
+        String apiKey = modelSelection == null
+                ? ChatModelSettings.apiKey(runtimeEnvService, openAi) : modelSelection.apiKey(runtimeEnvService::get);
+        String userPrompt = buildRewriteUserPrompt(rawQuery, sessionContext, memories, candidateCount,
+                rewriteQueryProfile, anchorInjectionEnabled, domainContext);
+        ChatCompletionResult result = httpChatClient.complete(new ChatCompletionRequest(
+                Stage.REWRITE,
+                provider,
+                model,
+                settings.baseUrl(),
+                apiKey,
+                promptAsset.text(),
+                userPrompt,
+                0.2d,
+                settings.maxOutputTokens(),
+                REQUEST_TIMEOUT
+        ));
+        observeAttempt(observation, openAi ? "openai" : "gemini", model, userPrompt, result.httpCalls());
+        return result.succeeded() ? parseCandidatePayload(result.text(), candidateCount) : Optional.empty();
     }
 
-    private Optional<List<CandidateTemplate>> requestOpenAiCandidates(
-            PromptAsset promptAsset,
-            String rawQuery,
-            JsonNode sessionContext,
-            List<MemoryCandidate> memories,
-            int candidateCount,
-            String rewriteQueryProfile,
-            boolean anchorInjectionEnabled,
-            JsonNode domainContext,
-            RewriteModelSelection modelSelection,
-            Observation observation
+    private void observeAttempt(
+            Observation observation, String provider, String model, String userPrompt, int httpCalls
     ) {
-        String apiKey = modelSelection == null ? runtimeEnvService.getOrDefault("OPENAI_API_KEY", "").trim()
-                : modelSelection.apiKey(runtimeEnvService::get);
-        if (apiKey.isBlank()) {
-            return Optional.empty();
-        }
-        ChatModelSettings settings = ChatModelSettings.direct(runtimeEnvService, Stage.REWRITE, true);
-        String model = modelSelection == null ? settings.model() : modelSelection.model();
-        try {
-            ObjectNode payload = objectMapper.createObjectNode();
-            payload.put("model", model);
-            payload.put("temperature", 0.2d);
-            payload.put("max_tokens", settings.maxOutputTokens());
-            payload.putObject("response_format").put("type", "json_object");
-            ArrayNode messages = payload.putArray("messages");
-            messages.addObject()
-                    .put("role", "system")
-                    .put("content", promptAsset.text());
-            String userPrompt = buildRewriteUserPrompt(rawQuery, sessionContext, memories, candidateCount,
-                    rewriteQueryProfile, anchorInjectionEnabled, domainContext);
-            messages.addObject().put("role", "user").put("content", userPrompt);
-
-            HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create(settings.baseUrl().replaceAll("/+$", "") + "/chat/completions"))
-                    .timeout(Duration.ofSeconds(45))
-                    .header("Authorization", "Bearer " + apiKey)
-                    .header("Content-Type", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString(payload.toString()))
-                    .build();
-            observeAttempt(observation, "openai", model, userPrompt);
-            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() >= 400) {
-                return Optional.empty();
-            }
-            JsonNode root = objectMapper.readTree(response.body() == null ? "{}" : response.body());
-            JsonNode choices = root.path("choices");
-            if (!choices.isArray() || choices.isEmpty()) {
-                return Optional.empty();
-            }
-            String content = choices.get(0).path("message").path("content").asText("");
-            return parseCandidatePayload(content, candidateCount);
-        } catch (Exception ignored) {
-            return Optional.empty();
-        }
-    }
-
-    private void observeAttempt(Observation observation, String provider, String model, String userPrompt) {
-        if (observation != null) {
-            observation.attempted(provider, model);
+        if (observation != null && httpCalls > 0) {
+            observation.attempted(provider, model, httpCalls);
             observation.promptMemories = readJsonObject(userPrompt)
                     .map(node -> node.get("top_memory_candidates"))
                     .orElse(null);
@@ -566,28 +466,6 @@ public class RewriteCandidateService {
         return trimmed;
     }
 
-    private String extractGeminiText(JsonNode root) {
-        JsonNode candidates = root.path("candidates");
-        if (!candidates.isArray() || candidates.isEmpty()) {
-            return "";
-        }
-        JsonNode parts = candidates.get(0).path("content").path("parts");
-        if (!parts.isArray() || parts.isEmpty()) {
-            return "";
-        }
-        StringBuilder builder = new StringBuilder();
-        for (JsonNode part : parts) {
-            String text = part.path("text").asText("");
-            if (!text.isBlank()) {
-                if (builder.length() > 0) {
-                    builder.append('\n');
-                }
-                builder.append(text);
-            }
-        }
-        return builder.toString().trim();
-    }
-
     private List<CandidateTemplate> heuristicCandidates(
             String rawQuery,
             JsonNode sessionContext,
@@ -648,17 +526,5 @@ public class RewriteCandidateService {
 
     private boolean looksKorean(String value) {
         return value != null && value.matches(".*\\p{IsHangul}.*");
-    }
-
-    private String firstNonBlank(String... values) {
-        if (values == null || values.length == 0) {
-            return "";
-        }
-        for (String value : values) {
-            if (value != null && !value.isBlank()) {
-                return value.trim();
-            }
-        }
-        return "";
     }
 }
