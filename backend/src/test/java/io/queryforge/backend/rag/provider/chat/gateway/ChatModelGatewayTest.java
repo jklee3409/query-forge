@@ -32,7 +32,13 @@ class ChatModelGatewayTest {
     private final ChatModelGateway gateway = new ChatModelGateway(environment(), httpChatClient, springAiChatClient);
 
     @ParameterizedTest
-    @EnumSource(Stage.class)
+    @EnumSource(value = Stage.class, names = "PLANNER")
+    void usesSpringAiWhenNoClientIsConfigured(Stage stage) {
+        assertSentOnceOverSpringAi(request(stage, "openai"), null);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Stage.class, names = "PLANNER", mode = EnumSource.Mode.EXCLUDE)
     void sendsOneHttpRequestWhenNoClientIsConfigured(Stage stage) {
         assertSentOnceOverHttp(request(stage, "openai"));
     }
@@ -49,6 +55,7 @@ class ChatModelGatewayTest {
     @ParameterizedTest
     @EnumSource(Stage.class)
     void stageClientDoesNotAffectOtherStages(Stage stage) {
+        values.put(COMMON_KEY, "http");
         for (Stage other : Stage.values()) {
             if (other != stage) {
                 values.put(stageKey(other), "spring_ai");
@@ -98,6 +105,7 @@ class ChatModelGatewayTest {
 
     @Test
     void readsClientOnEveryCall() {
+        values.put(COMMON_KEY, "http");
         assertSentOnceOverHttp(request(Stage.REWRITE, "openai"));
 
         values.put("QUERY_FORGE_LLM_REWRITE_CLIENT", "htp");

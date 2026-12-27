@@ -51,8 +51,11 @@ public class ChatModelGateway {
                         stageKey + "=" + stageClient + " is not a supported chat client; use http or spring_ai");
             };
         }
-        // The common key has always treated values other than Spring AI as direct HTTP.
         String commonClient = client(COMMON_CLIENT_KEY);
+        if (commonClient.isEmpty()) {
+            return stage == Stage.PLANNER ? ChatTransport.SPRING_AI : ChatTransport.HTTP;
+        }
+        // The common key has always treated values other than Spring AI as direct HTTP.
         return "spring_ai".equals(commonClient) || "spring-ai".equals(commonClient)
                 ? ChatTransport.SPRING_AI : ChatTransport.HTTP;
     }

@@ -120,6 +120,20 @@ class ChatTransportEquivalenceTest {
     }
 
     @ParameterizedTest
+    @CsvSource({"PLANNER, openai", "PLANNER, gemini"})
+    void featureUsesSpringAiByDefault(Feature feature, String provider) throws Exception {
+        reply = success(provider, feature.content);
+
+        Outcome http = run(feature, provider, HTTP);
+        Outcome byDefault = run(feature, provider, null);
+
+        assertThat(byDefault.result()).isEqualTo(http.result());
+        assertThat(byDefault.completions()).singleElement()
+                .satisfies(completion -> assertCompleted(completion, ChatTransport.SPRING_AI));
+        assertSameRequest(provider, http, byDefault);
+    }
+
+    @ParameterizedTest
     @CsvSource({"openai, 0", "openai, -1", "gemini, 0", "gemini, -1"})
     void plannerForwardsNonPositiveOutputLimit(String provider, String limit) throws Exception {
         values.put("QUERY_FORGE_LLM_MAX_OUTPUT_TOKENS", limit);
@@ -266,7 +280,11 @@ class ChatTransportEquivalenceTest {
 
     private Outcome capture(String provider, String client, FeatureCall call) {
         values.put("QUERY_FORGE_LLM_PROVIDER", provider);
-        values.put("QUERY_FORGE_LLM_CLIENT", client);
+        if (client == null) {
+            values.remove("QUERY_FORGE_LLM_CLIENT");
+        } else {
+            values.put("QUERY_FORGE_LLM_CLIENT", client);
+        }
         requests.clear();
         results.clear();
         Object result;

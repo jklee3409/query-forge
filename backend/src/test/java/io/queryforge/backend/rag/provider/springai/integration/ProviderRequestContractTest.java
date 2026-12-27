@@ -515,6 +515,7 @@ class ProviderRequestContractTest {
         when(environment.getOrDefault(anyString(), anyString())).thenAnswer(invocation ->
                 values.getOrDefault(invocation.getArgument(0), invocation.getArgument(1)));
         when(environment.get(anyString())).thenAnswer(invocation -> values.get(invocation.getArgument(0)));
+        when(environment.getOrDefault("QUERY_FORGE_LLM_CLIENT", "")).thenReturn("http");
         return environment;
     }
 
