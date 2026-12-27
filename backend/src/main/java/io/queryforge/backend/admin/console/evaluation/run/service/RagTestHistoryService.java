@@ -77,7 +77,10 @@ public class RagTestHistoryService {
         if (row == null) {
             return null;
         }
-        return row.withMetricsJson(attachAnchorSummary(row.metricsJson(), anchorSummary));
+        return row.withMetricsJson(
+                attachAnchorSummary(row.metricsJson(), anchorSummary),
+                RewriteValidityCalculator.calculate(row.metricsJson())
+        );
     }
 
     private JsonNode enrichRagSummary(JsonNode summary, JsonNode anchorSummary) {

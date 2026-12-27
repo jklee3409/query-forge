@@ -1036,7 +1036,8 @@ public class RagTestRunRepository {
                 rs.getObject("estimated_remaining_seconds", Long.class),
                 readInstant(rs, "started_at"),
                 readInstant(rs, "finished_at"),
-                readJson(objectMapper, rs, "metrics_json")
+                readJson(objectMapper, rs, "metrics_json"),
+                null
         );
     }
 }

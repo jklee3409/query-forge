@@ -82,9 +82,10 @@ public final class RagTestDtos {
             Long estimatedRemainingSeconds,
             Instant startedAt,
             Instant finishedAt,
-            JsonNode metricsJson
+            JsonNode metricsJson,
+            RewriteValidity rewriteValidity
     ) {
-        public RagTestRunRow withMetricsJson(JsonNode nextMetricsJson) {
+        public RagTestRunRow withMetricsJson(JsonNode nextMetricsJson, RewriteValidity nextRewriteValidity) {
             return new RagTestRunRow(
                     ragTestRunId,
                     runLabel,
@@ -110,9 +111,23 @@ public final class RagTestDtos {
                     estimatedRemainingSeconds,
                     startedAt,
                     finishedAt,
-                    nextMetricsJson
+                    nextMetricsJson,
+                    nextRewriteValidity
             );
         }
+    }
+
+    /**
+     * Whether every query that needed an LLM rewrite got one: {@code clean}, {@code degraded},
+     * {@code not_applicable} or {@code unknown}. The counts are null when they are unknown.
+     */
+    public record RewriteValidity(
+            String status,
+            Integer targetCount,
+            Integer succeededCount,
+            Integer failedCount,
+            Integer unattemptedCount
+    ) {
     }
 
     public record RagTestRunDetail(
