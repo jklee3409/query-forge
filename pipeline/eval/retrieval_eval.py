@@ -1353,6 +1353,7 @@ def run_retrieval_eval(
                 "rewrite_llm_attempted_count": 0,
                 "rewrite_llm_success_count": 0,
                 "rewrite_llm_failure_count": 0,
+                "rewrite_llm_unavailable_count": 0,
                 "rewrite_heuristic_fallback_count": 0,
                 "planner_call_count": 0,
                 "rewrite_call_count": 0,
@@ -1504,6 +1505,8 @@ def run_retrieval_eval(
                 if rewrite_info.get("rewrite_llm_attempted") and not rewrite_info.get("rewrite_llm_succeeded")
                 else 0
             )
+            if policy_version is not None and mode != "raw_only" and not rewrite_info.get("rewrite_llm_attempted"):
+                rewrite_generation_stats["rewrite_llm_unavailable_count"] += 1
             rewrite_generation_stats["planner_call_count"] += int(rewrite_info.get("planner_call_count") or 0)
             rewrite_generation_stats["rewrite_call_count"] += int(rewrite_info.get("rewrite_call_count") or 0)
             rewrite_generation_stats["llm_call_count"] += int(rewrite_info.get("llm_call_count") or 0)
@@ -1767,6 +1770,9 @@ def run_retrieval_eval(
                 "rewrite_llm_attempted_count": int(stats.get("rewrite_llm_attempted_count", 0)),
                 "rewrite_llm_success_count": int(stats.get("rewrite_llm_success_count", 0)),
                 "rewrite_llm_failure_count": int(stats.get("rewrite_llm_failure_count", 0)),
+                "rewrite_llm_unavailable_count": (
+                    int(stats.get("rewrite_llm_unavailable_count", 0)) if policy_version is not None else None
+                ),
                 "rewrite_heuristic_fallback_count": int(stats.get("rewrite_heuristic_fallback_count", 0)),
                 "planner_call_count": int(stats.get("planner_call_count", 0)),
                 "rewrite_call_count": int(stats.get("rewrite_call_count", 0)),
@@ -1788,6 +1794,10 @@ def run_retrieval_eval(
         rewrite_llm_failure_total = sum(
             int(stats.get("rewrite_llm_failure_count", 0)) for stats in rewrite_generation_stats_by_mode.values()
         )
+        # Only official runs report generation per query, so other runs have no known count.
+        rewrite_llm_unavailable_total = sum(
+            int(stats.get("rewrite_llm_unavailable_count", 0)) for stats in rewrite_generation_stats_by_mode.values()
+        ) if policy_version is not None else None
         rewrite_heuristic_fallback_total = sum(
             int(stats.get("rewrite_heuristic_fallback_count", 0)) for stats in rewrite_generation_stats_by_mode.values()
         )
@@ -1833,6 +1843,7 @@ def run_retrieval_eval(
             "rewrite_llm_attempted_count": rewrite_llm_attempted_total,
             "rewrite_llm_success_count": rewrite_llm_success_total,
             "rewrite_llm_failure_count": rewrite_llm_failure_total,
+            "rewrite_llm_unavailable_count": rewrite_llm_unavailable_total,
             "rewrite_heuristic_fallback_count": rewrite_heuristic_fallback_total,
             "llm_metric_scope": "strategy_router" if rewrite_rows.get("strategy_router") else "all_modes",
             "avg_llm_calls": llm_summary_payload["avg_llm_calls"],

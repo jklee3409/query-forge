@@ -23,10 +23,13 @@ RUN_ID = "33333333-3333-3333-3333-333333333333"
 
 
 class _OfficialSession:
-    def __init__(self, *, invalid_snapshot: bool = False, omit_trace: bool = False):
+    def __init__(self, *, invalid_snapshot: bool = False, omit_trace: bool = False,
+                 attempted: bool = True, succeeded: bool = True):
         self.calls = []
         self.invalid_snapshot = invalid_snapshot
         self.omit_trace = omit_trace
+        self.attempted = attempted
+        self.succeeded = succeeded
 
     def post(self, url: str, *, json: dict, timeout: float) -> _FakeResponse:
         self.calls.append(json)
@@ -57,8 +60,8 @@ class _OfficialSession:
                 "rawConfidence": 0.3,
                 "bestCandidateConfidence": None if raw else 0.5,
                 "generation": None if raw else {
-                    "attempted": True,
-                    "succeeded": True,
+                    "attempted": self.attempted,
+                    "succeeded": self.succeeded,
                     "heuristicFallback": False,
                     "promptAssetId": "fixture-prompt",
                     "latencyMs": 4,
@@ -145,6 +148,36 @@ class OfficialRetrievalEvalTest(unittest.TestCase):
                 with self.assertRaises(retrieval_eval.JavaRetrievalClientError) as rejected:
                     _evaluate_java_row(mode, config, settings, session)
                 self.assertEqual(rejected.exception.code, error_code)
+
+    def test_summary_counts_failed_and_unavailable_rewrites_separately(self):
+        comparison_mode = "selective_rewrite_full_gating"
+        for attempted, succeeded, expected in (
+            (True, True, (1, 1, 0, 0)), (True, False, (1, 0, 1, 0)), (False, False, (0, 0, 0, 1)),
+        ):
+            with self.subTest(attempted=attempted, succeeded=succeeded), tempfile.TemporaryDirectory() as tmp:
+                directory = Path(tmp)
+                recorder = MagicMock()
+                recorder.start_run.return_value = SimpleNamespace(experiment_run_id=RUN_ID)
+                with (
+                    patch.object(retrieval_eval, "load_experiment_config",
+                                 return_value=_config(["raw_only", comparison_mode])),
+                    patch.object(retrieval_eval, "connect", return_value=MagicMock()),
+                    patch.object(retrieval_eval, "ExperimentRunRecorder", return_value=recorder),
+                    patch.object(retrieval_eval, "load_eval_samples", return_value=[_sample()]),
+                    patch.object(retrieval_eval, "_write_official_answer_context",
+                                 return_value=(directory / "artifact.json", comparison_mode)),
+                ):
+                    summary = retrieval_eval.run_retrieval_eval(
+                        experiment="official", output_root=directory, docs_root=directory,
+                        java_client=JavaRetrievalEvalClient("http://java", session=_OfficialSession(
+                            attempted=attempted, succeeded=succeeded,
+                        )),
+                    )
+                keys = [f"rewrite_llm_{name}_count" for name in ("attempted", "success", "failure", "unavailable")]
+                self.assertEqual(tuple(summary[key] for key in keys), expected)
+                stats = summary["rewrite_generation_stats"]
+                self.assertEqual(tuple(stats[comparison_mode][key] for key in keys), expected)
+                self.assertEqual(tuple(stats["raw_only"][key] for key in keys), (0, 0, 0, 0))
 
     def test_run_uses_java_raw_as_its_baseline_and_keeps_missing_baseline_null(self):
         comparison_mode = "selective_rewrite_full_gating"
