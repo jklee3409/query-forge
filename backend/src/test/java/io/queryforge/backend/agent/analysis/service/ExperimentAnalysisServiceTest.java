@@ -83,6 +83,48 @@ class ExperimentAnalysisServiceTest {
     }
 
     @Test
+    void leavesOutSamplesWhoseQuestionChangedBetweenTheRuns() {
+        results(BASE,
+                row("same", SELECTIVE).score(1.0, 1).replacedLater(),
+                row("changed", SELECTIVE).score(1.0, 1).asked("old question"),
+                row("unknown", SELECTIVE).score(1.0, 1).asked(null));
+        results(TARGET,
+                row("same", SELECTIVE).score(0.5, 2).replacedLater(),
+                row("changed", SELECTIVE).score(0.0, null).asked("new question"),
+                row("unknown", SELECTIVE).score(0.0, null).asked(null));
+
+        var comparison = service.compare(BASE, TARGET, null);
+        var mode = comparison.modes().getFirst();
+        assertThat(mode.comparedQueries()).isEqualTo(1);
+        assertThat(mode.questionChanged()).isEqualTo(2);
+        assertThat(mode.regressed()).isEqualTo(1);
+        assertThat(mode.metrics()).extracting(MetricChange::metric).containsExactly("ndcg@10", "mrr@10");
+        assertThat(comparison.warnings())
+                .anySatisfy(warning -> {
+                    assertThat(warning.code()).isEqualTo("question_changed");
+                    assertThat(warning.message()).contains("2개");
+                })
+                .anySatisfy(warning -> {
+                    assertThat(warning.code()).isEqualTo("expected_chunks_may_differ");
+                    assertThat(warning.message()).contains("1개");
+                });
+
+        var regressed = service.listRegressedQueries(BASE, TARGET, null, 10);
+        assertThat(regressed.questionChanged()).isEqualTo(2);
+        assertThat(regressed.queries().items()).extracting(QueryChange::sampleId).containsExactly("same");
+        assertThat(regressed.queries().items().getFirst().expectedChunksMayDiffer()).isTrue();
+    }
+
+    @Test
+    void refusesRunsThatShareADatasetButNoQuestion() {
+        results(BASE, row("q1", SELECTIVE).score(1.0, 1).asked("old question"));
+        results(TARGET, row("q1", SELECTIVE).score(1.0, 1).asked("new question"));
+
+        assertCode(AnalysisException.Code.NOT_COMPARABLE, () -> service.compare(BASE, TARGET, null));
+        assertCode(AnalysisException.Code.NOT_COMPARABLE, () -> service.listRegressedQueries(BASE, TARGET, null, 10));
+    }
+
+    @Test
     void listsRegressionsFromWorstWithTheFactsBehindThem() {
         results(BASE,
                 row("dropped", "raw_only").score(1.0, 1), row("dropped", SELECTIVE).score(1.0, 1),
@@ -201,9 +243,12 @@ class ExperimentAnalysisServiceTest {
         private boolean applied;
         private boolean failed;
         private RewriteModel model;
+        private String query;
+        private boolean current = true;
 
         private Row(String sampleId, String mode) {
             this.sampleId = sampleId;
+            this.query = "query " + sampleId;
             this.mode = mode;
         }
 
@@ -228,9 +273,19 @@ class ExperimentAnalysisServiceTest {
             return this;
         }
 
+        private Row asked(String query) {
+            this.query = query;
+            return this;
+        }
+
+        private Row replacedLater() {
+            this.current = false;
+            return this;
+        }
+
         private StoredQueryResult build() {
-            return new StoredQueryResult(sampleId, mode, "query " + sampleId, "final " + sampleId, applied, failed,
-                    ndcg, rank == null ? 0.0 : 1.0 / rank, rank, null, null, model,
+            return new StoredQueryResult(sampleId, mode, query, "final " + sampleId, applied, failed,
+                    ndcg, rank == null ? 0.0 : 1.0 / rank, rank, null, null, model, current,
                     List.of("chk-" + sampleId), List.of("chk-other"));
         }
     }

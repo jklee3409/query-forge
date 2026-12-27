@@ -88,6 +88,7 @@ public class ExperimentReadRepository {
                        d.rewrite_applied,
                        d.metric_contribution::text AS metric_contribution,
                        s.expected_chunk_ids::text AS expected_chunk_ids,
+                       COALESCE(d.raw_query IN (s.user_query_ko, s.user_query_en), FALSE) AS query_is_current,
                        (
                            SELECT jsonb_agg(item.value->>'chunk_id' ORDER BY item.position)
                            FROM jsonb_array_elements(d.retrieved_chunks) WITH ORDINALITY AS item(value, position)
@@ -146,6 +147,7 @@ public class ExperimentReadRepository {
                 nullableDouble(metrics.get("raw_ndcg")),
                 nullableDouble(metrics.get("raw_mrr")),
                 rewriteModel(metrics.path("rewrite_generation")),
+                rs.getBoolean("query_is_current"),
                 texts(readJson(objectMapper, rs, "expected_chunk_ids")),
                 texts(readJson(objectMapper, rs, "retrieved_chunk_ids"))
         );

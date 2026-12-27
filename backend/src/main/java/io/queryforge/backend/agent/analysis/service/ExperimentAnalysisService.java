@@ -85,10 +85,12 @@ public class ExperimentAnalysisService {
     public ExperimentComparisonResult compare(UUID baseRunId, UUID targetRunId, String mode) {
         Pair pair = load(baseRunId, targetRunId);
         List<String> modes = mode == null ? pair.results().commonModes() : List.of(requireMode(pair, mode));
+        requireSameQuestions(pair, modes);
         List<ModeComparison> comparisons = modes.stream().map(name -> compareMode(pair, name)).toList();
         ExperimentReference base = reference(pair.base(), pair.results().baseRewriteModels(modes));
         ExperimentReference target = reference(pair.target(), pair.results().targetRewriteModels(modes));
         List<AnalysisWarning> warnings = warnings(pair, comparisons);
+        addQuestionWarnings(warnings, pair, modes);
         addRewriteModelWarnings(warnings, base, target, modes);
         return new ExperimentComparisonResult(
                 base,
@@ -104,13 +106,15 @@ public class ExperimentAnalysisService {
     public RegressedQueries listRegressedQueries(UUID baseRunId, UUID targetRunId, String mode, int limit) {
         Pair pair = load(baseRunId, targetRunId);
         String selected = mode == null ? defaultMode(pair) : requireMode(pair, mode);
+        requireSameQuestions(pair, List.of(selected));
         List<QueryChange> regressed = pair.results().changes(selected).stream()
                 .filter(change -> QueryResultComparator.direction(change) < 0)
                 .sorted(QueryResultComparator.WORST_FIRST)
                 .toList();
         List<QueryChange> items = regressed.stream().limit(limit).toList();
         return new RegressedQueries(
-                baseRunId, targetRunId, selected, new Page<>(items, regressed.size(), regressed.size() > items.size())
+                baseRunId, targetRunId, selected, pair.results().questionChanged(selected).size(),
+                new Page<>(items, regressed.size(), regressed.size() > items.size())
         );
     }
 
@@ -151,6 +155,15 @@ public class ExperimentAnalysisService {
         return mode;
     }
 
+    /** A sample ID can be reused for another question, so sharing a dataset does not mean sharing questions. */
+    private void requireSameQuestions(Pair pair, List<String> modes) {
+        boolean changed = modes.stream().anyMatch(mode -> !pair.results().questionChanged(mode).isEmpty());
+        if (changed && modes.stream().allMatch(mode -> pair.results().changes(mode).isEmpty())) {
+            throw new AnalysisException(NOT_COMPARABLE,
+                    "데이터셋은 같지만 두 실험이 실행될 때의 질문이 모두 달라 비교할 수 없습니다.");
+        }
+    }
+
     private String defaultMode(Pair pair) {
         List<String> modes = pair.results().commonModes();
         return MODE_PRIORITY.stream().filter(modes::contains).findFirst().orElse(modes.getFirst());
@@ -162,19 +175,20 @@ public class ExperimentAnalysisService {
         int regressed = (int) changes.stream().filter(change -> QueryResultComparator.direction(change) < 0).count();
         int onlyInBase = pair.results().onlyInBase(mode);
         int onlyInTarget = pair.results().onlyInTarget(mode);
+        int questionChanged = pair.results().questionChanged(mode).size();
 
         List<MetricChange> metrics = new ArrayList<>();
         metrics.add(average("ndcg@10", changes, QueryOutcome::ndcgAt10));
         metrics.add(average("mrr@10", changes, QueryOutcome::mrrAt10));
         // Recall and Hit are stored only as run averages, which match when both runs cover the same queries.
-        if (onlyInBase == 0 && onlyInTarget == 0) {
+        if (onlyInBase == 0 && onlyInTarget == 0 && questionChanged == 0) {
             JsonNode base = summaryRow(pair.base(), mode);
             JsonNode target = summaryRow(pair.target(), mode);
             metrics.add(change("recall@5", number(base, "recall@5"), number(target, "recall@5")));
             metrics.add(change("hit@5", number(base, "hit@5"), number(target, "hit@5")));
         }
         return new ModeComparison(
-                mode, changes.size(), onlyInBase, onlyInTarget,
+                mode, changes.size(), onlyInBase, onlyInTarget, questionChanged,
                 improved, regressed, changes.size() - improved - regressed, metrics
         );
     }
@@ -216,6 +230,25 @@ public class ExperimentAnalysisService {
             warnings.add(new AnalysisWarning("settings_missing", "설정이 기록되지 않은 실험이 있어 설정 차이를 알 수 없습니다."));
         }
         return warnings;
+    }
+
+    private void addQuestionWarnings(List<AnalysisWarning> warnings, Pair pair, List<String> modes) {
+        long changed = modes.stream().flatMap(mode -> pair.results().questionChanged(mode).stream()).distinct().count();
+        if (changed > 0) {
+            warnings.add(new AnalysisWarning("question_changed",
+                    "같은 문항 ID지만 두 실험의 질문이 달라 비교에서 뺀 질의가 " + changed + "개 있습니다."));
+        }
+        long replaced = modes.stream()
+                .flatMap(mode -> pair.results().changes(mode).stream())
+                .filter(QueryChange::expectedChunksMayDiffer)
+                .map(QueryChange::sampleId)
+                .distinct()
+                .count();
+        if (replaced > 0) {
+            warnings.add(new AnalysisWarning("expected_chunks_may_differ",
+                    "실험 뒤에 문항의 질문이 바뀐 질의가 " + replaced
+                            + "개 있습니다. 정답 청크는 현재 문항의 값이라 당시와 다를 수 있습니다."));
+        }
     }
 
     private void addRewriteModelWarnings(

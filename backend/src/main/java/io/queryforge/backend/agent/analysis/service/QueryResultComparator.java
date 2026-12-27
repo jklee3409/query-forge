@@ -11,6 +11,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /** Compares the stored results of two runs query by query within one mode. */
 final class QueryResultComparator {
@@ -64,13 +66,27 @@ final class QueryResultComparator {
                 .toList();
     }
 
-    /** Queries present in both runs, in sample order. */
+    /** Samples present in both runs whose stored questions are not confirmed to be the same. */
+    Set<String> questionChanged(String mode) {
+        Map<String, StoredQueryResult> targetResults = target.get(mode);
+        return base.get(mode).values().stream()
+                .filter(before -> targetResults.containsKey(before.sampleId()))
+                .filter(before -> !sameQuestion(before, targetResults.get(before.sampleId())))
+                .map(StoredQueryResult::sampleId)
+                .collect(Collectors.toSet());
+    }
+
+    private static boolean sameQuestion(StoredQueryResult before, StoredQueryResult after) {
+        return before.query() != null && before.query().equals(after.query());
+    }
+
+    /** Samples that asked the same question in both runs, in sample order. */
     List<QueryChange> changes(String mode) {
         Map<String, StoredQueryResult> targetResults = target.get(mode);
         List<QueryChange> changes = new ArrayList<>();
         base.get(mode).forEach((sampleId, before) -> {
             StoredQueryResult after = targetResults.get(sampleId);
-            if (after != null) {
+            if (after != null && sameQuestion(before, after)) {
                 changes.add(new QueryChange(
                         sampleId,
                         after.query(),
@@ -79,6 +95,7 @@ final class QueryResultComparator {
                         outcome(before),
                         outcome(after),
                         after.expectedChunkIds(),
+                        !after.queryIsCurrent(),
                         direction(before, after) < 0 ? observations(before, after) : List.of()
                 ));
             }

@@ -107,6 +107,19 @@ class ExperimentAnalysisIntegrationTest {
     }
 
     @Test
+    void marksResultsWhoseSampleWasRewrittenLater() {
+        assertThat(repository.findQueryResults(BASE).getFirst().queryIsCurrent()).isTrue();
+
+        update("UPDATE eval_samples SET user_query_ko = '다른 질문', user_query_en = '필터 순서'", Map.of());
+        assertThat(repository.findQueryResults(BASE).getFirst().queryIsCurrent()).isTrue();
+
+        update("UPDATE eval_samples SET user_query_en = NULL", Map.of());
+        assertThat(repository.findQueryResults(BASE).getFirst().queryIsCurrent()).isFalse();
+        assertThat(service.compare(BASE, TARGET, null).warnings()).extracting("code")
+                .contains("expected_chunks_may_differ").doesNotContain("question_changed");
+    }
+
+    @Test
     void databaseRejectsWritesInsideTheService() {
         doAnswer(call -> update("UPDATE rag_test_run SET run_label = 'changed'", Map.of()))
                 .when(repository).findExperiment(any());

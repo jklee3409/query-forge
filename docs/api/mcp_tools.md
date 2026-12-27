@@ -39,6 +39,10 @@ MCP Inspector에서는 전송 방식으로 Streamable HTTP를 고르고 같은 �
 
 같은 데이터셋으로 실행한 실험만 비교합니다. 두 실험에 모두 있는 질의를 같은 모드끼리 비교하고, 질의 순서는 nDCG@10 차이로 정합니다. 차이가 같으면 MRR@10을 봅니다.
 
+데이터셋이 같아도 실험 사이에 문항의 질문이 바뀌었을 수 있습니다. 문항 ID가 같고 실행 당시의 질문이 다르면 그 질의를 비교에서 빼고, 개수를 `questionChanged`와 경고 `question_changed`로 알립니다. 남는 질의가 없으면 `not_comparable`로 거절합니다.
+
+`expectedChunkIds`는 현재 문항에서 읽습니다. 실험 뒤에 질문이 바뀐 문항은 `expectedChunksMayDiffer`가 `true`이고 경고 `expected_chunks_may_differ`가 붙습니다. 당시의 정답은 저장돼 있지 않으므로 추측해서 채우지 않습니다. 질문은 그대로이고 정답만 바뀐 경우는 알 수 없습니다.
+
 `settings.singleVariable`이 `true`이면 연구 변수 하나만 다른 비교입니다. `false`이면 점수 차이를 설정 하나의 효과로 볼 수 없습니다. 한쪽 실험에만 기록된 설정이 있어 판단할 수 없으면 `null`입니다. 스냅샷이 다르거나, 재작성 실패가 섞였거나, 사용한 모델이 기록되지 않았으면 `warnings`에 표시합니다.
 
 `observations`는 저장된 값에서 확인한 변화이며 원인을 증명하지 않습니다.
@@ -61,7 +65,7 @@ MCP Inspector에서는 전송 방식으로 Streamable HTTP를 고르고 같은 �
 | --- | --- |
 | `not_found` | ID에 해당하는 실험, 도메인, 청크가 없다 |
 | `invalid_argument` | 인자의 형식이나 범위가 맞지 않는다 |
-| `not_comparable` | 데이터셋이 다르거나, 완료되지 않은 실험이거나, 비교할 질의별 결과가 없다 |
+| `not_comparable` | 데이터셋이 다르거나, 질문이 모두 다르거나, 완료되지 않은 실험이거나, 비교할 질의별 결과가 없다 |
 | `unavailable` | 서버 문제로 조회하지 못했다. 원인은 서버 로그에만 남긴다 |
 
 필수 인자가 없거나 자료형이 다르면 도구를 실행하기 전에 MCP 라이브러리가 거부합니다. 이때도 `isError: true`지만 본문은 JSON이 아닌 문장입니다.

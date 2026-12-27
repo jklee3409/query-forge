@@ -60,7 +60,8 @@ public class McpExperimentTools {
             description = """
                     같은 데이터셋으로 실행한 두 실험을 비교한다. 점수 차이(target - base), 좋아진·나빠진 질의 수, 설정 차이를 서버가 계산한다. \
                     settings.singleVariable이 true일 때만 설정 하나의 효과로 볼 수 있다. null이면 한쪽에만 기록된 설정이 있어 판단할 수 없다. \
-                    warnings를 함께 전달해야 한다. 데이터셋이 다르면 not_comparable 오류를 준다.""",
+                    questionChanged는 문항 ID는 같지만 두 실험의 질문이 달라 비교에서 뺀 개수다. warnings를 함께 전달해야 한다. \
+                    데이터셋이 다르거나 질문이 모두 다르면 not_comparable 오류를 준다.""",
             annotations = @McpAnnotations(
                     title = "두 실험 비교", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false)
     )
@@ -92,6 +93,7 @@ public class McpExperimentTools {
                     rewrite_generation_failed: 재작성 생성 실패, rewrite_hurt: 재작성 결과가 원 질의보다 낮음, \
                     rewrite_not_applied: base와 달리 재작성을 적용하지 않음, raw_retrieval_changed: 원 질의 검색 점수부터 다름, \
                     expected_chunk_missing: 상위 10개에 정답 청크 없음, rank_dropped: 첫 정답 청크의 순위 하락, undetermined: 설명할 값 없음. \
+                    expectedChunksMayDiffer가 true이면 실험 뒤에 문항이 바뀌어 expectedChunkIds가 당시 정답과 다를 수 있다. \
                     topChunkIds는 저장된 상위 결과(최대 5개)이고 expectedChunkRank는 상위 10개 안의 순위다.""",
             annotations = @McpAnnotations(
                     title = "나빠진 질의", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false)
@@ -107,7 +109,8 @@ public class McpExperimentTools {
                         requiredId("baseRunId", baseRunId), requiredId("targetRunId", targetRunId),
                         blankToNull(mode), limit("limit", limit, 10, 20)),
                 RegressedQueries::queries,
-                (result, page) -> new RegressedQueries(result.baseRunId(), result.targetRunId(), result.mode(), page)
+                (result, page) -> new RegressedQueries(
+                        result.baseRunId(), result.targetRunId(), result.mode(), result.questionChanged(), page)
         );
     }
 

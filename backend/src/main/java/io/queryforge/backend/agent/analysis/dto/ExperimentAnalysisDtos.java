@@ -30,7 +30,11 @@ public final class ExperimentAnalysisDtos {
     ) {
     }
 
-    /** One stored query result. {@code rank} is the first expected chunk within the top 10, or null when absent. */
+    /**
+     * One stored query result. {@code rank} is the first expected chunk within the top 10, or null when absent.
+     * {@code expectedChunkIds} comes from the sample as it is now, so it can differ from what the run was scored
+     * against when {@code queryIsCurrent} is false.
+     */
     public record StoredQueryResult(
             String sampleId,
             String mode,
@@ -44,6 +48,7 @@ public final class ExperimentAnalysisDtos {
             Double rawNdcg,
             Double rawMrr,
             RewriteModel rewriteModel,
+            boolean queryIsCurrent,
             List<String> expectedChunkIds,
             List<String> retrievedChunkIds
     ) {
@@ -95,11 +100,13 @@ public final class ExperimentAnalysisDtos {
     public record MetricChange(String metric, Double base, Double target, Double delta) {
     }
 
+    /** {@code questionChanged} counts samples left out because the two runs asked different questions under one ID. */
     public record ModeComparison(
             String mode,
             int comparedQueries,
             int onlyInBase,
             int onlyInTarget,
+            int questionChanged,
             int improved,
             int regressed,
             int unchanged,
@@ -163,10 +170,17 @@ public final class ExperimentAnalysisDtos {
             QueryOutcome base,
             QueryOutcome target,
             List<String> expectedChunkIds,
+            boolean expectedChunksMayDiffer,
             List<String> observations
     ) {
     }
 
-    public record RegressedQueries(UUID baseRunId, UUID targetRunId, String mode, Page<QueryChange> queries) {
+    public record RegressedQueries(
+            UUID baseRunId,
+            UUID targetRunId,
+            String mode,
+            int questionChanged,
+            Page<QueryChange> queries
+    ) {
     }
 }
