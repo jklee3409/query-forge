@@ -5,8 +5,13 @@
 | [01 설정과 API 계약](01-runtime-and-api-contracts.md) | 구현·검증 완료 | Java 102건, Python 38건, React HTTP 계약 확인 |
 | [02 Java 검색과 재작성 공통화](02-java-retrieval-execution.md) | 구현·검증 완료 | 대상 Java 87건 통과 |
 | [03 공식 연구 평가 교정과 검색 결과 재사용](03-research-evaluation.md) | 공식 스냅샷·실행 설정 보완과 산출물 복구 완료, Anchor 실측 대기 | 03-C Java 53건(PostgreSQL 통합 12건 포함), Python 10건 통과 |
-| [04 Spring AI 모델 호출과 프롬프트](04-spring-ai-provider-and-prompts.md) | 회귀 기준 확보 | provider·답변·Planner 테스트 9건 통과 |
+| [04 Spring AI 모델 호출과 프롬프트](04-spring-ai-provider-and-prompts.md) | 04-A–D 구현·검증 완료, 04-E 실제 확인과 기본 경로 전환 보류 | 대상 Java 277건 통과, 실제 생성 호출 4회는 모두 HTTP 402 |
 | [05 Spring AI RAG와 Tool](05-spring-ai-rag-and-tools.md) | 설계 완료 | 구현 대기 |
+
+## 2026-12-27 · 04-E 보류
+
+- 지금은 결제를 할 수 없어 실제 공급자 확인을 건너뛴다. 기본 전송 경로는 세 기능 모두 `http`로 유지하고 전환은 보류한다.
+- 다시 시작할 때는 `RealProviderCheckTest`로 계획 → 답변 → 재작성 순으로 확인한 뒤 기능별로 전환한다. `topP` 기본값을 넣은 뒤의 Spring 컨텍스트 기동도 아직 확인하지 않았다.
 
 ## 2026-12-27 · 04-E 실제 확인 시도
 
