@@ -404,7 +404,8 @@ def java_retrieval_settings_from_config(raw_config: dict[str, Any] | None) -> Ja
     base_url = _str_from_config(
         source,
         keys=("java_backend_base_url", "java_eval_base_url", "java_retrieval_eval_base_url"),
-        default=os.getenv("QUERY_FORGE_JAVA_BACKEND_BASE_URL") or "http://localhost:8080",
+        # The backend listens on IPv4 only. On Windows "localhost" tries IPv6 first and adds about 2 seconds per call.
+        default=os.getenv("QUERY_FORGE_JAVA_BACKEND_BASE_URL") or "http://127.0.0.1:8080",
     )
     domain_id = _str_from_config(
         source,

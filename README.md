@@ -317,7 +317,7 @@ Windows PowerShell:
 .\scripts\run-backend.ps1
 ```
 
-Backend는 기본적으로 `http://localhost:8080`에서 실행되며, React production bundle이 준비되어 있으면 `/admin` 경로로 Admin Console을 서빙합니다.
+Backend는 기본적으로 `http://localhost:8080`에서 실행되며, React production bundle이 준비되어 있으면 `/admin` 경로로 Admin Console을 서빙합니다. API에 로그인이 없으므로 같은 컴퓨터에서 보낸 요청만 받습니다. 다른 컴퓨터의 접속을 허용하려면 `SERVER_ADDRESS=0.0.0.0`을 지정합니다.
 
 ### 3. Frontend 개발 서버 실행
 

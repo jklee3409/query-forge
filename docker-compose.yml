@@ -8,7 +8,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-query_forge}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-query_forge}
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-query_forge} -d ${POSTGRES_DB:-query_forge}"]
       interval: 10s
@@ -28,6 +28,7 @@ services:
         condition: service_healthy
     environment:
       SPRING_PROFILES_ACTIVE: docker
+      SERVER_ADDRESS: 0.0.0.0
       SPRING_CONFIG_ADDITIONAL_LOCATION: optional:file:/app/configs/app/
       POSTGRES_HOST: postgres
       POSTGRES_PORT: 5432
@@ -39,7 +40,7 @@ services:
       PROMPT_ROOT: /app/configs/prompts
       EXPERIMENT_ROOT: /app/configs/experiments
     ports:
-      - "${BACKEND_PORT:-8080}:8080"
+      - "127.0.0.1:${BACKEND_PORT:-8080}:8080"
     volumes:
       - ./configs:/app/configs:ro
       - ./data:/app/data
