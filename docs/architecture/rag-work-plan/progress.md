@@ -8,6 +8,11 @@
 | [04 Spring AI 모델 호출과 프롬프트](04-spring-ai-provider-and-prompts.md) | 회귀 기준 확보 | provider·답변·Planner 테스트 9건 통과 |
 | [05 Spring AI RAG와 Tool](05-spring-ai-rag-and-tools.md) | 설계 완료 | 구현 대기 |
 
+## 2026-12-27 · 04 설계 개정
+
+- 현재 Spring AI 경로를 Spring AI 2.0.0과 가짜 공급자로 확인했다. 기본 설정의 Bean 예외, `/v1` 누락, 단계별 모델·온도 미적용, 503·429에서 최대 5회 호출을 찾았다. 기준 동작을 직접 HTTP로 정하고 OpenAI와 Gemini를 함께 옮기도록 [04](04-spring-ai-provider-and-prompts.md)를 04-A–E로 나눴다.
+- 표의 "회귀 기준 확보"는 OpenAI 직접 호출에 해당한다. Gemini 요청, timeout, 실제 `ChatClient`의 기준 테스트는 04-A에 남아 있다. 이번에는 문서만 고쳤고 저장소 테스트는 실행하지 않았다.
+
 ## 2026-11-26 · 03-C 검색 산출물 복구
 
 - `cb45a3e`를 기준으로 유효한 검색 산출물은 재사용한다. 유실·형식 손상은 기존 작업 잠금과 재시도 한도를 사용해 `eval-retrieval`부터 복구하고 새 run ID를 답변에 전달한다. 완료된 메모리와 이전 검색 결과 이력은 보존한다.

@@ -3,6 +3,10 @@
 ## Overview
 High-level progress tracking for the `docs` directory.
 
+## [2026-12-27] RAG 04 설계 개정
+
+- Spring AI 2.0.0에서 확인한 결함과 요청 재현 조건을 반영하고 실행 단계를 04-A–E로 나눴다. 작업 계획 index의 04 설명과 회귀 기준도 맞췄다. [04 작업 문서](architecture/rag-work-plan/04-spring-ai-provider-and-prompts.md)
+
 ## [2026-11-26] 공식 평가 스냅샷과 실행 설정
 
 - 평가 API에 스냅샷 readiness 오류, 등록한 재작성 모델의 공급자 선택, Agentic 실행 제한의 우선순위를 기록했다. [RAG API](api/rag_api.md#9-post-apiragevalretrieval)
