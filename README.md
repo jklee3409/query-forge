@@ -235,6 +235,7 @@ Backend runtime은 Spring Data JPA가 아니라 Spring Web/JDBC/Flyway 중심입
 | Runtime Options | `/api/admin/console/runtime/options`가 `model_catalog.yml` 기반 provider/model/retriever/retrieval backend/rewrite profile/default range를 반환하고, backend가 out-of-catalog 값을 거부합니다. |
 | DB ANN | `chunk_embeddings` materialization/status API, `halfvec(384)` + HNSW index 기반 chunk retrieval, memory ANN lookup, hybrid lexical/technical candidate union을 지원합니다. |
 | Online RAG API | `/api/chat/ask`, `/api/rewrite/preview`, `/api/queries/{id}/trace`, eval report 조회, admin reindex/experiment command endpoint가 있습니다. |
+| 실험 조회 MCP 도구 | 저장된 실험의 점수와 설정 차이를 계산해 비교하고 문서를 검색하는 읽기 전용 도구 6개를 제공합니다. 기본값은 꺼짐입니다. [MCP 도구 문서](docs/api/mcp_tools.md) |
 | Frontend Admin | React 19 + Vite 기반 backoffice로, RAG compare dock, query-by-query detail modal, ETA component, dark/light theme, domain-scoped pages, runtime-driven retriever defaults를 제공합니다. |
 
 ---
@@ -318,6 +319,8 @@ Windows PowerShell:
 ```
 
 Backend는 기본적으로 `http://localhost:8080`에서 실행되며, React production bundle이 준비되어 있으면 `/admin` 경로로 Admin Console을 서빙합니다. API에 로그인이 없으므로 같은 컴퓨터에서 보낸 요청만 받습니다. 다른 컴퓨터의 접속을 허용하려면 `SERVER_ADDRESS=0.0.0.0`을 지정합니다.
+
+MCP 클라이언트에서 실험을 조회하려면 `QUERY_FORGE_MCP_ENABLED=true`로 실행하고 `http://localhost:8080/mcp`에 연결합니다. 도구 목록과 한계는 [MCP 도구 문서](docs/api/mcp_tools.md)에 있습니다.
 
 ### 3. Frontend 개발 서버 실행
 
