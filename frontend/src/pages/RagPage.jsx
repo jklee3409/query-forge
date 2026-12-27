@@ -1904,6 +1904,21 @@ function buildRewriteTags(run) {
   ]
 }
 
+function RewriteValidityBadge({ run }) {
+  const validity = run.rewriteValidity
+  if (run.status !== 'completed' || !validity) return null
+  if (validity.status === 'degraded') {
+    return (
+      <StatusBadge
+        value="warning"
+        label={`degraded · 재작성 실패 ${validity.failedCount} · 미시도 ${validity.unattemptedCount} / 대상 ${validity.targetCount}`}
+      />
+    )
+  }
+  if (validity.status === 'unknown') return <StatusBadge value="unknown" label="재작성 결과 unknown" />
+  return null
+}
+
 function buildCoreMetricTags(metrics) {
   const queryEvalLatency = formatTableMetricValue(
     metrics?.avg_query_eval_total_latency_ms,
@@ -3632,6 +3647,11 @@ export function RagPage({ notify, domainId = null }) {
             최종 평가는 raw query 또는 채택된 rewritten query 중 하나의 retrieval 결과만 기준으로 계산됩니다.
           </div>
           <div className="state-note">
+            <strong>재작성 실패 정책의 적용 범위:</strong> Python legacy 평가에만 적용됩니다.
+            Java 평가는 fail_run을 골라도 재작성 실패로 실행을 멈추지 않습니다.
+            공식 실험의 실패와 미시도 건수는 실행 이력에 degraded로 표시됩니다.
+          </div>
+          <div className="state-note">
             <strong>평가 단계:</strong> A. Raw Query Retrieval baseline을 먼저 계산합니다. B. raw query로 유사 synthetic query examples를 찾고 LLM prompt에만 넣습니다. C. LLM Query Rewrite가 final rewritten query 후보를 만듭니다. D. Rewrite Adoption은 raw baseline retrieval과 rewrite retrieval을 비교합니다. E. Final Evaluation은 채택된 final query 하나의 Recall@5, Hit@5, MRR@10, nDCG@10만 계산합니다.
           </div>
 
@@ -3969,6 +3989,7 @@ export function RagPage({ notify, domainId = null }) {
                       <div className="run-history-exec__meta">{resolveCompareRunSecondaryLabel(run)}</div>
                       <div className="run-history-exec__badges">
                         <StatusBadge value={run.status} />
+                        <RewriteValidityBadge run={run} />
                         <IdBadge value={run.ragTestRunId} />
                       </div>
                       <RemainingEta
