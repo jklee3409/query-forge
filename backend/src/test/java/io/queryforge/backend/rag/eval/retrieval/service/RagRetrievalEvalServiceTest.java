@@ -7,6 +7,7 @@ import io.queryforge.backend.rag.chat.answer.service.ChatAnswerService;
 import io.queryforge.backend.rag.chat.service.RagService;
 import io.queryforge.backend.rag.eval.retrieval.dto.RagRetrievalEvalDtos;
 import io.queryforge.backend.rag.eval.retrieval.exception.RagRetrievalEvalException;
+import io.queryforge.backend.rag.provider.chat.dto.ChatTransport;
 import io.queryforge.backend.rag.provider.environment.model.RewriteModelSelection;
 import io.queryforge.backend.rag.retrieval.agentic.dto.AgenticExecutionDtos;
 import io.queryforge.backend.rag.retrieval.agentic.planning.dto.AgenticPlanningDtos;
@@ -185,7 +186,7 @@ class RagRetrievalEvalServiceTest {
         when(ragRetrievalExecutionService.executeRawRetrieval(any(), eq(0.0d))).thenReturn(raw);
         var generation = new RewriteDtos.CandidateGeneration(
                 List.of(), new RewriteDtos.GenerationDiagnostics(true, true, false, 1,
-                "prompt.md", "openai", "actual-model", null, 3), objectMapper.createArrayNode()
+                "prompt.md", "openai", "actual-model", ChatTransport.SPRING_AI, null, 3), objectMapper.createArrayNode()
         );
         var rewriteModel = new RewriteModelSelection("openai", "gpt-4.1-mini");
         when(runtimeOptionsService.resolveRewriteModel(eq(rewriteModel.model()), isNull())).thenReturn(rewriteModel);
@@ -218,6 +219,7 @@ class RagRetrievalEvalServiceTest {
         assertThat(trace.path("rawRetrievedChunkIds").get(0).asText()).isEqualTo("raw");
         assertThat(trace.path("anchorInjectionEnabled").asBoolean()).isFalse();
         assertThat(trace.path("generation").path("model").asText()).isEqualTo("actual-model");
+        assertThat(trace.path("generation").path("transport").asText()).isEqualTo("spring_ai");
         var captor = ArgumentCaptor.forClass(ChatConfigDtos.ChatRuntimeConfigResponse.class);
         verify(chatReadinessService).evaluateReadiness(captor.capture());
         assertThat(captor.getValue().sourceGatingBatchIds()).containsExactly(batch);
@@ -238,7 +240,8 @@ class RagRetrievalEvalServiceTest {
         var generation = new RewriteDtos.CandidateGeneration(
                 List.of(new RewriteDtos.CandidateTemplate("heuristic", "guessed")),
                 new RewriteDtos.GenerationDiagnostics(attempted, false, true, attempted ? 1 : 0,
-                        "prompt.md", null, null, attempted ? "provider_response_unusable" : "provider_unavailable", 3),
+                        "prompt.md", null, null, attempted ? ChatTransport.HTTP : null,
+                        attempted ? "provider_response_unusable" : "provider_unavailable", 3),
                 null
         );
         when(ragRetrievalExecutionService.executeObservedRewrite(any(), isNull())).thenReturn(
@@ -255,6 +258,7 @@ class RagRetrievalEvalServiceTest {
         assertThat(trace.path("rewriteApplied").asBoolean()).isFalse();
         assertThat(trace.path("decisionReason").asText()).isEqualTo(attempted ? "rewrite_failed" : "rewrite_unavailable");
         assertThat(trace.path("generation").path("attempted").asBoolean()).isEqualTo(attempted);
+        assertThat(trace.path("generation").path("transport").textValue()).isEqualTo(attempted ? "http" : null);
         assertThat(trace.path("bestCandidateConfidence").isNull()).isTrue();
         assertThat(response.llmCallCount().rewriteCalls()).isEqualTo(attempted ? 1 : 0);
     }

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionRequest;
 import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionResult;
+import io.queryforge.backend.rag.provider.chat.dto.ChatTransport;
 import io.queryforge.backend.rag.provider.chat.gateway.ChatModelGateway;
 import io.queryforge.backend.rag.provider.environment.model.ChatModelSettings;
 import io.queryforge.backend.rag.provider.environment.model.ChatModelSettings.Stage;
@@ -91,7 +92,8 @@ public class RewriteCandidateService {
         return new RewriteDtos.CandidateGeneration(candidates, new RewriteDtos.GenerationDiagnostics(
                 observation.attemptCount > 0, observation.succeeded, !observation.succeeded && !candidates.isEmpty(),
                 observation.attemptCount, observation.promptAssetId, observation.provider, observation.model,
-                observation.succeeded ? null : observation.failureReason, (System.nanoTime() - started) / 1_000_000L
+                observation.transport, observation.succeeded ? null : observation.failureReason,
+                (System.nanoTime() - started) / 1_000_000L
         ), observation.promptMemories);
     }
 
@@ -129,13 +131,15 @@ public class RewriteCandidateService {
         private String promptAssetId;
         private String provider;
         private String model;
+        private ChatTransport transport;
         private String failureReason = "provider_unavailable";
         private JsonNode promptMemories;
 
-        void attempted(String provider, String model, int httpCalls) {
-            attemptCount += httpCalls;
+        void attempted(String provider, String model, ChatCompletionResult result) {
+            attemptCount += result.httpCalls();
             this.provider = provider;
             this.model = model;
+            transport = result.transport();
             failureReason = "provider_response_unusable";
         }
     }
@@ -172,15 +176,15 @@ public class RewriteCandidateService {
                 settings.maxOutputTokens(),
                 REQUEST_TIMEOUT
         ));
-        observeAttempt(observation, openAi ? "openai" : "gemini", model, userPrompt, result.httpCalls());
+        observeAttempt(observation, openAi ? "openai" : "gemini", model, userPrompt, result);
         return result.succeeded() ? responseParser.parse(result.text(), candidateCount) : Optional.empty();
     }
 
     private void observeAttempt(
-            Observation observation, String provider, String model, String userPrompt, int httpCalls
+            Observation observation, String provider, String model, String userPrompt, ChatCompletionResult result
     ) {
-        if (observation != null && httpCalls > 0) {
-            observation.attempted(provider, model, httpCalls);
+        if (observation != null && result.httpCalls() > 0) {
+            observation.attempted(provider, model, result);
             observation.promptMemories = prompt.includedMemories(userPrompt);
         }
     }

@@ -1,6 +1,7 @@
 package io.queryforge.backend.rag.retrieval.rewrite.dto;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import io.queryforge.backend.rag.provider.chat.dto.ChatTransport;
 
 import java.util.List;
 import java.util.UUID;
@@ -37,6 +38,7 @@ public final class RewriteDtos {
             String promptAssetId,
             String provider,
             String model,
+            ChatTransport transport,
             String failureReason,
             long latencyMs
     ) {

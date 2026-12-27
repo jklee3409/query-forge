@@ -7,6 +7,7 @@ import com.sun.net.httpserver.HttpServer;
 import io.queryforge.backend.rag.chat.answer.service.ChatAnswerService;
 import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionRequest;
 import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionResult;
+import io.queryforge.backend.rag.provider.chat.dto.ChatTransport;
 import io.queryforge.backend.rag.provider.chat.gateway.ChatModelGateway;
 import io.queryforge.backend.rag.provider.chat.gateway.HttpChatClient;
 import io.queryforge.backend.rag.provider.chat.gateway.SpringAiChatClient;
@@ -181,7 +182,7 @@ class ProviderRequestContractTest {
 
         assertThat(generation.candidates()).containsExactly(new CandidateTemplate("expanded", "Order filter chain"));
         assertDiagnostics(generation.diagnostics(), new GenerationDiagnostics(
-                true, true, false, 1, REWRITE_PROMPT, "gemini", "rewrite-model", null, 0));
+                true, true, false, 1, REWRITE_PROMPT, "gemini", "rewrite-model", ChatTransport.HTTP, null, 0));
         JsonNode payload = geminiRequest("rewrite-model", 0.2);
         assertThat(payload.at("/systemInstruction/parts/0/text").asText()).isEqualTo(systemPrompt);
         assertThat(geminiUserMessage(payload).path("raw_query").asText()).isEqualTo(RAW_QUERY);
@@ -235,10 +236,10 @@ class ProviderRequestContractTest {
 
         assertThat(generation.candidates()).containsExactly(new CandidateTemplate("explicit_standalone", RAW_QUERY));
         assertDiagnostics(generation.diagnostics(), failure == Failure.MISSING_KEY
-                ? new GenerationDiagnostics(false, false, true, 0, REWRITE_PROMPT, null, null,
+                ? new GenerationDiagnostics(false, false, true, 0, REWRITE_PROMPT, null, null, null,
                 "provider_unavailable", 0)
                 : new GenerationDiagnostics(true, false, true, 1, REWRITE_PROMPT, provider, "rewrite-model",
-                "provider_response_unusable", 0));
+                ChatTransport.HTTP, "provider_response_unusable", 0));
         assertThat(requests).hasSize(failure.expectedCalls());
     }
 
@@ -356,7 +357,7 @@ class ProviderRequestContractTest {
 
         assertThat(generation.candidates()).containsExactly(new CandidateTemplate("explicit_standalone", RAW_QUERY));
         assertDiagnostics(generation.diagnostics(), new GenerationDiagnostics(true, false, true, 1, REWRITE_PROMPT,
-                provider, "rewrite-model", "provider_response_unusable", 0));
+                provider, "rewrite-model", ChatTransport.HTTP, "provider_response_unusable", 0));
         assertThat(requests).hasSize(1);
     }
 

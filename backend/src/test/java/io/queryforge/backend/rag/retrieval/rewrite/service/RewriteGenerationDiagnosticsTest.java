@@ -11,6 +11,8 @@ import io.queryforge.backend.rag.provider.environment.service.RuntimeEnvService;
 import io.queryforge.backend.rag.retrieval.memory.model.MemoryCandidate;
 import io.queryforge.backend.rag.retrieval.rewrite.dto.RewriteDtos.CandidateGeneration;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import java.util.List;
 
@@ -27,7 +29,9 @@ class RewriteGenerationDiagnosticsTest {
 
     @Test
     void distinguishesSkippedProviderFromUnusableResponse() {
-        assertThat(observe(failed(FailureType.CONFIGURATION, 0)).diagnostics().attempted()).isFalse();
+        var skipped = observe(failed(FailureType.CONFIGURATION, 0));
+        assertThat(skipped.diagnostics().attempted()).isFalse();
+        assertThat(skipped.diagnostics().transport()).isNull();
 
         var result = observe(failed(FailureType.EMPTY_CONTENT, 1));
 
@@ -35,6 +39,7 @@ class RewriteGenerationDiagnosticsTest {
         assertThat(result.diagnostics().attemptCount()).isEqualTo(1);
         assertThat(result.diagnostics().heuristicFallback()).isTrue();
         assertThat(result.diagnostics().failureReason()).isEqualTo("provider_response_unusable");
+        assertThat(result.diagnostics().transport()).isEqualTo(ChatTransport.HTTP);
         assertThat(result.candidates()).isNotEmpty();
     }
 
@@ -50,6 +55,16 @@ class RewriteGenerationDiagnosticsTest {
         assertThat(result.diagnostics().promptAssetId()).isNotBlank();
         assertThat(result.diagnostics().failureReason()).isNull();
         assertThat(result.candidates()).hasSize(1);
+    }
+
+    @ParameterizedTest
+    @EnumSource(ChatTransport.class)
+    void recordsTransportUsedForGeneration(ChatTransport transport) {
+        var result = observe(new ChatCompletionResult("{}", "response-model", transport, 1, null));
+
+        assertThat(result.diagnostics().transport()).isEqualTo(transport);
+        assertThat(mapper.valueToTree(result.diagnostics()).path("transport").asText())
+                .isEqualTo(transport == ChatTransport.HTTP ? "http" : "spring_ai");
     }
 
     @Test

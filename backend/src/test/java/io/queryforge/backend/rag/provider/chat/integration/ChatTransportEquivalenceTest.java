@@ -257,10 +257,11 @@ class ChatTransportEquivalenceTest {
                 RAW_QUERY, mapper.createObjectNode(), List.of(), 1, "detailed_intent", true,
                 mapper.createObjectNode(), selection);
         GenerationDiagnostics diagnostics = generation.diagnostics();
+        assertThat(diagnostics.transport()).isEqualTo(diagnostics.attempted() ? results.getLast().transport() : null);
         return List.of(generation.candidates(), new GenerationDiagnostics(
                 diagnostics.attempted(), diagnostics.succeeded(), diagnostics.heuristicFallback(),
                 diagnostics.attemptCount(), diagnostics.promptAssetId(), diagnostics.provider(), diagnostics.model(),
-                diagnostics.failureReason(), 0));
+                null, diagnostics.failureReason(), 0));
     }
 
     private Outcome capture(String provider, String client, FeatureCall call) {
