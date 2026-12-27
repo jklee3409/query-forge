@@ -18,6 +18,8 @@ public class ChatModelGateway {
 
     private static final String COMMON_CLIENT_KEY = "QUERY_FORGE_LLM_CLIENT";
     private static final String GEMINI_TOP_P_KEY = "QUERY_FORGE_LLM_GEMINI_VERIFIED_TOP_P";
+    // Read from GET /v1beta/models/gemini-2.5-flash-lite on 2026-12-27.
+    private static final String DEFAULT_GEMINI_TOP_P = "gemini-2.5-flash-lite=0.95";
     private final RuntimeEnvService runtimeEnvService;
     private final HttpChatClient httpChatClient;
     private final SpringAiChatClient springAiChatClient;
@@ -60,7 +62,7 @@ public class ChatModelGateway {
     }
 
     private Map<String, Double> verifiedGeminiTopP() {
-        String configured = runtimeEnvService.getOrDefault(GEMINI_TOP_P_KEY, "").trim();
+        String configured = runtimeEnvService.getOrDefault(GEMINI_TOP_P_KEY, DEFAULT_GEMINI_TOP_P).trim();
         Map<String, Double> values = new HashMap<>();
         if (configured.isEmpty()) {
             return values;

@@ -114,6 +114,20 @@ class ChatModelGatewayTest {
         assertSentOnceOverSpringAi(request(Stage.ANSWER, "gemini"), 0.95d);
     }
 
+    @Test
+    void defaultGeminiModelHasVerifiedTopP() {
+        values.put(COMMON_KEY, "spring_ai");
+
+        assertSentOnceOverSpringAi(request(Stage.ANSWER, "gemini", "gemini-2.5-flash-lite"), 0.95d);
+    }
+
+    @Test
+    void otherGeminiModelsHaveNoDefaultTopP() {
+        values.put(COMMON_KEY, "spring_ai");
+
+        assertSentOnceOverHttp(request(Stage.ANSWER, "gemini"));
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"", "other-model=0.95"})
     void geminiStaysOnHttpWithoutVerifiedTopP(String configured) {
@@ -156,7 +170,11 @@ class ChatModelGatewayTest {
     }
 
     private ChatCompletionRequest request(Stage stage, String provider) {
-        return new ChatCompletionRequest(stage, provider, "test-model", "http://127.0.0.1", "test-key",
+        return request(stage, provider, "test-model");
+    }
+
+    private ChatCompletionRequest request(Stage stage, String provider, String model) {
+        return new ChatCompletionRequest(stage, provider, model, "http://127.0.0.1", "test-key",
                 "system", "user", 0.1d, 384, Duration.ofSeconds(1));
     }
 
