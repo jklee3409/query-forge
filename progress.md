@@ -1,5 +1,9 @@
 # progress.md
 
+## [2026-12-27] 평가 문항 삭제 차단
+
+- 실험 결과가 참조하는 평가 문항의 삭제를 DB가 거부한다. 문항을 모두 지우던 명령 두 개를 정리하고, 실행 당시 질문이 다른 문항은 실험 비교에서 뺀다. MCP 기본 목록은 문서 도구 2개다. 대상 Java 68건, Python 10건 통과. [backend 기록](backend/progress.md), [pipeline 기록](pipeline/progress.md)
+
 ## [2026-12-27] 실험 조회 MCP 도구
 
 - MCP 클라이언트에서 저장된 실험을 비교하고 문서를 찾는 읽기 전용 도구 6개를 추가했다. 점수와 설정 차이는 서버가 계산한다. 기본값은 꺼짐이다. 대상 Java 129건 통과. [backend 기록](backend/progress.md), [MCP 도구 문서](docs/api/mcp_tools.md)

@@ -1,5 +1,21 @@
 # progress.md
 
+## [2026-12-27] 평가 문항 삭제 차단과 실험 비교 보완
+
+- V49가 `eval_samples`를 참조하는 외래키 6개를 `ON DELETE CASCADE`에서 `RESTRICT`로 바꾼다. 문항을 지울 때 과거 실험의 질의별 결과가 함께 지워지던 경로를 막는다. 실험 삭제와 데이터셋 삭제는 그대로 동작한다. 실험 실행 API에서 `build-eval-dataset`을 뺐다.
+- MCP 기본 목록은 문서 도구 2개다. 실험 조회 도구 4개는 `QUERY_FORGE_MCP_EXPERIMENT_TOOLS_ENABLED=true`로 추가한다. 실험 비교는 실행 당시 질문이 다른 문항을 빼고 개수를 알리며, 모두 다르면 거절한다.
+- 대상 10개 클래스 68건을 통과했다. 실제 DB의 사본에 V49를 적용해 76개 테이블의 행 수가 그대로이고, 참조된 문항의 삭제는 거부되고 참조되지 않은 문항은 지워지는 것을 확인했다. 사본의 비교 가능한 실험 쌍 687개 중 103개가 거절 대상, 49개가 일부 제외 대상이다.
+- V49를 되돌리려면 새 마이그레이션에서 아래를 실행한다. 사본에서 확인했다.
+
+```sql
+ALTER TABLE eval_dataset_item DROP CONSTRAINT eval_dataset_item_sample_id_fkey, ADD CONSTRAINT eval_dataset_item_sample_id_fkey FOREIGN KEY (sample_id) REFERENCES eval_samples (sample_id) ON DELETE CASCADE;
+ALTER TABLE rag_test_result_detail DROP CONSTRAINT rag_test_result_detail_sample_id_fkey, ADD CONSTRAINT rag_test_result_detail_sample_id_fkey FOREIGN KEY (sample_id) REFERENCES eval_samples (sample_id) ON DELETE CASCADE;
+ALTER TABLE rag_rewrite_anchor_eval DROP CONSTRAINT rag_rewrite_anchor_eval_sample_id_fkey, ADD CONSTRAINT rag_rewrite_anchor_eval_sample_id_fkey FOREIGN KEY (sample_id) REFERENCES eval_samples (sample_id) ON DELETE CASCADE;
+ALTER TABLE eval_judgments DROP CONSTRAINT eval_judgments_sample_id_fkey, ADD CONSTRAINT eval_judgments_sample_id_fkey FOREIGN KEY (sample_id) REFERENCES eval_samples (sample_id) ON DELETE CASCADE;
+ALTER TABLE retrieval_results DROP CONSTRAINT retrieval_results_eval_sample_id_fkey, ADD CONSTRAINT retrieval_results_eval_sample_id_fkey FOREIGN KEY (eval_sample_id) REFERENCES eval_samples (sample_id) ON DELETE CASCADE;
+ALTER TABLE rerank_results DROP CONSTRAINT rerank_results_eval_sample_id_fkey, ADD CONSTRAINT rerank_results_eval_sample_id_fkey FOREIGN KEY (eval_sample_id) REFERENCES eval_samples (sample_id) ON DELETE CASCADE;
+```
+
 ## [2026-12-27] 실험 비교와 문서 조회를 제공하는 읽기 전용 MCP 서버
 
 - `agent.analysis`가 두 실험의 점수와 설정 차이, 나빠진 질의를 계산하고 `agent.mcp`가 이를 도구 6개로 `/mcp`에서 제공한다. `QUERY_FORGE_MCP_ENABLED`의 기본값은 꺼짐이며, 다른 웹페이지의 Origin과 로컬이 아닌 Host를 거부한다. 조회는 읽기 전용 트랜잭션에서 실행한다.

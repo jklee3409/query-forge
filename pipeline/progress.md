@@ -1,5 +1,11 @@
 # progress.md
 
+## [2026-12-27] 평가 문항을 지우던 명령 정리
+
+- `build-eval-dataset`은 안내만 출력한다. `dev`, `test` 문항을 모두 지우고 다시 만들던 `datasets/build_eval_dataset.py`를 제거했다. 단계 순서는 그대로다.
+- `import-eval-jsonl`은 파일의 문항만 추가하거나 갱신한다. `--keep-existing`은 받지만 효과가 없다. 실험에 쓰인 문항도 이전처럼 파일 내용으로 갱신한다.
+- `test_eval_dataset_commands`와 `test_answer_retrieval_context` 10건을 통과했다. PostgreSQL 컨테이너에 전체 마이그레이션을 적용해 확인했다.
+
 ## [2026-12-27] 재작성 미시도 건수와 Java 평가 기본 주소
 
 - 공식 평가의 검색 요약에 `rewrite_llm_unavailable_count`를 추가했다. 키가 없어 생성을 시도하지 못하면 실패 건수가 0이라 구분되지 않던 문제다. 다른 평가에서는 null이다.
