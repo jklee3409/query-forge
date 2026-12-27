@@ -74,7 +74,6 @@ def run_eval_jsonl_import(
     *,
     eval_dev_path: Path,
     eval_test_path: Path,
-    replace_splits: bool = True,
     database_url: str | None = None,
     db_host: str = "localhost",
     db_port: int = 5432,
@@ -82,6 +81,7 @@ def run_eval_jsonl_import(
     db_user: str = "query_forge",
     db_password: str = "query_forge",
 ) -> dict[str, Any]:
+    """Adds samples and updates those with the same ID. Samples missing from the files stay as they are."""
     rows: list[dict[str, Any]] = []
     source_paths: list[str] = []
 
@@ -120,12 +120,6 @@ def run_eval_jsonl_import(
                 (unique_sample_ids,),
             )
             existing_ids = {str(row["sample_id"]) for row in cursor.fetchall()}
-
-            if replace_splits:
-                cursor.execute(
-                    "DELETE FROM eval_samples WHERE split = ANY(%s)",
-                    (splits,),
-                )
 
             for row in rows:
                 metadata = _build_metadata(row)
@@ -194,7 +188,6 @@ def run_eval_jsonl_import(
         "imported_rows": len(rows),
         "unique_sample_ids": len(unique_sample_ids),
         "splits": splits,
-        "replace_splits": replace_splits,
         "inserted_count": inserted_count,
         "updated_count": updated_count,
     }
@@ -204,13 +197,11 @@ def run_eval_jsonl_import_from_env(
     *,
     eval_dev_path: Path,
     eval_test_path: Path,
-    replace_splits: bool = True,
 ) -> dict[str, Any]:
     defaults = default_database_args()
     return run_eval_jsonl_import(
         eval_dev_path=eval_dev_path,
         eval_test_path=eval_test_path,
-        replace_splits=replace_splits,
         database_url=defaults["database_url"],
         db_host=defaults["db_host"],
         db_port=defaults["db_port"],

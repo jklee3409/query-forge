@@ -151,7 +151,10 @@ def build_parser() -> argparse.ArgumentParser:
     import_eval = subparsers.add_parser("import-eval-jsonl")
     import_eval.add_argument("--eval-dev", default="data/eval/human_eval_dev.jsonl")
     import_eval.add_argument("--eval-test", default="data/eval/human_eval_test.jsonl")
-    import_eval.add_argument("--keep-existing", action="store_true")
+    import_eval.add_argument(
+        "--keep-existing", action="store_true",
+        help="no effect; existing samples are always kept. Accepted so older commands still run",
+    )
     import_eval.add_argument("--database-url", default=None)
     import_eval.add_argument("--db-host", default="localhost")
     import_eval.add_argument("--db-port", type=int, default=5432)
@@ -283,7 +286,6 @@ def main() -> int:
         summary = run_eval_jsonl_import(
             eval_dev_path=Path(args.eval_dev),
             eval_test_path=Path(args.eval_test),
-            replace_splits=not bool(args.keep_existing),
             database_url=args.database_url,
             db_host=args.db_host,
             db_port=args.db_port,

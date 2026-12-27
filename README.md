@@ -363,7 +363,7 @@ CLI 직접 호출:
 python pipeline/cli.py generate-queries --experiment gen_a
 python pipeline/cli.py gate-queries --experiment full_gating
 python pipeline/cli.py materialize-chunk-embeddings --experiment admin_materialize
-python pipeline/cli.py import-eval-jsonl --eval-test data/eval/human_eval_short_user_test_80.jsonl --keep-existing
+python pipeline/cli.py import-eval-jsonl --eval-test data/eval/human_eval_short_user_test_80.jsonl
 ```
 
 PowerShell wrapper:
