@@ -1,5 +1,9 @@
 # progress.md
 
+## [2026-11-26] 공식 v2 검색 산출물 복구 검증
+
+- 임시 파일로 유실, JSON·UTF-8·구조 손상과 실행 식별 정보 불일치를 검증했다. CLI의 구조화된 오류와 일반 예외 전달, 기존 Java 청크 순서와 본문 사용을 확인했다. 답변 CSV·지연 회귀를 포함해 10건을 통과했다.
+
 ## [2026-11-26] Java RAG Runtime Contract Regressions
 
 - Added coverage for projecting Java request fields without forwarding model credential settings, and for the existing run-level forced mode on a `raw_only` row. Passed 38 Java client and comparison tests.

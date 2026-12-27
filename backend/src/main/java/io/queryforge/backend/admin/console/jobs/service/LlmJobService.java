@@ -49,6 +49,8 @@ public class LlmJobService {
     private static final int MAX_CONCURRENT_WORKERS = 3;
     private static final int MAX_TOKENS_TRUNCATED_RETRY_LIMIT = 1;
     private static final String FAILURE_CATEGORY_MAX_TOKENS_TRUNCATED = "max_tokens_truncated";
+    private static final String RETRIEVAL_CONTEXT_UNAVAILABLE = "retrieval_context_unavailable";
+    private static final String RETRIEVAL_CONTEXT_MISMATCH = "retrieval_context_mismatch";
     private static final String FAILURE_POLICY_FAILED_NEEDS_CONFIG = "failed_needs_config";
 
     private static final Pattern FAILURE_CATEGORY_PATTERN = Pattern.compile(
@@ -246,9 +248,10 @@ public class LlmJobService {
 
     @Transactional
     public void retryJob(UUID jobId) {
-        llmJobRepository.retryFailed(jobId);
-        llmJobRepository.prepareItemsForRetry(jobId);
-        enqueue(jobId);
+        if (llmJobRepository.retryFailed(jobId)) {
+            llmJobRepository.prepareItemsForRetry(jobId);
+            enqueue(jobId);
+        }
     }
 
     private void enqueue(UUID jobId) {
@@ -314,7 +317,7 @@ public class LlmJobService {
                     scheduleEnqueue(job.jobId(), delaySeconds);
                     continue;
                 }
-                executeJob(job);
+                executeJob(jobId, job.nextRunAt());
             }
         } finally {
             activeWorkers.decrementAndGet();
@@ -324,10 +327,12 @@ public class LlmJobService {
         }
     }
 
-    private void executeJob(LlmJobDtos.LlmJobRow job) {
-        if (!llmJobRepository.tryMarkJobRunning(job.jobId())) {
+    private void executeJob(UUID jobId, Instant expectedNextRunAt) {
+        if (!llmJobRepository.tryMarkJobRunning(jobId, expectedNextRunAt)) {
             return;
         }
+        LlmJobDtos.LlmJobRow job = llmJobRepository.findJob(jobId)
+                .orElseThrow(() -> new IllegalStateException("llm job missing after claim: " + jobId));
         if (job.generationBatchId() != null) {
             generationRepository.markGenerationBatchRunning(job.generationBatchId());
         }
@@ -360,6 +365,7 @@ public class LlmJobService {
         }
 
         boolean finalizing = false;
+        String retrievalContextFailure = "";
         String finalStatus;
         try {
             for (LlmJobDtos.LlmJobItemRow item : items) {
@@ -377,7 +383,8 @@ public class LlmJobService {
                 ExperimentCommandDtos.ExperimentCommandRequest request =
                         new ExperimentCommandDtos.ExperimentCommandRequest(command, experiment);
                 String executionKey = job.jobId().toString();
-                UUID retrievalRunId = retrievalRunIdForAnswer(command, resultByCommand.get("eval-retrieval"));
+                JsonNode retrievalResult = resultByCommand.get("eval-retrieval");
+                UUID retrievalRunId = retrievalRunIdForAnswer(command, retrievalResult);
                 ExperimentCommandDtos.ExperimentCommandResponse response = retrievalRunId == null
                         ? experimentPipelineService.run(request, executionKey)
                         : experimentPipelineService.run(request, executionKey, retrievalRunId);
@@ -407,7 +414,15 @@ public class LlmJobService {
                 }
                 if (response.exitCode() != 0) {
                     String errorMessage = trimError(response.stderr(), response.stdout());
-                    JsonNode failureSnapshot = buildCommandObservation(
+                    if (LlmJobType.RUN_RAG_TEST.name().equals(job.jobType()) && "eval-answer".equals(command)) {
+                        RetrievalContextFailure contextFailure = readRetrievalContextFailure(
+                                response.summary(), retrievalRunId == null ? null : retrievalResult, errorMessage);
+                        if (contextFailure != null) {
+                            retrievalContextFailure = contextFailure.category();
+                            errorMessage = contextFailure.message();
+                        }
+                    }
+                    ObjectNode failureSnapshot = buildCommandObservation(
                             job,
                             item,
                             command,
@@ -416,6 +431,9 @@ public class LlmJobService {
                             "command_failed",
                             errorMessage
                     );
+                    if (!retrievalContextFailure.isBlank()) {
+                        failureSnapshot.put("failure_category", retrievalContextFailure);
+                    }
                     resultByCommand.put(command, failureSnapshot);
                     llmJobRepository.markItemFailed(
                             item.jobItemId(),
@@ -438,7 +456,7 @@ public class LlmJobService {
             finalizing = true;
             finalStatus = resultService.finalizeJob(job, resultByCommand);
         } catch (RuntimeException exception) {
-            handleJobFailure(job, resultByCommand, exception, finalizing);
+            handleJobFailure(job, resultByCommand, exception, finalizing, retrievalContextFailure);
             return;
         }
         finishStopRequest(job, finalStatus);
@@ -467,23 +485,48 @@ public class LlmJobService {
         return UUID.fromString(retrievalResult.path("experiment_run_id").asText());
     }
 
+    private RetrievalContextFailure readRetrievalContextFailure(
+            JsonNode summary, JsonNode retrievalResult, String fallbackMessage
+    ) {
+        if (summary == null) {
+            return null;
+        }
+        String category = summary.path("failure_category").asText();
+        String message = summary.path("error").asText(fallbackMessage);
+        if (RETRIEVAL_CONTEXT_MISMATCH.equals(category)) {
+            return new RetrievalContextFailure(category, message);
+        }
+        if (!RETRIEVAL_CONTEXT_UNAVAILABLE.equals(category) || retrievalResult == null) {
+            return null;
+        }
+        String expectedHash = retrievalResult.path("config_hash").asText();
+        if (expectedHash.isBlank() || !expectedHash.equals(summary.path("recovery_config_hash").asText())) {
+            return new RetrievalContextFailure(RETRIEVAL_CONTEXT_MISMATCH,
+                    message + " Recovery requires the original retrieval configuration (config_hash mismatch).");
+        }
+        return new RetrievalContextFailure(category, message);
+    }
+
     private void handleJobFailure(
             LlmJobDtos.LlmJobRow job,
             Map<String, JsonNode> resultByCommand,
             RuntimeException exception,
-            boolean finalizing
+            boolean finalizing,
+            String retrievalContextFailure
     ) {
         Long retryDelaySeconds;
-        if (finalizing) {
-            FinalizationFailure failure = new TransactionTemplate(transactionManager).execute(transaction -> {
+        if (finalizing || LlmJobType.RUN_RAG_TEST.name().equals(job.jobType())) {
+            JobFailure failure = new TransactionTemplate(transactionManager).execute(transaction -> {
                 String status = llmJobRepository.lockJobStatus(job.jobId()).orElse(null);
-                Long delay = "running".equals(status) ? recordJobFailure(job, resultByCommand, exception, true) : null;
-                return new FinalizationFailure(status, delay);
+                Long delay = "running".equals(status)
+                        ? recordJobFailure(job, resultByCommand, exception, finalizing, retrievalContextFailure)
+                        : null;
+                return new JobFailure(status, delay);
             });
             finishStopRequest(job, failure.jobStatus());
             retryDelaySeconds = failure.retryDelaySeconds();
         } else {
-            retryDelaySeconds = recordJobFailure(job, resultByCommand, exception, false);
+            retryDelaySeconds = recordJobFailure(job, resultByCommand, exception, false, "");
         }
         if (retryDelaySeconds != null) {
             scheduleEnqueue(job.jobId(), retryDelaySeconds);
@@ -494,12 +537,21 @@ public class LlmJobService {
             LlmJobDtos.LlmJobRow job,
             Map<String, JsonNode> resultByCommand,
             RuntimeException exception,
-            boolean finalizing
+            boolean finalizing,
+            String retrievalContextFailure
     ) {
         int nextRetry = (job.retryCount() == null ? 0 : job.retryCount()) + 1;
         int maxRetries = job.maxRetries() == null ? 0 : job.maxRetries();
         String errorMessage = exception.getMessage() == null ? "job_failed" : exception.getMessage();
-        String failureCategory = resolveFailureCategory(errorMessage, resultByCommand);
+        if (RETRIEVAL_CONTEXT_UNAVAILABLE.equals(retrievalContextFailure)) {
+            UUID runId = retrievalRunIdForAnswer("eval-answer", resultByCommand.get("eval-retrieval"));
+            if (!llmJobRepository.reopenCompletedRetrieval(job.jobId(), runId, errorMessage)) {
+                retrievalContextFailure = RETRIEVAL_CONTEXT_MISMATCH;
+                errorMessage += " The completed retrieval step could not be reopened.";
+            }
+        }
+        String failureCategory = retrievalContextFailure.isBlank()
+                ? resolveFailureCategory(errorMessage, resultByCommand) : retrievalContextFailure;
         String failurePolicy = failurePolicyForCategory(failureCategory);
         if (isSyntheticGenerationJob(job)) {
             llmJobRepository.preserveFailureSnapshot(
@@ -508,7 +560,8 @@ public class LlmJobService {
                     buildJobFailureAttempt(job, resultByCommand, errorMessage, nextRetry, failureCategory, failurePolicy)
             );
         }
-        if (shouldRetryFailure(job, nextRetry, maxRetries, failureCategory)) {
+        if (!RETRIEVAL_CONTEXT_MISMATCH.equals(retrievalContextFailure)
+                && shouldRetryFailure(job, nextRetry, maxRetries, failureCategory)) {
             long backoffSeconds = (long) Math.min(60, Math.pow(2, nextRetry) * 2);
             Instant nextRunAt = Instant.now().plusSeconds(backoffSeconds);
             llmJobRepository.prepareItemsForRetry(job.jobId());
@@ -574,7 +627,10 @@ public class LlmJobService {
         return null;
     }
 
-    private record FinalizationFailure(String jobStatus, Long retryDelaySeconds) {
+    private record JobFailure(String jobStatus, Long retryDelaySeconds) {
+    }
+
+    private record RetrievalContextFailure(String category, String message) {
     }
 
     private void markRelatedCancelled(LlmJobDtos.LlmJobRow job) {
@@ -619,7 +675,7 @@ public class LlmJobService {
         return job != null && LlmJobType.GENERATE_SYNTHETIC_QUERY.name().equals(job.jobType());
     }
 
-    private JsonNode buildCommandObservation(
+    private ObjectNode buildCommandObservation(
             LlmJobDtos.LlmJobRow job,
             LlmJobDtos.LlmJobItemRow item,
             String command,

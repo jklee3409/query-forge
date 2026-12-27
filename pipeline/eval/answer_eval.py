@@ -15,13 +15,14 @@ from typing import Any
 import psycopg
 from psycopg.types.json import Jsonb
 
+from .retrieval_context import POLICY_VERSION, RetrievalContextError, answer_snapshot, load_retrieval_context
+
 try:
     from common.anchor_normalization import canonical_anchor_version_payload
     from common.experiment_config import load_experiment_config
     from common.experiment_run import ExperimentRunRecorder
     from common.text_utils import copy_ratio, extract_extractive_summary
     from loaders.common import connect, default_database_args
-    from eval.retrieval_context import POLICY_VERSION, answer_snapshot, load_retrieval_context
     from eval.runtime import (
         DbAnnRuntimeRetrievalAdapter,
         RetrievalCandidate,
@@ -46,7 +47,6 @@ except ModuleNotFoundError:  # pragma: no cover
     from pipeline.common.experiment_run import ExperimentRunRecorder
     from pipeline.common.text_utils import copy_ratio, extract_extractive_summary
     from pipeline.loaders.common import connect, default_database_args
-    from pipeline.eval.retrieval_context import POLICY_VERSION, answer_snapshot, load_retrieval_context
     from pipeline.eval.runtime import (
         DbAnnRuntimeRetrievalAdapter,
         RetrievalCandidate,
@@ -488,17 +488,6 @@ def _evaluate_retrieved_answers(
     retrieval_run_id: str,
     mode: str,
 ) -> list[dict[str, Any]]:
-    rows = load_retrieval_context(
-        output_root,
-        retrieval_run_id=retrieval_run_id,
-        experiment_key=config.experiment_key,
-        config_hash=config.config_hash,
-        dataset_id=dataset_id,
-        mode=mode,
-        snapshot=answer_snapshot(config.raw, mode),
-        sample_queries={sample.sample_id: sample.query_text for sample in samples},
-    )
-    chunk_ids = sorted({item["chunk_id"] for row in rows.values() for item in row["retrieved"]})
     with connection.cursor() as cursor:
         cursor.execute(
             """
@@ -511,7 +500,18 @@ def _evaluate_retrieved_answers(
             (retrieval_run_id, config.experiment_key),
         )
         if cursor.fetchone() is None:
-            raise ValueError(f"Completed retrieval run not found: {retrieval_run_id}.")
+            raise RetrievalContextError(f"Completed retrieval run not found: {retrieval_run_id}.")
+        rows = load_retrieval_context(
+            output_root,
+            retrieval_run_id=retrieval_run_id,
+            experiment_key=config.experiment_key,
+            config_hash=config.config_hash,
+            dataset_id=dataset_id,
+            mode=mode,
+            snapshot=answer_snapshot(config.raw, mode),
+            sample_queries={sample.sample_id: sample.query_text for sample in samples},
+        )
+        chunk_ids = sorted({item["chunk_id"] for row in rows.values() for item in row["retrieved"]})
         chunks = {}
         if chunk_ids:
             cursor.execute(
@@ -521,7 +521,7 @@ def _evaluate_retrieved_answers(
             chunks = {row["chunk_id"]: row for row in cursor.fetchall()}
     missing_chunk_ids = len(chunk_ids) - len(chunks)
     if missing_chunk_ids:
-        raise ValueError(f"Retrieval context for run {retrieval_run_id} has {missing_chunk_ids} missing chunks.")
+        raise RetrievalContextError(f"Retrieval context for run {retrieval_run_id} has {missing_chunk_ids} missing chunks.")
 
     results = []
     for sample in samples:
@@ -579,9 +579,9 @@ def run_answer_eval(
     config = load_experiment_config(experiment, experiment_root=experiment_root)
     reuse_retrieval = config.raw.get("eval_policy_version") == POLICY_VERSION
     if reuse_retrieval and retrieval_run_id is None:
-        raise ValueError("Answer evaluation policy 2 requires a completed --retrieval-run-id.")
+        raise RetrievalContextError("Answer evaluation policy 2 requires a completed --retrieval-run-id.")
     if retrieval_run_id is not None and not reuse_retrieval:
-        raise ValueError("--retrieval-run-id requires answer evaluation policy 2.")
+        raise RetrievalContextError("--retrieval-run-id requires answer evaluation policy 2.")
     options = type(
         "DbOptions",
         (),

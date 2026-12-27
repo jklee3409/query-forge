@@ -83,6 +83,8 @@ src/main/resources/
 
 Admin RAG 실행은 synthetic-backed 조건에서 explicit `sourceGatingBatchId`를 요구합니다. 기본 평가는 synthetic memory를 최종 검색어로 쓰지 않고, rewrite prompt의 예시와 anchor hint로만 사용합니다. `raw_only`와 selective rewrite candidate retrieval을 같은 dataset/snapshot/retriever 조건에서 비교하고, 선택적 rewrite 결과와 latency payload를 DB와 `data/reports/` 산출물에 남깁니다.
 
+공식 v2 답변 단계는 완료된 검색 run의 산출물을 사용합니다. 검색 파일이 유실되거나 손상됐고 같은 실행 설정을 확인할 수 있으면, 작업 행 잠금 아래 `eval-retrieval`을 다시 열고 기존 자동 재시도 한도와 backoff를 적용합니다. 한도에 도달하면 수동 재시도에서 검색부터 재개할 수 있습니다. 완료된 메모리 단계와 이전 검색 run은 보존되며, 다음 답변에는 새 run ID를 전달합니다. 실행 조건이 일치하지 않으면 실패 원인을 기록합니다.
+
 ## 실행
 
 루트 디렉터리에서 실행할 때는 다음 명령을 사용합니다.

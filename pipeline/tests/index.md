@@ -9,3 +9,4 @@ Focused Python unit tests for pipeline runtime helpers, evaluation logic, LLM cl
 - Java client coverage includes the runtime override payload and the existing official raw-row mode reproduction for work item 03-A.
 - `test_retrieval_eval_compare.py` covers the Phase 8C/8D legacy vs Java-backed comparison runner, report schema contract, metric deltas, mismatch rows, mode validation, Phase 9 readiness note, and fake Java client injection.
 - `test_strategy_router_eval.py` covers the opt-in retrieval-eval `strategy_router` decision rules and sample trace fallback behavior.
+- `test_answer_retrieval_context.py` covers exact run reuse, Java chunk ordering, missing and malformed artifacts, identity mismatches, and the answer CLI failure payload.

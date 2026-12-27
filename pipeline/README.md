@@ -23,6 +23,8 @@ Pipeline은 AGENTS에 정의된 고정 순서를 지켜야 합니다. 기본 흐
 | `eval-retrieval` | raw/query rewrite/memory condition별 retrieval metric과 detail report를 생성합니다. |
 | `eval-answer` | answer-level correctness, grounding, hallucination, latency payload를 평가합니다. |
 
+공식 v2 `eval-answer`는 `--retrieval-run-id`로 지정한 파일과 실행 정보를 검증하고, Java가 반환한 순서대로 청크 본문을 읽어 추출형 답변을 채점합니다. 파일 유실이나 형식 손상은 `retrieval_context_unavailable`, 실행 조건 불일치는 `retrieval_context_mismatch`로 출력합니다. 관리 작업은 이 오류와 설정 해시로 검색 재실행 여부를 결정합니다.
+
 ## 소스 구조
 
 ```text

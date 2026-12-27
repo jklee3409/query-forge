@@ -10,6 +10,7 @@ from collectors.spring_docs_collector import collect_documents
 from datasets.build_eval_dataset import run_eval_dataset_builder_from_env
 from datasets.import_eval_jsonl import run_eval_jsonl_import
 from eval.answer_eval import run_answer_eval_from_env
+from eval.retrieval_context import RetrievalContextError
 from eval.retrieval_eval import run_retrieval_eval_from_env
 from gating.quality_gating import run_quality_gating_from_env
 from generation.synthetic_query_generator import run_generation_from_env
@@ -299,7 +300,16 @@ def main() -> int:
         return 0
 
     if args.command == "eval-answer":
-        summary = run_answer_eval_from_env(args.experiment, retrieval_run_id=args.retrieval_run_id)
+        try:
+            summary = run_answer_eval_from_env(args.experiment, retrieval_run_id=args.retrieval_run_id)
+        except RetrievalContextError as exception:
+            config_hash = exception.recovery_config_hash
+            print(json.dumps({
+                "failure_category": "retrieval_context_unavailable" if config_hash else "retrieval_context_mismatch",
+                "error": str(exception),
+                "recovery_config_hash": config_hash,
+            }))
+            return 1
         LOGGER.info("[pipeline] command=%s finished summary=%s", args.command, summary)
         print(json.dumps(summary, ensure_ascii=False, indent=2))
         return 0

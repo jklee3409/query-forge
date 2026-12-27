@@ -4,9 +4,15 @@
 | --- | --- | --- |
 | [01 설정과 API 계약](01-runtime-and-api-contracts.md) | 구현·검증 완료 | Java 102건, Python 38건, React HTTP 계약 확인 |
 | [02 Java 검색과 재작성 공통화](02-java-retrieval-execution.md) | 구현·검증 완료 | 대상 Java 87건 통과 |
-| [03 공식 연구 평가 교정과 검색 결과 재사용](03-research-evaluation.md) | 공식 스냅샷·실행 설정 보완 완료, Anchor 실측과 산출물 유실 복구 대기 | 최신 보완 Java 102건(PostgreSQL 통합 19건 포함), Python 53건 통과 |
+| [03 공식 연구 평가 교정과 검색 결과 재사용](03-research-evaluation.md) | 공식 스냅샷·실행 설정 보완과 산출물 복구 완료, Anchor 실측 대기 | 03-C Java 53건(PostgreSQL 통합 12건 포함), Python 10건 통과 |
 | [04 Spring AI 모델 호출과 프롬프트](04-spring-ai-provider-and-prompts.md) | 회귀 기준 확보 | provider·답변·Planner 테스트 9건 통과 |
 | [05 Spring AI RAG와 Tool](05-spring-ai-rag-and-tools.md) | 설계 완료 | 구현 대기 |
+
+## 2026-11-26 · 03-C 검색 산출물 복구
+
+- `cb45a3e`를 기준으로 유효한 검색 산출물은 재사용한다. 유실·형식 손상은 기존 작업 잠금과 재시도 한도를 사용해 `eval-retrieval`부터 복구하고 새 run ID를 답변에 전달한다. 완료된 메모리와 이전 검색 결과 이력은 보존한다.
+- 실행 조건이 일치하지 않으면 실패 원인을 기록한다. 한도를 소진한 파일 오류는 수동 재시도로 복구할 수 있고 일반 답변 실패는 기존 검색을 재사용한다.
+- `LlmJobFinalizationIntegrationTest` 12건과 `RagRetrievalEvalServiceTest` 41건을 통과했다. `test_answer_retrieval_context`, `test_answer_eval_csv`, `test_answer_eval_latency` 10건을 통과했다. Java 작업 테스트는 PostgreSQL과 Python 응답 fixture를, Python 테스트는 임시 산출물과 DB mock을 사용했다.
 
 ## 2026-11-26 · 공식 평가 스냅샷과 등록 설정 적용
 

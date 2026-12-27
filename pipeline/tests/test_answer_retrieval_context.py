@@ -1,15 +1,18 @@
 from __future__ import annotations
 
 import json
+import sys
 import tempfile
 import unittest
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
 from pipeline.eval import answer_eval
-from pipeline.eval.retrieval_context import load_retrieval_context, write_retrieval_context
+from pipeline.eval.retrieval_context import RetrievalContextError, load_retrieval_context, write_retrieval_context
 
 
 class AnswerRetrievalContextTests(unittest.TestCase):
@@ -90,19 +93,66 @@ class AnswerRetrievalContextTests(unittest.TestCase):
 
     def test_rejects_mismatched_sample_snapshot_and_config(self) -> None:
         write_retrieval_context(self.root, **self.identity, rows=[self.row])
-        for changed_key, changed_value in (("config_hash", "wrong"), ("snapshot", "wrong"), ("mode", "raw_only")):
-            with self.subTest(field=changed_key), self.assertRaisesRegex(ValueError, f"{changed_key} mismatch"):
-                load_retrieval_context(self.root, **{**self.identity, changed_key: changed_value},
-                                       sample_queries={self.sample.sample_id: self.sample.query_text})
-        with self.assertRaisesRegex(ValueError, "samples mismatch"):
-            load_retrieval_context(self.root, **self.identity, sample_queries={self.sample.sample_id: "Changed."})
         artifact = self.root / "retrieval_context" / f"{self.run_id}.json"
         payload = json.loads(artifact.read_text(encoding="utf-8"))
+        for field in (*self.identity, "eval_policy_version"):
+            with self.subTest(field=field):
+                artifact.write_text(json.dumps({**payload, field: "wrong"}), encoding="utf-8")
+                with self.assertRaisesRegex(RetrievalContextError, f"{field} mismatch") as caught:
+                    load_retrieval_context(self.root, **self.identity,
+                                           sample_queries={self.sample.sample_id: self.sample.query_text})
+                self.assertIsNone(caught.exception.recovery_config_hash)
+        artifact.write_text(json.dumps(payload), encoding="utf-8")
+        with self.assertRaisesRegex(RetrievalContextError, "samples mismatch") as caught:
+            load_retrieval_context(self.root, **self.identity, sample_queries={self.sample.sample_id: "Changed."})
+        self.assertIsNone(caught.exception.recovery_config_hash)
         payload["rows"][0]["snapshot"] = {"sourceGatingBatchIds": [str(uuid4())]}
         artifact.write_text(json.dumps(payload), encoding="utf-8")
-        with self.assertRaisesRegex(ValueError, "snapshot mismatch"):
+        with self.assertRaisesRegex(RetrievalContextError, "snapshot mismatch") as caught:
             load_retrieval_context(self.root, **self.identity,
                                    sample_queries={self.sample.sample_id: self.sample.query_text})
+        self.assertIsNone(caught.exception.recovery_config_hash)
+
+    def test_missing_and_corrupt_files_allow_recovery_for_a_verified_run(self) -> None:
+        artifact = self.root / "retrieval_context" / f"{self.run_id}.json"
+        artifact.parent.mkdir()
+        connection = MagicMock()
+        cursor = connection.cursor.return_value.__enter__.return_value
+        cursor.fetchone.return_value = {"ok": 1}
+        args = dict(config=self.config, dataset_id=self.identity["dataset_id"], samples=[self.sample],
+                    output_root=self.root, retrieval_run_id=self.run_id, mode=self.identity["mode"])
+        for contents in (None, b"{", b"\xff", b"{}"):
+            with self.subTest(contents=contents):
+                if contents is not None:
+                    artifact.write_bytes(contents)
+                with self.assertRaisesRegex(RetrievalContextError, "[Rr]etrieval context") as caught:
+                    answer_eval._evaluate_retrieved_answers(connection, **args)
+                self.assertEqual(caught.exception.recovery_config_hash, self.config.config_hash)
+        cursor.fetchall.assert_not_called()
+
+        cursor.fetchone.return_value = None
+        with self.assertRaisesRegex(RetrievalContextError, "Completed retrieval run not found") as caught:
+            answer_eval._evaluate_retrieved_answers(connection, **args)
+        self.assertIsNone(caught.exception.recovery_config_hash)
+
+    def test_cli_reports_typed_context_failure_and_propagates_other_errors(self) -> None:
+        pipeline_path = str(Path(answer_eval.__file__).resolve().parents[1])
+        with patch.object(sys, "path", [pipeline_path, *sys.path]):
+            from pipeline import cli
+        argv = ["cli.py", "eval-answer", "--experiment", "fixture", "--retrieval-run-id", self.run_id]
+        with patch.object(sys, "argv", argv), patch.object(cli, "configure_cli_logging"), \
+                patch.object(cli, "run_answer_eval_from_env") as answer:
+            for category, config_hash in (("retrieval_context_unavailable", self.config.config_hash),
+                                          ("retrieval_context_mismatch", None)):
+                with self.subTest(category=category), redirect_stdout(StringIO()) as output:
+                    answer.side_effect = cli.RetrievalContextError("context error", recovery_config_hash=config_hash)
+                    self.assertEqual(cli.main(), 1)
+                    self.assertEqual(json.loads(output.getvalue()), {
+                        "failure_category": category, "error": "context error", "recovery_config_hash": config_hash,
+                    })
+            answer.side_effect = RuntimeError("scoring failed")
+            with self.assertRaisesRegex(RuntimeError, "scoring failed"):
+                cli.main()
 
     def test_accepts_empty_retrieval_without_a_chunk_lookup(self) -> None:
         write_retrieval_context(self.root, **self.identity, rows=[{**self.row, "retrieved": []}])
@@ -130,9 +180,10 @@ class AnswerRetrievalContextTests(unittest.TestCase):
         payload = json.loads(artifact.read_text(encoding="utf-8"))
         payload["rows"][0]["retrieved"] = None
         artifact.write_text(json.dumps(payload), encoding="utf-8")
-        with self.assertRaisesRegex(ValueError, "Invalid retrieval context result"):
+        with self.assertRaisesRegex(RetrievalContextError, "Invalid retrieval context result") as caught:
             load_retrieval_context(self.root, **self.identity,
                                    sample_queries={self.sample.sample_id: self.sample.query_text})
+        self.assertEqual(caught.exception.recovery_config_hash, self.config.config_hash)
 
     def test_missing_chunk_rolls_back_before_replacing_existing_judgments(self) -> None:
         write_retrieval_context(self.root, **self.identity, rows=[self.row])

@@ -24,6 +24,12 @@ _REWRITE_FIELDS = {
 }
 
 
+class RetrievalContextError(ValueError):
+    def __init__(self, message: str, *, recovery_config_hash: str | None = None) -> None:
+        super().__init__(message)
+        self.recovery_config_hash = recovery_config_hash
+
+
 def answer_snapshot(config: dict[str, Any], mode: str) -> str | None:
     if mode == "raw_only":
         return None
@@ -35,7 +41,7 @@ def answer_snapshot(config: dict[str, Any], mode: str) -> str | None:
 
 
 def _context_path(output_root: Path, retrieval_run_id: str) -> Path:
-    return output_root / "retrieval_context" / f"{UUID(retrieval_run_id)}.json"
+    return output_root / "retrieval_context" / f"{retrieval_run_id}.json"
 
 
 def _identity(
@@ -47,10 +53,14 @@ def _identity(
     snapshot: str | None,
 ) -> dict[str, Any]:
     if not experiment_key or not config_hash or not mode:
-        raise ValueError("Retrieval context requires experiment key, configuration hash and answer mode.")
+        raise RetrievalContextError("Retrieval context requires experiment key, configuration hash and answer mode.")
+    try:
+        canonical_run_id = str(UUID(retrieval_run_id))
+    except ValueError as exception:
+        raise RetrievalContextError(f"Invalid retrieval run ID: {retrieval_run_id}.") from exception
     return {
         "eval_policy_version": POLICY_VERSION,
-        "retrieval_run_id": str(UUID(retrieval_run_id)),
+        "retrieval_run_id": canonical_run_id,
         "experiment_key": experiment_key,
         "config_hash": config_hash,
         "dataset_id": dataset_id,
@@ -70,8 +80,8 @@ def write_retrieval_context(
     snapshot: str | None,
     rows: list[dict[str, Any]],
 ) -> Path:
-    path = _context_path(output_root, retrieval_run_id)
     identity = _identity(retrieval_run_id, experiment_key, config_hash, dataset_id, mode, snapshot)
+    path = _context_path(output_root, identity["retrieval_run_id"])
     projected_rows = [
         {
             "sample_id": row["sample_id"],
@@ -108,20 +118,33 @@ def load_retrieval_context(
     snapshot: str | None,
     sample_queries: dict[str, str],
 ) -> dict[str, dict[str, Any]]:
-    path = _context_path(output_root, retrieval_run_id)
     identity = _identity(retrieval_run_id, experiment_key, config_hash, dataset_id, mode, snapshot)
+    path = _context_path(output_root, identity["retrieval_run_id"])
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as exception:
-        raise ValueError(f"Retrieval context unavailable for run {retrieval_run_id}.") from exception
-    if not isinstance(payload, dict):
-        raise ValueError(f"Invalid retrieval context for run {retrieval_run_id}.")
+    except FileNotFoundError as exception:
+        raise RetrievalContextError(f"Retrieval context missing for run {retrieval_run_id}.",
+                                    recovery_config_hash=config_hash) from exception
+    except OSError as exception:
+        raise RetrievalContextError(f"Cannot read retrieval context for run {retrieval_run_id}: {exception}") from exception
+    except (ValueError, RecursionError) as exception:
+        raise RetrievalContextError(f"Invalid retrieval context for run {retrieval_run_id}: {exception}",
+                                    recovery_config_hash=config_hash) from exception
+    if not isinstance(payload, dict) or not identity.keys() <= payload.keys():
+        raise RetrievalContextError(f"Invalid retrieval context identity for run {retrieval_run_id}.",
+                                    recovery_config_hash=config_hash)
     for key, value in identity.items():
-        if key not in payload or payload[key] != value:
-            raise ValueError(f"Retrieval context {key} mismatch for run {retrieval_run_id}.")
-    rows = _index_rows(payload.get("rows"), snapshot)
+        if payload[key] != value:
+            raise RetrievalContextError(f"Retrieval context {key} mismatch for run {retrieval_run_id}.")
+    try:
+        rows = _index_rows(payload.get("rows"), snapshot)
+    except RetrievalContextError:
+        raise
+    except (ValueError, OverflowError) as exception:
+        raise RetrievalContextError(f"Retrieval context for run {retrieval_run_id}: {exception}",
+                                    recovery_config_hash=config_hash) from exception
     if {sample_id: row["query"] for sample_id, row in rows.items()} != sample_queries:
-        raise ValueError(f"Retrieval context samples mismatch for run {retrieval_run_id}.")
+        raise RetrievalContextError(f"Retrieval context samples mismatch for run {retrieval_run_id}.")
     return rows
 
 
@@ -143,7 +166,7 @@ def _index_rows(rows: Any, snapshot: str | None) -> dict[str, dict[str, Any]]:
             not isinstance(effective_snapshot, dict)
             or effective_snapshot.get("sourceGatingBatchIds") != [snapshot]
         ):
-            raise ValueError(f"Retrieval context snapshot mismatch for sample {sample_id}.")
+            raise RetrievalContextError(f"Retrieval context snapshot mismatch for sample {sample_id}.")
         if not isinstance(row.get("retrieved"), list) or not isinstance(row.get("rewrite"), dict):
             raise ValueError(f"Invalid retrieval context result for sample {sample_id}.")
         for item in row["retrieved"]:

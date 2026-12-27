@@ -574,16 +574,17 @@ public class LlmJobRepository {
     }
 
     @Transactional
-    public boolean tryMarkJobRunning(UUID jobId) {
+    public boolean tryMarkJobRunning(UUID jobId, Instant expectedNextRunAt) {
         String sql = """
                 UPDATE llm_job
                 SET job_status = 'running',
                     started_at = COALESCE(started_at, NOW()),
                     updated_at = NOW(),
                     error_message = NULL
-                WHERE job_id = :jobId AND job_status = 'queued'
+                WHERE job_id = :jobId AND job_status = 'queued' AND next_run_at = :expectedNextRunAt
                 """;
-        return jdbcTemplate.update(sql, new MapSqlParameterSource("jobId", jobId)) == 1;
+        return jdbcTemplate.update(sql, new MapSqlParameterSource("jobId", jobId)
+                .addValue("expectedNextRunAt", Timestamp.from(expectedNextRunAt))) == 1;
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -793,7 +794,7 @@ public class LlmJobRepository {
     }
 
     @Transactional
-    public void retryFailed(UUID jobId) {
+    public boolean retryFailed(UUID jobId) {
         String sql = """
                 UPDATE llm_job
                 SET job_status = 'queued',
@@ -804,7 +805,7 @@ public class LlmJobRepository {
                 WHERE job_id = :jobId
                   AND job_status = 'failed'
                 """;
-        jdbcTemplate.update(sql, new MapSqlParameterSource("jobId", jobId));
+        return jdbcTemplate.update(sql, new MapSqlParameterSource("jobId", jobId)) == 1;
     }
 
     @Transactional
@@ -868,6 +869,19 @@ public class LlmJobRepository {
                   AND item_status = 'running'
                 """;
         jdbcTemplate.update(sql, new MapSqlParameterSource("jobId", jobId));
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean reopenCompletedRetrieval(UUID jobId, UUID retrievalRunId, String errorMessage) {
+        String sql = """
+                UPDATE llm_job_item
+                SET item_status = 'failed', error_message = :errorMessage
+                WHERE job_id = :jobId AND item_type = 'eval-retrieval' AND item_status = 'completed'
+                  AND result_json ->> 'experiment_run_id' = :retrievalRunId
+                """;
+        return jdbcTemplate.update(sql, new MapSqlParameterSource("jobId", jobId)
+                .addValue("retrievalRunId", retrievalRunId.toString())
+                .addValue("errorMessage", errorMessage)) == 1;
     }
 
     @Transactional

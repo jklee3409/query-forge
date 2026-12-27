@@ -30,14 +30,21 @@ import org.testcontainers.utility.DockerImageName;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -133,16 +140,7 @@ class LlmJobFinalizationIntegrationTest {
     void resumesAnswerWithTheCompletedRetrievalRun() throws Exception {
         RagRun run = createRun();
         writeReport(run);
-        UUID retrievalRunId = UUID.randomUUID();
-        jdbc.update("""
-                INSERT INTO experiment_runs (experiment_run_id, run_label, status)
-                VALUES (?, 'eval-retrieval', 'completed')
-                """, retrievalRunId);
-        LlmJobDtos.LlmJobItemRow retrieval = jobs.findJobItems(run.jobId()).getFirst();
-        jobs.markItemCompleted(retrieval.jobItemId(), objectMapper.createObjectNode()
-                .put("eval_policy_version", 2)
-                .put("experiment_run_id", retrievalRunId.toString())
-                .set("summary", run.results().get("eval-retrieval").get("summary")));
+        UUID retrievalRunId = completeOfficialRetrieval(run);
         String experiment = job(run).experimentName();
         jobs.createJobItem(run.jobId(), 2, "eval-answer",
                 objectMapper.createObjectNode().put("command", "eval-answer"), 0);
@@ -157,6 +155,130 @@ class LlmJobFinalizationIntegrationTest {
 
         assertThat(job(run).jobStatus()).isEqualTo("completed");
         verify(pipeline).run(request, run.jobId().toString(), retrievalRunId);
+        verifyNoMoreInteractions(pipeline);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void recoversUnavailableRetrievalWithANewRun(boolean autoRetry) throws Exception {
+        RagRun run = createRun();
+        writeReport(run);
+        String experiment = job(run).experimentName();
+        String executionKey = run.jobId().toString();
+        UUID oldRunId = completeOfficialRetrieval(run);
+        UUID newRunId = insertRetrievalRun();
+        UUID memoryItemId = jobs.createJobItem(run.jobId(), 0, "build-memory", objectMapper.createObjectNode(), 0);
+        jobs.markItemCompleted(memoryItemId, objectMapper.createObjectNode().put("completed_snapshot", true));
+        jobs.createJobItem(run.jobId(), 2, "eval-answer", objectMapper.createObjectNode(), 0);
+        jdbc.update("UPDATE llm_job SET max_retries = 1, retry_count = ? WHERE job_id = ?", autoRetry ? 0 : 1, run.jobId());
+        jobs.markJobFailed(run.jobId(), "previous failure", objectMapper.createObjectNode());
+        var answer = new ExperimentCommandDtos.ExperimentCommandRequest("eval-answer", experiment);
+        var retrieval = new ExperimentCommandDtos.ExperimentCommandRequest("eval-retrieval", experiment);
+        var error = objectMapper.createObjectNode()
+                .put("failure_category", "retrieval_context_unavailable")
+                .put("error", autoRetry ? "Retrieval context missing" : "Invalid retrieval context")
+                .put("recovery_config_hash", "original-config");
+        when(pipeline.run(answer, executionKey, oldRunId)).thenReturn(commandResponse(answer, 1, error));
+        when(pipeline.run(retrieval, executionKey)).thenAnswer(invocation -> {
+            worker.retryJob(run.jobId());
+            assertThat(jobs.findJobItems(run.jobId()).get(1).itemStatus()).isEqualTo("running");
+            return commandResponse(retrieval, 0, officialRetrievalResult(run, newRunId));
+        });
+        when(pipeline.run(answer, executionKey, newRunId)).thenReturn(commandResponse(answer, 0, objectMapper.createObjectNode()));
+        var submittedWorkers = new LinkedBlockingQueue<Runnable>();
+        doAnswer(invocation -> {
+            submittedWorkers.add(invocation.getArgument(0));
+            return null;
+        }).when(executor).execute(any(Runnable.class));
+
+        worker.retryJob(run.jobId());
+        jdbc.update("UPDATE llm_job SET next_run_at = TIMESTAMPTZ '2000-01-01 00:00:00+00' WHERE job_id = ?", run.jobId());
+        Instant firstRunAt = job(run).nextRunAt();
+        Runnable firstWorker = submittedWorkers.poll(2, TimeUnit.SECONDS);
+        assertThat(firstWorker).isNotNull();
+        firstWorker.run();
+
+        assertThat(job(run).jobStatus()).isEqualTo(autoRetry ? "queued" : "failed");
+        assertThat(job(run).retryCount()).isEqualTo(1);
+        assertThat(jobs.findJobItems(run.jobId())).extracting(LlmJobDtos.LlmJobItemRow::itemStatus)
+                .containsExactly("completed", autoRetry ? "queued" : "failed", autoRetry ? "queued" : "failed");
+        if (autoRetry) {
+            Instant nextRunAt = job(run).nextRunAt();
+            worker.retryJob(run.jobId());
+            assertThat(job(run).nextRunAt()).isEqualTo(nextRunAt);
+            assertThat(jobs.tryMarkJobRunning(run.jobId(), firstRunAt)).isFalse();
+        } else {
+            assertThat(job(run).errorMessage()).contains("Invalid retrieval context");
+            worker.retryJob(run.jobId());
+            jdbc.update("UPDATE llm_job SET next_run_at = TIMESTAMPTZ '2000-01-01 00:00:00+00' WHERE job_id = ?", run.jobId());
+        }
+        Runnable recoveryWorker = submittedWorkers.poll(12, TimeUnit.SECONDS);
+        assertThat(recoveryWorker).isNotNull();
+        recoveryWorker.run();
+
+        assertThat(job(run).jobStatus()).isEqualTo("completed");
+        assertThat(runStatus(run)).isEqualTo("completed");
+        assertThat(jdbc.queryForObject("SELECT source_experiment_run_id FROM rag_test_run WHERE rag_test_run_id = ?",
+                UUID.class, run.runId())).isEqualTo(newRunId);
+        var items = jobs.findJobItems(run.jobId());
+        assertThat(items).extracting(LlmJobDtos.LlmJobItemRow::itemStatus).containsExactly("completed", "completed", "completed");
+        assertThat(items.getFirst().resultJson().path("completed_snapshot").asBoolean()).isTrue();
+        assertThat(items.get(1).resultJson().path("experiment_run_id").asText()).isEqualTo(newRunId.toString());
+        assertThat(items.get(1).checkpointJson().at("/last_failure/result/experiment_run_id").asText())
+                .isEqualTo(oldRunId.toString());
+        assertThat(jdbc.queryForObject("SELECT status FROM experiment_runs WHERE experiment_run_id = ?",
+                String.class, oldRunId)).isEqualTo("completed");
+        var order = inOrder(pipeline);
+        order.verify(pipeline).run(answer, executionKey, oldRunId);
+        order.verify(pipeline).run(retrieval, executionKey);
+        order.verify(pipeline).run(answer, executionKey, newRunId);
+        verifyNoMoreInteractions(pipeline);
+    }
+
+    @Test
+    void retriesAnOrdinaryAnswerFailureWithTheSameRetrievalRun() throws Exception {
+        RagRun run = createRun();
+        writeReport(run);
+        UUID retrievalRunId = completeOfficialRetrieval(run);
+        jobs.createJobItem(run.jobId(), 2, "eval-answer", objectMapper.createObjectNode(), 0);
+        jobs.markJobFailed(run.jobId(), "previous failure", objectMapper.createObjectNode());
+        var answer = new ExperimentCommandDtos.ExperimentCommandRequest("eval-answer", job(run).experimentName());
+        when(pipeline.run(answer, run.jobId().toString(), retrievalRunId)).thenReturn(
+                commandResponse(answer, 1, objectMapper.createObjectNode()),
+                commandResponse(answer, 0, objectMapper.createObjectNode()));
+
+        retryAndRunWorker(run.jobId());
+        assertThat(job(run).jobStatus()).isEqualTo("failed");
+        assertThat(jobs.findJobItems(run.jobId()).getFirst().itemStatus()).isEqualTo("completed");
+        retryAndRunWorker(run.jobId());
+
+        assertThat(job(run).jobStatus()).isEqualTo("completed");
+        verify(pipeline, times(2)).run(answer, run.jobId().toString(), retrievalRunId);
+        verifyNoMoreInteractions(pipeline);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void recordsConfigurationMismatchWithoutReopeningRetrieval(boolean artifactMissing) throws Exception {
+        RagRun run = createRun();
+        UUID retrievalRunId = completeOfficialRetrieval(run);
+        jobs.createJobItem(run.jobId(), 2, "eval-answer", objectMapper.createObjectNode(), 0);
+        jdbc.update("UPDATE llm_job SET max_retries = 1 WHERE job_id = ?", run.jobId());
+        jobs.markJobFailed(run.jobId(), "previous failure", objectMapper.createObjectNode());
+        var answer = new ExperimentCommandDtos.ExperimentCommandRequest("eval-answer", job(run).experimentName());
+        var error = objectMapper.createObjectNode()
+                .put("failure_category", artifactMissing ? "retrieval_context_unavailable" : "retrieval_context_mismatch")
+                .put("error", artifactMissing ? "Retrieval context missing" : "Retrieval context config_hash mismatch")
+                .put("recovery_config_hash", "changed-config");
+        when(pipeline.run(answer, run.jobId().toString(), retrievalRunId)).thenReturn(commandResponse(answer, 1, error));
+
+        retryAndRunWorker(run.jobId());
+
+        assertThat(job(run).jobStatus()).isEqualTo("failed");
+        assertThat(job(run).errorMessage()).contains("config_hash mismatch");
+        assertThat(job(run).resultJson().path("failure_category").asText()).isEqualTo("retrieval_context_mismatch");
+        assertThat(jobs.findJobItems(run.jobId()).getFirst().itemStatus()).isEqualTo("completed");
+        verify(pipeline).run(answer, run.jobId().toString(), retrievalRunId);
         verifyNoMoreInteractions(pipeline);
     }
 
@@ -213,7 +335,7 @@ class LlmJobFinalizationIntegrationTest {
     @Test
     void failsOnMissingOrInvalidReportAndAcceptsAnEmptyArray() throws Exception {
         RagRun run = createRun();
-        assertThat(jobs.tryMarkJobRunning(run.jobId())).isTrue();
+        assertThat(jobs.tryMarkJobRunning(run.jobId(), job(run).nextRunAt())).isTrue();
 
         assertThatThrownBy(() -> resultService.finalizeJob(job(run), run.results()))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("failed to read rewrite case report");
@@ -237,7 +359,7 @@ class LlmJobFinalizationIntegrationTest {
     void leavesResultsIntactWhenStopWasRequested(boolean pause) throws Exception {
         RagRun run = createRun();
         writeReport(run);
-        assertThat(jobs.tryMarkJobRunning(run.jobId())).isTrue();
+        assertThat(jobs.tryMarkJobRunning(run.jobId(), job(run).nextRunAt())).isTrue();
         LlmJobDtos.LlmJobRow runningJob = job(run);
         if (pause) {
             jobs.requestPause(run.jobId());
@@ -294,6 +416,31 @@ class LlmJobFinalizationIntegrationTest {
                 [{"sample_id": "%s", "mode": "selective_rewrite", "final_query": "Transactional settings",
                   "rewrite_applied": true, "anchor_candidates": [{"term": "Transactional", "source": "raw_query"}]}]
                 """.formatted(run.sampleId()));
+    }
+
+    private UUID insertRetrievalRun() {
+        UUID retrievalRunId = UUID.randomUUID();
+        jdbc.update("INSERT INTO experiment_runs (experiment_run_id, run_label, status) VALUES (?, 'eval-retrieval', 'completed')",
+                retrievalRunId);
+        return retrievalRunId;
+    }
+
+    private UUID completeOfficialRetrieval(RagRun run) {
+        UUID retrievalRunId = insertRetrievalRun();
+        jobs.markItemCompleted(jobs.findJobItems(run.jobId()).getFirst().jobItemId(), officialRetrievalResult(run, retrievalRunId));
+        return retrievalRunId;
+    }
+
+    private JsonNode officialRetrievalResult(RagRun run, UUID retrievalRunId) {
+        return objectMapper.createObjectNode().put("eval_policy_version", 2).put("config_hash", "original-config")
+                .put("experiment_run_id", retrievalRunId.toString())
+                .set("summary", run.results().get("eval-retrieval").get("summary"));
+    }
+
+    private ExperimentCommandDtos.ExperimentCommandResponse commandResponse(
+            ExperimentCommandDtos.ExperimentCommandRequest request, int exitCode, JsonNode summary
+    ) {
+        return new ExperimentCommandDtos.ExperimentCommandResponse(request.command(), request.experiment(), exitCode, summary, "", "");
     }
 
     private void retryAndRunWorker(UUID jobId) {

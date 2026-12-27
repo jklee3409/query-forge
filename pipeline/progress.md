@@ -1,5 +1,10 @@
 # progress.md
 
+## [2026-11-26] 공식 v2 검색 산출물 오류 전달
+
+- `eval-answer`가 완료된 검색 run의 실험 소속과 산출물 식별 정보를 검증한다. CLI는 파일 유실·형식 손상과 실행 조건 불일치를 구조화해 반환한다. 복구 가능한 파일 오류에는 설정 해시를 포함한다.
+- 검색 결과 재사용과 추출형 답변 회귀 10건을 통과했다. 대상은 `test_answer_retrieval_context`, `test_answer_eval_csv`, `test_answer_eval_latency`다.
+
 ## [2026-11-26] Java 평가 모델과 Agentic 제한 전달
 
 - Java 평가 요청에 기록된 재작성 모델 ID와 Agentic 실행 한도를 포함했다. 자격 증명과 공급자 선택은 서버에서 해석한다. 관련 Python 평가 테스트 53건 통과.
