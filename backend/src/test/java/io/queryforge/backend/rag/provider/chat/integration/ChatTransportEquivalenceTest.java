@@ -22,6 +22,7 @@ import io.queryforge.backend.rag.retrieval.rewrite.service.RewriteCandidateServi
 import io.queryforge.backend.rag.runtime.configuration.dto.ChatConfigDtos.ChatRuntimeConfigResponse;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -120,7 +121,8 @@ class ChatTransportEquivalenceTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"PLANNER, openai", "PLANNER, gemini", "ANSWER, openai", "ANSWER, gemini"})
+    @CsvSource({"PLANNER, openai", "PLANNER, gemini", "ANSWER, openai", "ANSWER, gemini",
+            "REWRITE, openai", "REWRITE, gemini"})
     void featureUsesSpringAiByDefault(Feature feature, String provider) throws Exception {
         reply = success(provider, feature.content);
 
@@ -131,6 +133,25 @@ class ChatTransportEquivalenceTest {
         assertThat(byDefault.completions()).singleElement()
                 .satisfies(completion -> assertCompleted(completion, ChatTransport.SPRING_AI));
         assertSameRequest(provider, http, byDefault);
+    }
+
+    @Test
+    void everyRewriteEntryPointUsesSpringAiByDefault() {
+        reply = success("openai", Feature.REWRITE.content);
+        var selection = new RewriteModelSelection("openai", "selected-model");
+        List<FeatureCall> entryPoints = List.of(
+                gateway -> rewrite(gateway, null),
+                gateway -> rewrite(gateway, selection),
+                gateway -> new RewriteCandidateService(mapper, environment(), gateway).buildCandidates(RAW_QUERY,
+                        mapper.createObjectNode(), List.of(), 1, "detailed_intent", true, mapper.createObjectNode()),
+                gateway -> new RewriteCandidateService(mapper, environment(), gateway).buildCandidates(RAW_QUERY,
+                        mapper.createObjectNode(), List.of(), 1, "detailed_intent", true, mapper.createObjectNode(),
+                        selection));
+
+        for (FeatureCall entryPoint : entryPoints) {
+            assertThat(capture("openai", null, entryPoint).completions()).singleElement()
+                    .satisfies(completion -> assertCompleted(completion, ChatTransport.SPRING_AI));
+        }
     }
 
     @ParameterizedTest

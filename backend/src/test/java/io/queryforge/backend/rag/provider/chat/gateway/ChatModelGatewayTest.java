@@ -32,7 +32,7 @@ class ChatModelGatewayTest {
     private final ChatModelGateway gateway = new ChatModelGateway(environment(), httpChatClient, springAiChatClient);
 
     @ParameterizedTest
-    @EnumSource(value = Stage.class, names = {"PLANNER", "ANSWER"})
+    @EnumSource(Stage.class)
     void usesSpringAiWhenNoClientIsConfigured(Stage stage) {
         assertSentOnceOverSpringAi(request(stage, "openai"), null);
     }
@@ -43,12 +43,6 @@ class ChatModelGatewayTest {
         values.put(stageKey(Stage.ANSWER), " ");
 
         assertSentOnceOverSpringAi(request(Stage.ANSWER, "openai"), null);
-    }
-
-    @ParameterizedTest
-    @EnumSource(value = Stage.class, names = "REWRITE")
-    void sendsOneHttpRequestWhenNoClientIsConfigured(Stage stage) {
-        assertSentOnceOverHttp(request(stage, "openai"));
     }
 
     @ParameterizedTest
