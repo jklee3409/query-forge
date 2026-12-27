@@ -1,5 +1,9 @@
 # progress.md
 
+## [2026-12-27] 실험 결과를 믿기 위한 선행 보완
+
+- LLM 실패 원인을 기록하고, 재작성에 실패한 질의가 섞인 공식 실험을 `degraded`로 표시한다. 1건이라도 있으면 표시하되 비교는 막지 않는다. 리랭커 이름 기록을 바로잡고 서버와 DB를 로컬 전용으로 바꿨다. 대상 Java 315건, Python 65건 통과. 앱 기동과 화면은 확인하지 못했다. [backend 기록](backend/progress.md)
+
 ## [2026-12-27] RAG 04-E 기능별 전환
 
 - 계획, 답변, 재작성의 기본 전송 경로를 Spring AI로 바꿨다. 실제 공급자의 성공 응답 없이 가짜 서버 비교를 근거로 전환했으며, `QUERY_FORGE_LLM_CLIENT=http`로 되돌린다. 대상 Java 284건 통과. 결제가 가능해지면 실제 확인을 진행한다. [RAG 작업 진행표](docs/architecture/rag-work-plan/progress.md)

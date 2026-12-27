@@ -1,5 +1,11 @@
 # progress.md
 
+## [2026-12-27] LLM 실패 원인 기록과 실험 유효성 표시
+
+- 모델 호출이 실패하면 종류, 상태 코드와 키를 가린 공급자 오류 앞부분을 로그에 남기고, 재작성 진단과 계획 metadata에 종류와 상태 코드를 넣는다. 실험 응답에는 `rewriteValidity`(`clean`, `degraded`, `not_applicable`, `unknown`)를 추가했다. 공식 실험이 아니면 성공 여부를 알 수 없어 `unknown`이다.
+- 리랭커는 실제로 순서를 정한 방식의 이름을 기록한다. 서버는 기본적으로 `127.0.0.1`에서만 받고 `SERVER_ADDRESS`로 바꾼다.
+- 대상 18개 클래스 315건을 통과했다. Docker가 꺼져 있어 전체 앱 기동과 PostgreSQL 통합 테스트는 실행하지 못했다.
+
 ## [2026-12-27] 기본 전송 경로를 Spring AI로 전환
 
 - 계획, 답변, 재작성의 기본 전송 경로를 `spring_ai`로 바꿨다. `QUERY_FORGE_LLM_<PLANNER|ANSWER|REWRITE>_CLIENT=http`로 기능별로 되돌린다. `topP`를 확인하지 않은 Gemini 모델은 `http`를 유지한다.
