@@ -8,6 +8,15 @@
 | [04 Spring AI 모델 호출과 프롬프트](04-spring-ai-provider-and-prompts.md) | 회귀 기준 확보 | provider·답변·Planner 테스트 9건 통과 |
 | [05 Spring AI RAG와 Tool](05-spring-ai-rag-and-tools.md) | 설계 완료 | 구현 대기 |
 
+## 2026-12-27 · 04-B gateway 계약과 직접 HTTP 통합
+
+- 재작성·계획·답변의 OpenAI·Gemini 요청을 `HttpChatClient`로 모으고, `ChatModelGateway`가 기능별 스위치로 전송 경로를 고른다. 프롬프트 구성과 파싱은 기능별 클래스로 나눴고 파서는 합치지 않았다. Spring AI 선행 시도와 실패 후 직접 HTTP 재호출을 제거했다.
+- 기능별 키는 `http`만 받고 `spring_ai`와 그 밖의 값은 설정 오류(HTTP 500)로 알린다. 공통 키 `QUERY_FORGE_LLM_CLIENT`는 `spring_ai`·`spring-ai`만 오류로 처리하고 나머지는 기존처럼 직접 HTTP를 쓴다. 공통 키에 `spring_ai`를 둔 환경은 04-D 전까지 값을 `http`로 바꾸거나 지워야 한다.
+- 재작성 진단과 `plannerModel`은 실제로 요청한 모델을 기록하고 `attemptCount`는 실제 HTTP 호출 횟수다. `spring-ai`로 기록되던 `planner_provider`는 이제 `openai` 또는 `gemini`다.
+- 응답이 없는 가짜 서버로 요청 timeout의 결과와 호출 1회, 운영 기본값 45초·60초를 확인했다. 연결 timeout 10초는 코드 값만 유지했고 테스트하지 않았다.
+- 대상 Java 12개 클래스 176건과 PostgreSQL을 띄운 `AdminConsoleRagIntegrationTest` 12건을 통과해 Spring 컨텍스트 기동까지 확인했다.
+- 다음은 04-C다. `application.yml`, `.env.example`, 01의 전송 경로 설명은 아직 이전 규칙을 적고 있다.
+
 ## 2026-12-27 · 04-A 기준 테스트 보강
 
 - 직접 HTTP의 Gemini 요청과 두 공급자의 실패 처리·호출 횟수를 `ProviderRequestContractTest`에 고정했다. 현재 Spring AI 경로의 결함 다섯 가지는 `CurrentSpringAiPathTest`에서 실제 `ChatClient`로 재현했다. 503은 재현했고 429의 SDK 재시도는 따로 실행하지 않았다.

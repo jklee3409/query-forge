@@ -22,11 +22,14 @@
 
 ### 현재 Spring AI 경로의 결함
 
+04-B에서 제거하기 전의 동작이다. 당시 구현은 `SpringAiChatGateway`에 있었다.
+
 | 조건 | 결과 |
 | --- | --- |
-| provider가 `openai`, `spring.ai.model.chat`이 기본값 `none` | [SpringAiChatGateway.java](../../../backend/src/main/java/io/queryforge/backend/rag/provider/springai/gateway/SpringAiChatGateway.java)의 `getIfAvailable()`이 `UnsatisfiedDependencyException`을 던진다. `try` 밖이라 직접 HTTP로 넘어가지 못한다. |
+| provider가 `openai`, `spring.ai.model.chat`이 기본값 `none` | `SpringAiChatGateway`의 `getIfAvailable()`이 `UnsatisfiedDependencyException`을 던진다. `try` 밖이라 직접 HTTP로 넘어가지 못한다. |
 | 채팅 모델을 켜고 기본 base URL 사용 | Spring AI 2.0은 base URL에 `/v1`이 있다고 본다. 기본값 `https://api.openai.com`으로는 `/chat/completions`를 호출한다. 실패를 기록 없이 버리고 직접 HTTP를 다시 부른다. |
 | 재작성 호출 | 재작성 모델과 온도 0.2 대신 공통 모델과 0.1을 보낸다. |
+| 계획 호출 | 공통 모델로 요청하면서 `plannerModel`에는 계획 모델을 기록한다. 잘못된 JSON이면 직접 HTTP로 한 번 더 호출한다. |
 | 503 또는 429 | Spring AI가 4회, 직접 HTTP가 1회 호출한다. 재작성 진단의 `attemptCount`는 2다. |
 | 잘못된 JSON 응답 | 답변은 바로 오류가 나고, 재작성은 직접 HTTP로 한 번 더 호출한다. |
 

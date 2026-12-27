@@ -1,5 +1,9 @@
 # progress.md
 
+## [2026-12-27] RAG 04-B 모델 호출 통합
+
+- 재작성·계획·답변의 모델 호출을 하나의 gateway와 직접 HTTP 구현으로 모으고, Spring AI 선행 시도와 중복 호출을 제거했다. 전송 경로는 기능별로 고르며 `spring_ai`는 04-D 전까지 설정 오류다. 대상 Java 176건과 PostgreSQL 통합 테스트 `AdminConsoleRagIntegrationTest` 12건을 통과했다. 다음은 04-C 설정 정리다. [RAG 작업 진행표](docs/architecture/rag-work-plan/progress.md)
+
 ## [2026-12-27] RAG 04-A 기준 테스트 보강
 
 - Gemini 요청과 공급자 오류 처리, 현재 Spring AI 경로의 결함을 테스트로 고정했다. 대상 Java 71건 통과. timeout 확인은 04-B에 남아 있다. [RAG 작업 진행표](docs/architecture/rag-work-plan/progress.md)
