@@ -977,7 +977,7 @@
 | --- | --- | --- |
 | [ChatCompletionRequest](../../backend/src/main/java/io/queryforge/backend/rag/provider/chat/dto/ChatCompletionRequest.java#L7) | — | `ChatModelSettings` |
 | [ChatCompletionResult](../../backend/src/main/java/io/queryforge/backend/rag/provider/chat/dto/ChatCompletionResult.java#L3) | `Failure`, `FailureType` | `ChatTransport` |
-| [ChatTransport](../../backend/src/main/java/io/queryforge/backend/rag/provider/chat/dto/ChatTransport.java#L3) | — | — |
+| [ChatTransport](../../backend/src/main/java/io/queryforge/backend/rag/provider/chat/dto/ChatTransport.java#L5) | — | — |
 
 ### `rag.provider.chat.gateway`
 
@@ -1108,7 +1108,7 @@
 
 | Type | Named nested types | Backend type references |
 | --- | --- | --- |
-| [RewriteDtos](../../backend/src/main/java/io/queryforge/backend/rag/retrieval/rewrite/dto/RewriteDtos.java#L7) | `RewriteCandidateDto`, `CandidateTemplate` | — |
+| [RewriteDtos](../../backend/src/main/java/io/queryforge/backend/rag/retrieval/rewrite/dto/RewriteDtos.java#L9) | `RewriteCandidateDto`, `CandidateGeneration`, `GenerationDiagnostics`, `CandidateTemplate` | `ChatTransport` |
 
 ### `rag.retrieval.rewrite.preview.controller`
 
@@ -1139,7 +1139,7 @@
 
 | Type | Named nested types | Backend type references |
 | --- | --- | --- |
-| [RewriteCandidateService](../../backend/src/main/java/io/queryforge/backend/rag/retrieval/rewrite/service/RewriteCandidateService.java#L28) | `Observation` | `ChatCompletionRequest`, `ChatCompletionResult`, `ChatModelGateway`, `ChatModelSettings`, `MemoryCandidate`, `RewriteDtos`, `RewriteModelSelection`, `RewritePrompt`, `RewriteResponseParser`, `RuntimeEnvService` |
+| [RewriteCandidateService](../../backend/src/main/java/io/queryforge/backend/rag/retrieval/rewrite/service/RewriteCandidateService.java#L29) | `Observation` | `ChatCompletionRequest`, `ChatCompletionResult`, `ChatModelGateway`, `ChatModelSettings`, `ChatTransport`, `MemoryCandidate`, `RewriteDtos`, `RewriteModelSelection`, `RewritePrompt`, `RewriteResponseParser`, `RuntimeEnvService` |
 | [RewriteScoring](../../backend/src/main/java/io/queryforge/backend/rag/retrieval/rewrite/service/RewriteScoring.java#L11) | — | `MemoryCandidate`, `RetrievalDoc` |
 
 ### `rag.retrieval.routing.dto`

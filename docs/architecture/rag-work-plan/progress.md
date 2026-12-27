@@ -8,6 +8,12 @@
 | [04 Spring AI 모델 호출과 프롬프트](04-spring-ai-provider-and-prompts.md) | 회귀 기준 확보 | provider·답변·Planner 테스트 9건 통과 |
 | [05 Spring AI RAG와 Tool](05-spring-ai-rag-and-tools.md) | 설계 완료 | 구현 대기 |
 
+## 2026-12-27 · 04-E 준비: 재작성 진단의 전송 경로
+
+- 재작성 생성 진단에 선택 필드 `transport`를 추가했다. 값은 실제로 쓴 경로인 `http` 또는 `spring_ai`이고 모델을 호출하지 않았으면 null이다. 기존 필드는 그대로다.
+- 이 진단은 공식 평가 응답의 trace에만 나온다. 온라인, 미리보기, Agentic 응답에는 없다. Python 평가는 진단 묶음을 `rewrite_cases_<실험 키>.json`에 그대로 적으므로 수정이 필요 없다. DB에는 이 묶음을 저장하지 않아 migration도 없고, Admin 화면에서는 전송 경로가 보이지 않는다.
+- 대상 Java 8개 클래스 221건을 통과했다. 기본 스위치는 `http` 그대로이고 실제 공급자는 호출하지 않았다.
+
 ## 2026-12-27 · 04-D Spring AI 구현
 
 - `SpringAiChatClient`를 추가해 `spring_ai` 스위치를 쓸 수 있게 했다. 기본 스위치는 `http`이고 운영 동작은 바뀌지 않는다. 공급자·주소·자격 증명·timeout이 같으면 client를 재사용하며 최대 8개를 둔다.

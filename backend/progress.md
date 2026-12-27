@@ -1,5 +1,10 @@
 # progress.md
 
+## [2026-12-27] 재작성 진단에 전송 경로 추가
+
+- 공식 평가 trace의 재작성 생성 진단에 `transport`(`http`, `spring_ai`, 호출하지 않았으면 null)를 추가했다. 기존 필드는 바꾸지 않았다.
+- 대상 8개 클래스 221건을 통과했다.
+
 ## [2026-12-27] Spring AI 모델 호출 구현
 
 - `spring-ai-google-genai`와 `SpringAiChatClient`를 추가하고 `ChatModelGateway`가 스위치에 따라 직접 HTTP나 Spring AI로 한 번 보내게 했다. 기본값은 `http`다. `QUERY_FORGE_LLM_GEMINI_VERIFIED_TOP_P`에 없는 Gemini 모델은 `http`로 보낸다.
