@@ -8,6 +8,16 @@
 | [04 Spring AI 모델 호출과 프롬프트](04-spring-ai-provider-and-prompts.md) | 회귀 기준 확보 | provider·답변·Planner 테스트 9건 통과 |
 | [05 Spring AI RAG와 Tool](05-spring-ai-rag-and-tools.md) | 설계 완료 | 구현 대기 |
 
+## 2026-12-27 · 04-D Spring AI 구현
+
+- `SpringAiChatClient`를 추가해 `spring_ai` 스위치를 쓸 수 있게 했다. 기본 스위치는 `http`이고 운영 동작은 바뀌지 않는다. 공급자·주소·자격 증명·timeout이 같으면 client를 재사용하며 최대 8개를 둔다.
+- 재작성·계획·답변과 OpenAI·Gemini의 여섯 조합을 가짜 서버로 비교했다. 요청 본문의 차이는 Gemini의 `systemInstruction.role`과 `topP`뿐이다. planner의 출력 상한 0과 -1도 그대로 전달된다. 401·429·503, 빈 응답, 결과 없음, 잘못된 JSON, 키 미설정, timeout에서 결과, 예외 메시지, 호출 횟수가 같다.
+- Gemini는 `QUERY_FORGE_LLM_GEMINI_VERIFIED_TOP_P`에 값이 있는 모델만 Spring AI로 보낸다. 실제 모델의 `topP`는 아직 확인하지 않아 기본값이 비어 있고, `spring_ai`로 바꿔도 Gemini는 `http`로 간다. 04-E 전에 값과 확인 날짜를 적어야 한다.
+- 설계와 달랐던 점: 연결 timeout을 지정하려고 OkHttp client를 직접 넘기면 Gemini SDK가 `HttpOptions.timeout`을 무시해 `callTimeout`으로 옮겼다. 후보에 `parts`가 없는 Gemini 응답은 어댑터가 예외를 던져 빈 응답으로 분류했다. 응답하지 않는 주소로 두 구현 모두 약 10초에 연결을 포기하는 것을 확인했으며, 이 확인은 자동 테스트에 없다.
+- 남은 차이는 3xx 처리다. OpenAI SDK는 302를 따라가 호출이 늘어난다. 내용은 [요청이 같다는 기준](04-spring-ai-provider-and-prompts.md#요청이-같다는-기준)에 적었다.
+- `spring-ai-google-genai`를 추가해 바뀐 기존 라이브러리 버전은 `error_prone_annotations` 하나다. `spring.ai.model.chat=none`에서 `ChatModel`과 `ChatClient` Bean이 생기지 않고 Gemini 자동 설정도 없다.
+- 대상 Java 14개 클래스 262건과 PostgreSQL 통합 테스트 `AdminConsoleRagIntegrationTest` 12건을 통과했다. 실제 공급자는 호출하지 않았다. 다음은 04-E다.
+
 ## 2026-12-27 · 04-C 설정 정리
 
 - `application.yml`의 Spring OpenAI 기본 주소를 `https://api.openai.com/v1`로 고쳤다. 이 값을 쓰는 앱 경로는 Spring AI 임베딩뿐이다. `application.yml` 기본값으로 `EmbeddingModel`을 만들고 `SpringAiEmbeddingGateway`로 호출해 `/v1/embeddings` 요청을 가짜 서버에서 확인했다. `QUERY_FORGE_SPRING_AI_OPENAI_BASE_URL`을 따로 지정한 환경은 `/v1`까지 적어야 한다.

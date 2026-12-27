@@ -1,5 +1,10 @@
 # progress.md
 
+## [2026-12-27] Spring AI 모델 호출 구현
+
+- `spring-ai-google-genai`와 `SpringAiChatClient`를 추가하고 `ChatModelGateway`가 스위치에 따라 직접 HTTP나 Spring AI로 한 번 보내게 했다. 기본값은 `http`다. `QUERY_FORGE_LLM_GEMINI_VERIFIED_TOP_P`에 없는 Gemini 모델은 `http`로 보낸다.
+- `ChatTransportEquivalenceTest`로 두 구현의 요청 본문, 결과, 실패 처리, 호출 횟수를 비교했다. 대상 14개 클래스 262건과 PostgreSQL 통합 테스트 `AdminConsoleRagIntegrationTest` 12건을 통과했다. 외부 공급자는 호출하지 않았다.
+
 ## [2026-12-27] Spring AI 설정 정리와 재작성 스위치 검증 시점 변경
 
 - `application.yml`의 Spring OpenAI 기본 주소에 `/v1`을 붙이고 쓰지 않는 `spring.ai.openai.chat.*`를 지웠다. 재작성은 프롬프트 파일을 찾기 전에 전송 경로 설정을 확인한다.

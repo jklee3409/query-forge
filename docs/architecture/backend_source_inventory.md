@@ -983,8 +983,9 @@
 
 | Type | Named nested types | Backend type references |
 | --- | --- | --- |
-| [ChatModelGateway](../../backend/src/main/java/io/queryforge/backend/rag/provider/chat/gateway/ChatModelGateway.java#L14) | — | `ChatCompletionRequest`, `ChatCompletionResult`, `ChatModelSettings`, `HttpChatClient`, `RuntimeEnvService` |
+| [ChatModelGateway](../../backend/src/main/java/io/queryforge/backend/rag/provider/chat/gateway/ChatModelGateway.java#L17) | — | `ChatCompletionRequest`, `ChatCompletionResult`, `ChatModelSettings`, `ChatTransport`, `HttpChatClient`, `RuntimeEnvService`, `SpringAiChatClient` |
 | [HttpChatClient](../../backend/src/main/java/io/queryforge/backend/rag/provider/chat/gateway/HttpChatClient.java#L25) | — | `ChatCompletionRequest`, `ChatCompletionResult`, `ChatTransport` |
+| [SpringAiChatClient](../../backend/src/main/java/io/queryforge/backend/rag/provider/chat/gateway/SpringAiChatClient.java#L44) | `ClientKey`, `OneShotBody` | `ChatCompletionRequest`, `ChatCompletionResult`, `ChatTransport` |
 
 ### `rag.provider.environment.service`
 

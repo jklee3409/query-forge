@@ -57,7 +57,7 @@ flowchart LR
 - `rag.trace.query`가 온라인 기록을 조회한다. 일반 기록 정책은 `rag.trace.write`, Agentic 기록 정책은 `rag.trace.write.agentic`에서 적용한다. Agentic 평가에서 전달하는 `NONE`은 DB 쓰기를 건너뛴다.
 - `rag.runtime.configuration`의 도메인별 설정 검증과 `rag.runtime.readiness`는 `rag.runtime.snapshot`의 게이팅 스냅샷 조회를 공유한다. `rag.runtime.promotion`은 완료된 관리자 실험의 설정을 설정 저장 서비스에 전달한다.
 - Rewrite 미리보기, 실험 명령과 요약, 파일 기반 평가 리포트, 재색인은 각 기능의 컨트롤러·서비스를 통해 제공한다. `rag.retrieval`의 SQL 모델과 공개 응답 레코드를 해당 기능에 배치했다.
-- 재작성, 계획, 답변의 모델 호출은 `ChatModelGateway`가 기능별 스위치로 전송 경로를 고르고 `HttpChatClient`가 OpenAI·Gemini에 한 번 보낸다. 프롬프트 구성과 응답 파싱은 각 기능의 `prompt` 패키지에, 재시도와 fallback은 각 서비스에 있다.
+- 재작성, 계획, 답변의 모델 호출은 `ChatModelGateway`가 기능별 스위치로 전송 경로를 고르고 `HttpChatClient`나 `SpringAiChatClient`가 OpenAI·Gemini에 한 번 보낸다. 기본은 `HttpChatClient`다. 프롬프트 구성과 응답 파싱은 각 기능의 `prompt` 패키지에, 재시도와 fallback은 각 서비스에 있다.
 - Embedding, rerank 어댑터는 각각 dense/hash 임베딩, Cohere fallback을 책임진다. 메모리 준비, 평가 지표와 보고서 계산은 계속 Python의 책임이다.
 
 ## 검증 기준

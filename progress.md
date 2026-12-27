@@ -1,5 +1,9 @@
 # progress.md
 
+## [2026-12-27] RAG 04-D Spring AI 구현
+
+- 재작성·계획·답변의 모델 호출을 Spring AI로도 보낼 수 있게 하고 직접 HTTP와 요청·결과가 같은지 확인했다. 기본 경로는 `http`다. Gemini는 모델별 `topP` 기본값을 확인해 설정하기 전까지 `http`를 유지한다. 대상 Java 262건과 PostgreSQL 통합 12건 통과. 다음은 04-E 기능별 전환이다. [RAG 작업 진행표](docs/architecture/rag-work-plan/progress.md)
+
 ## [2026-12-27] RAG 04-C 설정 정리
 
 - Spring AI OpenAI 기본 주소에 `/v1`을 반영하고 쓰지 않는 채팅 설정을 지웠다. 기능별 전송 경로 스위치를 `.env.example`과 01 문서에 적었다. 대상 Java 107건과 PostgreSQL 통합 12건 통과. 다음은 04-D Spring AI 구현이다. [RAG 작업 진행표](docs/architecture/rag-work-plan/progress.md)
