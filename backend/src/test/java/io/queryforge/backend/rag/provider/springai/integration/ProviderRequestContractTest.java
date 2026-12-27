@@ -11,11 +11,16 @@ import io.queryforge.backend.rag.provider.springai.gateway.SpringAiChatGateway;
 import io.queryforge.backend.rag.retrieval.agentic.planning.service.AgenticQueryPlannerService;
 import io.queryforge.backend.rag.retrieval.candidate.model.RetrievalDoc;
 import io.queryforge.backend.rag.retrieval.rewrite.dto.RewriteDtos.CandidateTemplate;
+import io.queryforge.backend.rag.retrieval.rewrite.dto.RewriteDtos.GenerationDiagnostics;
 import io.queryforge.backend.rag.retrieval.rewrite.service.RewriteCandidateService;
 import io.queryforge.backend.rag.runtime.configuration.dto.ChatConfigDtos.ChatRuntimeConfigResponse;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -27,6 +32,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -39,6 +45,7 @@ import static org.mockito.Mockito.when;
 class ProviderRequestContractTest {
 
     private static final String RAW_QUERY = "How does {Order} work?";
+    private static final String REWRITE_PROMPT = "selective_rewrite_detailed_intent_v1.md";
     private final ObjectMapper mapper = new ObjectMapper();
     private final List<CapturedRequest> requests = new CopyOnWriteArrayList<>();
 
@@ -109,13 +116,8 @@ class ProviderRequestContractTest {
     @Test
     void plannerUsesStageModelAndReturnsOriginalQueryAfterOne503() throws Exception {
         var service = new AgenticQueryPlannerService(mapper, provider(503, "unavailable"));
-        var config = mock(ChatRuntimeConfigResponse.class);
-        when(config.domainId()).thenReturn(UUID.fromString("11111111-1111-1111-1111-111111111111"));
-        when(config.domainKey()).thenReturn("spring");
-        when(config.displayName()).thenReturn("Spring");
-        when(config.sourceLanguage()).thenReturn("en");
 
-        var plan = service.plan(RAW_QUERY, config, mapper.createObjectNode(), List.of(), 2);
+        var plan = service.plan(RAW_QUERY, plannerConfig(), mapper.createObjectNode(), List.of(), 2);
 
         assertThat(plan.fallbackApplied()).isTrue();
         assertThat(plan.subqueries()).hasSize(1);
@@ -161,22 +163,201 @@ class ProviderRequestContractTest {
         openAiRequest("answer-model", 0.1);
     }
 
-    private RuntimeEnvService provider(int status, String content) throws IOException {
+    @Test
+    void rewriteSendsGeminiRequestWithStageModel() throws Exception {
+        String systemPrompt = writeRewritePrompt();
+        var service = new RewriteCandidateService(mapper, provider("gemini", 200, geminiBody("""
+                {"candidates":[{"query":"Order filter chain","label":"expanded"}]}
+                """)));
+
+        var generation = service.buildObservedCandidates(RAW_QUERY, mapper.createObjectNode(), List.of(), 1,
+                "detailed_intent", false, mapper.createObjectNode());
+
+        assertThat(generation.candidates()).containsExactly(new CandidateTemplate("expanded", "Order filter chain"));
+        assertDiagnostics(generation.diagnostics(), new GenerationDiagnostics(
+                true, true, false, 1, REWRITE_PROMPT, "gemini", "rewrite-model", null, 0));
+        JsonNode payload = geminiRequest("rewrite-model", 0.2);
+        assertThat(payload.at("/systemInstruction/parts/0/text").asText()).isEqualTo(systemPrompt);
+        assertThat(geminiUserMessage(payload).path("raw_query").asText()).isEqualTo(RAW_QUERY);
+    }
+
+    @Test
+    void plannerSendsGeminiRequestWithStageModel() throws Exception {
+        var service = new AgenticQueryPlannerService(mapper, provider("gemini", 200, geminiBody("""
+                {"subqueries":[{"query":"Order filter chain","intent":"ordering","weight":0.8}]}
+                """)));
+
+        var plan = service.plan(RAW_QUERY, plannerConfig(), mapper.createObjectNode(), List.of(), 2);
+
+        assertThat(plan.fallbackApplied()).isFalse();
+        assertThat(plan.plannerModel()).isEqualTo("planner-model");
+        assertThat(plan.metadata().path("planner_provider").asText()).isEqualTo("gemini");
+        assertThat(plan.subqueries()).extracting("query").containsExactly("Order filter chain");
+        JsonNode payload = geminiRequest("planner-model", 0.1);
+        assertThat(payload.at("/systemInstruction/parts/0/text").asText())
+                .contains("query-planning stage", "subqueries");
+        assertThat(geminiUserMessage(payload).path("raw_query").asText()).isEqualTo(RAW_QUERY);
+    }
+
+    @Test
+    void answerSendsGeminiRequestWithCommonModel() throws Exception {
+        var service = new ChatAnswerService(mapper, provider("gemini", 200, geminiBody("""
+                {"answer":"Ordered filters","used_chunk_ids":["chunk-1"]}
+                """)));
+
+        var answer = service.generateAnswer(RAW_QUERY, "Order filter chain", "Spring",
+                List.of(new RetrievalDoc("doc-1", "chunk-1", "First {Order}", 0.8)));
+
+        assertThat(answer.answerText()).isEqualTo("Ordered filters");
+        assertThat(answer.modelName()).isEqualTo("answer-model");
+        JsonNode payload = geminiRequest("answer-model", 0.1);
+        assertThat(payload.at("/systemInstruction/parts/0/text").asText())
+                .contains("answer-generation stage", "used_chunk_ids");
+        JsonNode userMessage = geminiUserMessage(payload);
+        assertThat(userMessage.path("final_query").asText()).isEqualTo("Order filter chain");
+        assertThat(userMessage.at("/context_chunks/0/chunk_text").asText()).isEqualTo("First {Order}");
+    }
+
+    @ParameterizedTest
+    @MethodSource("providerFailures")
+    void rewriteReturnsHeuristicCandidateAfterProviderFailure(String provider, Failure failure) throws Exception {
+        writeRewritePrompt();
+        var service = new RewriteCandidateService(mapper, failingProvider(provider, failure));
+
+        var generation = service.buildObservedCandidates(RAW_QUERY, mapper.createObjectNode(), List.of(), 1,
+                "detailed_intent", false, mapper.createObjectNode());
+
+        assertThat(generation.candidates()).containsExactly(new CandidateTemplate("explicit_standalone", RAW_QUERY));
+        assertDiagnostics(generation.diagnostics(), failure == Failure.MISSING_KEY
+                ? new GenerationDiagnostics(false, false, true, 0, REWRITE_PROMPT, null, null,
+                "provider_unavailable", 0)
+                : new GenerationDiagnostics(true, false, true, 1, REWRITE_PROMPT, provider, "rewrite-model",
+                "provider_response_unusable", 0));
+        assertThat(requests).hasSize(failure.expectedCalls());
+    }
+
+    @ParameterizedTest
+    @MethodSource("plannerFailures")
+    void plannerReturnsOriginalQueryAfterProviderFailure(String provider, Failure failure) throws Exception {
+        var service = new AgenticQueryPlannerService(mapper, failingProvider(provider, failure));
+
+        var plan = service.plan(RAW_QUERY, plannerConfig(), mapper.createObjectNode(), List.of(), 2);
+
+        assertThat(plan.fallbackApplied()).isTrue();
+        assertThat(plan.plannerModel()).isEqualTo("fallback-original-query");
+        assertThat(plan.subqueries()).extracting("query").containsExactly(RAW_QUERY);
+        assertThat(requests).hasSize(failure.expectedCalls());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "openai, UNAUTHORIZED, chat answer generation failed with status: 401",
+            "openai, RATE_LIMITED, chat answer generation failed with status: 429",
+            "openai, EMPTY_CONTENT, chat answer generation returned empty content",
+            "openai, NO_RESULT, chat answer generation returned no choices",
+            "openai, INVALID_JSON, chat answer generation returned invalid json",
+            "openai, MALFORMED_BODY, chat answer generation failed",
+            "openai, MISSING_KEY, chat answer generation is not configured: missing OpenAI API key",
+            "gemini, UNAUTHORIZED, chat answer generation failed with status: 401",
+            "gemini, RATE_LIMITED, chat answer generation failed with status: 429",
+            "gemini, EMPTY_CONTENT, chat answer generation returned empty content",
+            "gemini, NO_RESULT, chat answer generation returned empty content",
+            "gemini, INVALID_JSON, chat answer generation returned invalid json",
+            "gemini, MALFORMED_BODY, chat answer generation failed",
+            "gemini, MISSING_KEY, chat answer generation is not configured: missing Gemini API key"
+    })
+    void answerReportsProviderFailureWithoutRetry(String provider, Failure failure, String message) throws Exception {
+        var service = new ChatAnswerService(mapper, failingProvider(provider, failure));
+
+        assertThatThrownBy(() -> service.generateAnswer(RAW_QUERY, RAW_QUERY, "Spring", List.of()))
+                .isExactlyInstanceOf(IllegalStateException.class)
+                .hasMessage(message);
+        assertThat(requests).hasSize(failure.expectedCalls());
+    }
+
+    private static Stream<Arguments> providerFailures() {
+        return Stream.of("openai", "gemini")
+                .flatMap(provider -> Stream.of(Failure.values()).map(failure -> Arguments.of(provider, failure)));
+    }
+
+    private static Stream<Arguments> plannerFailures() {
+        return providerFailures().filter(arguments ->
+                !List.of("openai", Failure.UNAVAILABLE).equals(List.of(arguments.get())));
+    }
+
+    private RuntimeEnvService failingProvider(String provider, Failure failure) throws IOException {
+        boolean openAi = "openai".equals(provider);
+        int status = switch (failure) {
+            case UNAUTHORIZED -> 401;
+            case RATE_LIMITED -> 429;
+            case UNAVAILABLE -> 503;
+            default -> 200;
+        };
+        String body = switch (failure) {
+            case EMPTY_CONTENT -> openAi ? openAiBody("") : geminiBody("");
+            case NO_RESULT -> openAi ? "{\"choices\":[]}" : "{\"candidates\":[]}";
+            case INVALID_JSON -> openAi ? openAiBody("not JSON") : geminiBody("not JSON");
+            default -> "not JSON";
+        };
+        var environment = provider(provider, status, body);
+        if (failure == Failure.MISSING_KEY) {
+            when(environment.get("OPENAI_API_KEY")).thenReturn(null);
+            when(environment.getOrDefault("OPENAI_API_KEY", "")).thenReturn("");
+            when(environment.get("QUERY_FORGE_GEMINI_API_KEY")).thenReturn(null);
+        }
+        return environment;
+    }
+
+    private String writeRewritePrompt() throws IOException {
+        String systemPrompt = "Rewrite this query and return JSON {\"candidates\": []}.\n";
+        Path rewriteDirectory = Files.createDirectory(promptRoot.resolve("rewrite"));
+        Files.writeString(rewriteDirectory.resolve(REWRITE_PROMPT), systemPrompt);
+        return systemPrompt;
+    }
+
+    private ChatRuntimeConfigResponse plannerConfig() {
+        var config = mock(ChatRuntimeConfigResponse.class);
+        when(config.domainId()).thenReturn(UUID.fromString("11111111-1111-1111-1111-111111111111"));
+        when(config.domainKey()).thenReturn("spring");
+        when(config.displayName()).thenReturn("Spring");
+        when(config.sourceLanguage()).thenReturn("en");
+        return config;
+    }
+
+    private String openAiBody(String content) {
         var envelope = mapper.createObjectNode();
         envelope.putArray("choices").addObject().putObject("message").put("content", content);
-        byte[] response = mapper.writeValueAsBytes(envelope);
+        return envelope.toString();
+    }
+
+    private String geminiBody(String content) {
+        var envelope = mapper.createObjectNode();
+        envelope.putArray("candidates").addObject().putObject("content").putArray("parts").addObject()
+                .put("text", content);
+        return envelope.toString();
+    }
+
+    private RuntimeEnvService provider(int status, String content) throws IOException {
+        return provider("openai", status, openAiBody(content));
+    }
+
+    private RuntimeEnvService provider(String provider, int status, String body) throws IOException {
+        byte[] response = body.getBytes(StandardCharsets.UTF_8);
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/", exchange -> capture(exchange, status, response));
         server.start();
 
+        String root = "http://127.0.0.1:" + server.getAddress().getPort();
         var values = Map.of(
-                "QUERY_FORGE_LLM_PROVIDER", "openai",
+                "QUERY_FORGE_LLM_PROVIDER", provider,
                 "QUERY_FORGE_LLM_MODEL", "answer-model",
                 "QUERY_FORGE_LLM_REWRITE_MODEL", "rewrite-model",
                 "QUERY_FORGE_LLM_PLANNER_MODEL", "planner-model",
                 "QUERY_FORGE_LLM_MAX_OUTPUT_TOKENS", "263",
-                "QUERY_FORGE_OPENAI_BASE_URL", "http://127.0.0.1:" + server.getAddress().getPort() + "/v1/",
+                "QUERY_FORGE_OPENAI_BASE_URL", root + "/v1/",
                 "OPENAI_API_KEY", "fixture-key",
+                "QUERY_FORGE_GEMINI_BASE_URL", root + "/",
+                "QUERY_FORGE_GEMINI_API_KEY", "gemini+key",
                 "PROMPT_ROOT", promptRoot.toString()
         );
         var environment = mock(RuntimeEnvService.class);
@@ -190,7 +371,7 @@ class ProviderRequestContractTest {
         try (exchange) {
             var body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
             requests.add(new CapturedRequest(exchange.getRequestMethod(), exchange.getRequestURI().getPath(),
-                    exchange.getRequestHeaders().getFirst("Authorization"), body));
+                    exchange.getRequestURI().getRawQuery(), exchange.getRequestHeaders().getFirst("Authorization"), body));
             exchange.getResponseHeaders().set("Content-Type", "application/json");
             exchange.sendResponseHeaders(status, response.length);
             exchange.getResponseBody().write(response);
@@ -218,6 +399,44 @@ class ProviderRequestContractTest {
         return mapper.readTree(payload.at("/messages/1/content").asText());
     }
 
-    private record CapturedRequest(String method, String path, String authorization, String body) {
+    private JsonNode geminiRequest(String model, double temperature) throws IOException {
+        assertThat(requests).hasSize(1);
+        CapturedRequest request = requests.getFirst();
+        assertThat(request.method()).isEqualTo("POST");
+        assertThat(request.path()).isEqualTo("/v1beta/models/" + model + ":generateContent");
+        assertThat(request.query()).isEqualTo("key=gemini%2Bkey");
+        assertThat(request.authorization()).isNull();
+        JsonNode payload = mapper.readTree(request.body());
+        assertThat(payload.fieldNames()).toIterable()
+                .containsExactlyInAnyOrder("systemInstruction", "contents", "generationConfig");
+        assertThat(payload.path("systemInstruction").has("role")).isFalse();
+        assertThat(payload.at("/systemInstruction/parts").size()).isEqualTo(1);
+        assertThat(payload.path("contents").size()).isEqualTo(1);
+        assertThat(payload.at("/contents/0/role").asText()).isEqualTo("user");
+        assertThat(payload.at("/contents/0/parts").size()).isEqualTo(1);
+        assertThat(payload.path("generationConfig")).isEqualTo(mapper.createObjectNode()
+                .put("responseMimeType", "application/json")
+                .put("temperature", temperature)
+                .put("maxOutputTokens", 263));
+        return payload;
+    }
+
+    private JsonNode geminiUserMessage(JsonNode payload) throws IOException {
+        return mapper.readTree(payload.at("/contents/0/parts/0/text").asText());
+    }
+
+    private void assertDiagnostics(GenerationDiagnostics actual, GenerationDiagnostics expected) {
+        assertThat(actual).usingRecursiveComparison().ignoringFields("latencyMs").isEqualTo(expected);
+    }
+
+    private enum Failure {
+        UNAUTHORIZED, RATE_LIMITED, UNAVAILABLE, EMPTY_CONTENT, NO_RESULT, INVALID_JSON, MALFORMED_BODY, MISSING_KEY;
+
+        int expectedCalls() {
+            return this == MISSING_KEY ? 0 : 1;
+        }
+    }
+
+    private record CapturedRequest(String method, String path, String query, String authorization, String body) {
     }
 }
