@@ -243,7 +243,7 @@ Backend runtime은 Spring Data JPA가 아니라 Spring Web/JDBC/Flyway 중심입
 
 | Layer | Technology |
 | --- | --- |
-| Backend | Java 21, Spring Boot 3.3.5, Spring Web, AOP, Actuator, Validation, Spring JDBC, Flyway, PostgreSQL driver |
+| Backend | Java 21, Spring Boot, Spring AI(버전은 `backend/build.gradle` 참고), Spring Web, AOP, Actuator, Validation, Spring JDBC, Flyway, PostgreSQL driver |
 | Backend Test | JUnit 5, Spring Boot Test, Testcontainers PostgreSQL |
 | Frontend | React 19, Vite 5, ESLint |
 | Pipeline / ML | Python 3.12, psycopg 3, PyYAML, requests, BeautifulSoup, sentence-transformers, YAKE, kiwipiepy, spaCy, Stanza, Langfuse |
