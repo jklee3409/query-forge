@@ -2,16 +2,19 @@ package io.queryforge.backend.rag.provider.chat.gateway;
 
 import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionRequest;
 import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionResult;
+import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionResult.Failure;
 import io.queryforge.backend.rag.provider.chat.dto.ChatTransport;
 import io.queryforge.backend.rag.provider.environment.model.ChatModelSettings.Stage;
 import io.queryforge.backend.rag.provider.environment.service.RuntimeEnvService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class ChatModelGateway {
@@ -25,6 +28,24 @@ public class ChatModelGateway {
     private final SpringAiChatClient springAiChatClient;
 
     public ChatCompletionResult complete(ChatCompletionRequest request) {
+        ChatCompletionResult result = send(request);
+        if (result != null && !result.succeeded()) {
+            logFailure(request, result);
+        }
+        return result;
+    }
+
+    private void logFailure(ChatCompletionRequest request, ChatCompletionResult result) {
+        Failure failure = result.failure();
+        // Exception messages can hold the request URL or the response text, so only the type is logged.
+        log.warn("Chat model call failed. stage={}, provider={}, model={}, transport={}, httpCalls={}, type={}, "
+                        + "status={}, cause={}, providerError={}",
+                request.stage(), request.provider(), request.model(), result.transport(), result.httpCalls(),
+                failure.type(), failure.statusCode(),
+                failure.cause() == null ? null : failure.cause().getClass().getSimpleName(), failure.providerError());
+    }
+
+    private ChatCompletionResult send(ChatCompletionRequest request) {
         if (transport(request.stage()) == ChatTransport.HTTP) {
             return httpChatClient.complete(request);
         }

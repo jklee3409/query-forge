@@ -50,9 +50,14 @@ public class AgenticQueryPlannerService {
             int maxSubqueries
     ) {
         int limitedMax = Math.max(1, Math.min(maxSubqueries, 4));
-        Optional<PlannerPayload> payload = requestPlan(rawQuery, config, domainContext, memoryHints, limitedMax);
+        ObjectNode fallbackMetadata = objectMapper.createObjectNode();
+        fallbackMetadata.put("source", "fallback-original-query");
+        Optional<PlannerPayload> payload = requestPlan(
+                rawQuery, config, domainContext, memoryHints, limitedMax, fallbackMetadata
+        );
         if (payload.isEmpty()) {
-            return fallbackPlan(rawQuery, config, limitedMax, "planner unavailable or returned no valid subquery");
+            return fallbackPlan(rawQuery, config, limitedMax, "planner unavailable or returned no valid subquery",
+                    fallbackMetadata);
         }
         List<AgenticPlanningDtos.AgenticSubquery> subqueries = responseParser.normalizeSubqueries(
                 rawQuery,
@@ -60,7 +65,7 @@ public class AgenticQueryPlannerService {
                 limitedMax
         );
         if (subqueries.isEmpty()) {
-            return fallbackPlan(rawQuery, config, limitedMax, "planner returned empty subqueries");
+            return fallbackPlan(rawQuery, config, limitedMax, "planner returned empty subqueries", fallbackMetadata);
         }
         ObjectNode metadata = objectMapper.createObjectNode();
         metadata.put("planner_provider", payload.get().provider());
@@ -83,10 +88,9 @@ public class AgenticQueryPlannerService {
             String rawQuery,
             ChatConfigDtos.ChatRuntimeConfigResponse config,
             int maxSubqueries,
-            String reason
+            String reason,
+            ObjectNode metadata
     ) {
-        ObjectNode metadata = objectMapper.createObjectNode();
-        metadata.put("source", "fallback-original-query");
         AgenticPlanningDtos.AgenticSubquery subquery = new AgenticPlanningDtos.AgenticSubquery(
                 1,
                 safeTrim(rawQuery),
@@ -113,7 +117,8 @@ public class AgenticQueryPlannerService {
             ChatConfigDtos.ChatRuntimeConfigResponse config,
             JsonNode domainContext,
             List<MemoryCandidate> memoryHints,
-            int maxSubqueries
+            int maxSubqueries,
+            ObjectNode fallbackMetadata
     ) {
         String provider = ChatModelSettings.provider(runtimeEnvService);
         boolean openAi = provider.startsWith("openai");
@@ -131,6 +136,8 @@ public class AgenticQueryPlannerService {
                 REQUEST_TIMEOUT
         ));
         if (!result.succeeded()) {
+            fallbackMetadata.put("failure_type", result.failure().type().name());
+            fallbackMetadata.put("failure_status_code", result.failure().statusCode());
             return Optional.empty();
         }
         return responseParser.parse(result.text())

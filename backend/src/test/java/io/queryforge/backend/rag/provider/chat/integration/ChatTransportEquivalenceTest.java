@@ -296,7 +296,8 @@ class ChatTransportEquivalenceTest {
         return List.of(generation.candidates(), new GenerationDiagnostics(
                 diagnostics.attempted(), diagnostics.succeeded(), diagnostics.heuristicFallback(),
                 diagnostics.attemptCount(), diagnostics.promptAssetId(), diagnostics.provider(), diagnostics.model(),
-                null, diagnostics.failureReason(), 0));
+                null, diagnostics.failureReason(), diagnostics.failureType(),
+                diagnostics.failureStatusCode(), 0));
     }
 
     private Outcome capture(String provider, String client, FeatureCall call) {

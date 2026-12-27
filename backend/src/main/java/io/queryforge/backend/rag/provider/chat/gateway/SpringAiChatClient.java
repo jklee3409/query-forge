@@ -80,7 +80,13 @@ public class SpringAiChatClient {
                 return failed(1, FailureType.EMPTY_CONTENT, null, exception);
             }
             Integer statusCode = statusCode(exception);
-            return failed(1, statusCode == null ? FailureType.IO : FailureType.HTTP_STATUS, statusCode, exception);
+            if (statusCode == null) {
+                return failed(1, FailureType.IO, null, exception);
+            }
+            return new ChatCompletionResult(null, null, ChatTransport.SPRING_AI, 1, new Failure(
+                    FailureType.HTTP_STATUS, statusCode, exception,
+                    ProviderErrorText.excerpt(providerError(exception), request.apiKey())
+            ));
         }
     }
 
@@ -188,6 +194,18 @@ public class SpringAiChatClient {
             }
             if (current instanceof ApiException gemini) {
                 return gemini.code();
+            }
+        }
+        return null;
+    }
+
+    private String providerError(Throwable exception) {
+        for (Throwable current = exception; current != null; current = current.getCause()) {
+            if (current instanceof OpenAIServiceException openAi) {
+                return String.valueOf(openAi.body());
+            }
+            if (current instanceof ApiException gemini) {
+                return gemini.status() + ": " + gemini.message();
             }
         }
         return null;

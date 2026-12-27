@@ -42,7 +42,10 @@ public class HttpChatClient {
         try {
             HttpResponse<String> response = httpClient.send(httpRequest, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() >= 400) {
-                return failed(1, FailureType.HTTP_STATUS, response.statusCode(), null);
+                return new ChatCompletionResult(null, null, ChatTransport.HTTP, 1, new Failure(
+                        FailureType.HTTP_STATUS, response.statusCode(), null,
+                        ProviderErrorText.excerpt(response.body(), request.apiKey())
+                ));
             }
             JsonNode root = objectMapper.readTree(response.body() == null ? "{}" : response.body());
             return request.openAi() ? openAiResult(root) : geminiResult(root);

@@ -93,6 +93,7 @@ public class RewriteCandidateService {
                 observation.attemptCount > 0, observation.succeeded, !observation.succeeded && !candidates.isEmpty(),
                 observation.attemptCount, observation.promptAssetId, observation.provider, observation.model,
                 observation.transport, observation.succeeded ? null : observation.failureReason,
+                observation.failureType, observation.failureStatusCode,
                 (System.nanoTime() - started) / 1_000_000L
         ), observation.promptMemories);
     }
@@ -133,6 +134,8 @@ public class RewriteCandidateService {
         private String model;
         private ChatTransport transport;
         private String failureReason = "provider_unavailable";
+        private String failureType;
+        private Integer failureStatusCode;
         private JsonNode promptMemories;
 
         void attempted(String provider, String model, ChatCompletionResult result) {
@@ -141,6 +144,12 @@ public class RewriteCandidateService {
             this.model = model;
             transport = result.transport();
             failureReason = "provider_response_unusable";
+        }
+
+        void failed(ChatCompletionResult result) {
+            failureType = result.succeeded()
+                    ? RewriteDtos.GenerationDiagnostics.UNPARSEABLE_CONTENT : result.failure().type().name();
+            failureStatusCode = result.succeeded() ? null : result.failure().statusCode();
         }
     }
 
@@ -177,7 +186,12 @@ public class RewriteCandidateService {
                 REQUEST_TIMEOUT
         ));
         observeAttempt(observation, openAi ? "openai" : "gemini", model, userPrompt, result);
-        return result.succeeded() ? responseParser.parse(result.text(), candidateCount) : Optional.empty();
+        Optional<List<CandidateTemplate>> candidates = result.succeeded()
+                ? responseParser.parse(result.text(), candidateCount) : Optional.empty();
+        if (observation != null && candidates.isEmpty()) {
+            observation.failed(result);
+        }
+        return candidates;
     }
 
     private void observeAttempt(

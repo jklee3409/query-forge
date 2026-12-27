@@ -186,7 +186,7 @@ class RagRetrievalEvalServiceTest {
         when(ragRetrievalExecutionService.executeRawRetrieval(any(), eq(0.0d))).thenReturn(raw);
         var generation = new RewriteDtos.CandidateGeneration(
                 List.of(), new RewriteDtos.GenerationDiagnostics(true, true, false, 1,
-                "prompt.md", "openai", "actual-model", ChatTransport.SPRING_AI, null, 3), objectMapper.createArrayNode()
+                "prompt.md", "openai", "actual-model", ChatTransport.SPRING_AI, null, null, null, 3), objectMapper.createArrayNode()
         );
         var rewriteModel = new RewriteModelSelection("openai", "gpt-4.1-mini");
         when(runtimeOptionsService.resolveRewriteModel(eq(rewriteModel.model()), isNull())).thenReturn(rewriteModel);
@@ -241,7 +241,8 @@ class RagRetrievalEvalServiceTest {
                 List.of(new RewriteDtos.CandidateTemplate("heuristic", "guessed")),
                 new RewriteDtos.GenerationDiagnostics(attempted, false, true, attempted ? 1 : 0,
                         "prompt.md", null, null, attempted ? ChatTransport.HTTP : null,
-                        attempted ? "provider_response_unusable" : "provider_unavailable", 3),
+                        attempted ? "provider_response_unusable" : "provider_unavailable",
+                        attempted ? "HTTP_STATUS" : "CONFIGURATION", attempted ? 402 : null, 3),
                 null
         );
         when(ragRetrievalExecutionService.executeObservedRewrite(any(), isNull())).thenReturn(

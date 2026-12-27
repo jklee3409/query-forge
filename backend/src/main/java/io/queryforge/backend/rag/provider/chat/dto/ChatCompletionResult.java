@@ -16,6 +16,11 @@ public record ChatCompletionResult(
         CONFIGURATION, HTTP_STATUS, IO, NO_RESULT, EMPTY_CONTENT
     }
 
-    public record Failure(FailureType type, Integer statusCode, Exception cause) {
+    /** {@code providerError} is a shortened error from the provider without the API key. It is only for logs. */
+    public record Failure(FailureType type, Integer statusCode, Exception cause, String providerError) {
+
+        public Failure(FailureType type, Integer statusCode, Exception cause) {
+            this(type, statusCode, cause, null);
+        }
     }
 }

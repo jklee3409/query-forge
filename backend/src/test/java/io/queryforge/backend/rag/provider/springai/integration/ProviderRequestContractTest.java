@@ -182,7 +182,8 @@ class ProviderRequestContractTest {
 
         assertThat(generation.candidates()).containsExactly(new CandidateTemplate("expanded", "Order filter chain"));
         assertDiagnostics(generation.diagnostics(), new GenerationDiagnostics(
-                true, true, false, 1, REWRITE_PROMPT, "gemini", "rewrite-model", ChatTransport.HTTP, null, 0));
+                true, true, false, 1, REWRITE_PROMPT, "gemini", "rewrite-model", ChatTransport.HTTP, null,
+                null, null, 0));
         JsonNode payload = geminiRequest("rewrite-model", 0.2);
         assertThat(payload.at("/systemInstruction/parts/0/text").asText()).isEqualTo(systemPrompt);
         assertThat(geminiUserMessage(payload).path("raw_query").asText()).isEqualTo(RAW_QUERY);
@@ -237,9 +238,9 @@ class ProviderRequestContractTest {
         assertThat(generation.candidates()).containsExactly(new CandidateTemplate("explicit_standalone", RAW_QUERY));
         assertDiagnostics(generation.diagnostics(), failure == Failure.MISSING_KEY
                 ? new GenerationDiagnostics(false, false, true, 0, REWRITE_PROMPT, null, null, null,
-                "provider_unavailable", 0)
+                "provider_unavailable", "CONFIGURATION", null, 0)
                 : new GenerationDiagnostics(true, false, true, 1, REWRITE_PROMPT, provider, "rewrite-model",
-                ChatTransport.HTTP, "provider_response_unusable", 0));
+                ChatTransport.HTTP, "provider_response_unusable", failure.type(), failure.statusCode(), 0));
         assertThat(requests).hasSize(failure.expectedCalls());
     }
 
@@ -253,6 +254,10 @@ class ProviderRequestContractTest {
         assertThat(plan.fallbackApplied()).isTrue();
         assertThat(plan.plannerModel()).isEqualTo("fallback-original-query");
         assertThat(plan.subqueries()).extracting("query").containsExactly(RAW_QUERY);
+        if (failure != Failure.INVALID_JSON) {
+            assertThat(plan.metadata().path("failure_type").asText()).isEqualTo(failure.type());
+            assertThat(plan.metadata().path("failure_status_code")).isEqualTo(mapper.valueToTree(failure.statusCode()));
+        }
         assertThat(requests).hasSize(failure.expectedCalls());
     }
 
@@ -357,7 +362,7 @@ class ProviderRequestContractTest {
 
         assertThat(generation.candidates()).containsExactly(new CandidateTemplate("explicit_standalone", RAW_QUERY));
         assertDiagnostics(generation.diagnostics(), new GenerationDiagnostics(true, false, true, 1, REWRITE_PROMPT,
-                provider, "rewrite-model", ChatTransport.HTTP, "provider_response_unusable", 0));
+                provider, "rewrite-model", ChatTransport.HTTP, "provider_response_unusable", "IO", null, 0));
         assertThat(requests).hasSize(1);
     }
 
@@ -438,12 +443,7 @@ class ProviderRequestContractTest {
 
     private RuntimeEnvService failingProvider(String provider, Failure failure) throws IOException {
         boolean openAi = "openai".equals(provider);
-        int status = switch (failure) {
-            case UNAUTHORIZED -> 401;
-            case RATE_LIMITED -> 429;
-            case UNAVAILABLE -> 503;
-            default -> 200;
-        };
+        int status = failure.statusCode() == null ? 200 : failure.statusCode();
         String body = switch (failure) {
             case EMPTY_CONTENT -> openAi ? openAiBody("") : geminiBody("");
             case NO_RESULT -> openAi ? "{\"choices\":[]}" : "{\"candidates\":[]}";
@@ -591,10 +591,31 @@ class ProviderRequestContractTest {
     }
 
     private enum Failure {
-        UNAUTHORIZED, RATE_LIMITED, UNAVAILABLE, EMPTY_CONTENT, NO_RESULT, INVALID_JSON, MALFORMED_BODY, MISSING_KEY;
+        UNAUTHORIZED, PAYMENT_REQUIRED, RATE_LIMITED, UNAVAILABLE,
+        EMPTY_CONTENT, NO_RESULT, INVALID_JSON, MALFORMED_BODY, MISSING_KEY;
 
         int expectedCalls() {
             return this == MISSING_KEY ? 0 : 1;
+        }
+
+        Integer statusCode() {
+            return switch (this) {
+                case UNAUTHORIZED -> 401;
+                case PAYMENT_REQUIRED -> 402;
+                case RATE_LIMITED -> 429;
+                case UNAVAILABLE -> 503;
+                default -> null;
+            };
+        }
+
+        String type() {
+            return switch (this) {
+                case EMPTY_CONTENT, NO_RESULT -> name();
+                case INVALID_JSON -> GenerationDiagnostics.UNPARSEABLE_CONTENT;
+                case MALFORMED_BODY -> "IO";
+                case MISSING_KEY -> "CONFIGURATION";
+                default -> "HTTP_STATUS";
+            };
         }
     }
 

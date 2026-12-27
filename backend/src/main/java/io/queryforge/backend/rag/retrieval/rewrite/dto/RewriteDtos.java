@@ -40,8 +40,13 @@ public final class RewriteDtos {
             String model,
             ChatTransport transport,
             String failureReason,
+            String failureType,
+            Integer failureStatusCode,
             long latencyMs
     ) {
+
+        /** The provider answered, but no rewrite candidate could be read from the text. */
+        public static final String UNPARSEABLE_CONTENT = "UNPARSEABLE_CONTENT";
     }
 
     public record CandidateTemplate(String label, String query) {

@@ -32,6 +32,7 @@ class RewriteGenerationDiagnosticsTest {
         var skipped = observe(failed(FailureType.CONFIGURATION, 0));
         assertThat(skipped.diagnostics().attempted()).isFalse();
         assertThat(skipped.diagnostics().transport()).isNull();
+        assertThat(skipped.diagnostics().failureType()).isEqualTo("CONFIGURATION");
 
         var result = observe(failed(FailureType.EMPTY_CONTENT, 1));
 
@@ -54,6 +55,7 @@ class RewriteGenerationDiagnosticsTest {
         assertThat(result.diagnostics().model()).isEqualTo("requested-model");
         assertThat(result.diagnostics().promptAssetId()).isNotBlank();
         assertThat(result.diagnostics().failureReason()).isNull();
+        assertThat(result.diagnostics().failureType()).isNull();
         assertThat(result.candidates()).hasSize(1);
     }
 
