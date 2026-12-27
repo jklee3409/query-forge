@@ -4,12 +4,12 @@ import com.fasterxml.jackson.databind.JsonNode;
 import io.queryforge.backend.admin.console.evaluation.run.dto.RagTestDtos.RewriteValidity;
 
 /** Reads the stored retrieval summary, so runs that finished earlier are covered without a migration. */
-final class RewriteValidityCalculator {
+public final class RewriteValidityCalculator {
 
     private RewriteValidityCalculator() {
     }
 
-    static RewriteValidity calculate(JsonNode metricsJson) {
+    public static RewriteValidity calculate(JsonNode metricsJson) {
         if (metricsJson == null) {
             return withoutCounts("unknown");
         }
