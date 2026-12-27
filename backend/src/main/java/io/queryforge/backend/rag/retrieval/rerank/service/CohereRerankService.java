@@ -20,6 +20,8 @@ import java.util.concurrent.atomic.AtomicLong;
 @RequiredArgsConstructor
 public class CohereRerankService {
 
+    private static final String COHERE_MODEL = "cohere-rerank-v2";
+    private static final String LOCAL_MODEL = "local-rerank-fallback";
     private final ObjectMapper objectMapper;
     private final HttpClient httpClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(10))
@@ -33,8 +35,8 @@ public class CohereRerankService {
     private final double minIntervalSeconds = 60.0d / Math.max(1.0d, parseDouble(valueOrDefault("QUERY_FORGE_COHERE_RERANK_RPM", "60"), 60.0d));
     private final AtomicLong nextAllowedNano = new AtomicLong(0L);
 
-    public String modelName() {
-        return available() ? "cohere-rerank-v2" : "local-rerank-fallback";
+    /** {@code modelName} is what produced this order, so it is the local fallback when the Cohere call failed. */
+    public record RerankResult(List<RetrievalDoc> docs, String modelName) {
     }
 
     public boolean available() {
@@ -42,9 +44,13 @@ public class CohereRerankService {
     }
 
     public List<RetrievalDoc> rerank(String query, List<RetrievalDoc> docs, int topN) {
+        return rerankWithModel(query, docs, topN).docs();
+    }
+
+    public RerankResult rerankWithModel(String query, List<RetrievalDoc> docs, int topN) {
         int limitedTopN = Math.max(1, Math.min(topN, docs.size()));
         if (docs.isEmpty()) {
-            return List.of();
+            return new RerankResult(List.of(), LOCAL_MODEL);
         }
         if (!available()) {
             return lexicalFallback(query, docs, limitedTopN);
@@ -104,7 +110,8 @@ public class CohereRerankService {
                         break;
                     }
                 }
-                return reranked.isEmpty() ? lexicalFallback(query, docs, limitedTopN) : reranked;
+                return reranked.isEmpty()
+                        ? lexicalFallback(query, docs, limitedTopN) : new RerankResult(reranked, COHERE_MODEL);
             }
         } catch (Exception ignored) {
             return lexicalFallback(query, docs, limitedTopN);
@@ -132,7 +139,7 @@ public class CohereRerankService {
         }
     }
 
-    private List<RetrievalDoc> lexicalFallback(
+    private RerankResult lexicalFallback(
             String query,
             List<RetrievalDoc> docs,
             int topN
@@ -143,7 +150,7 @@ public class CohereRerankService {
             double rightScore = (0.7d * right.score()) + (0.3d * lexicalBoost(query, right.chunkText()));
             return Double.compare(rightScore, leftScore);
         });
-        return sorted.subList(0, Math.min(topN, sorted.size()));
+        return new RerankResult(sorted.subList(0, Math.min(topN, sorted.size())), LOCAL_MODEL);
     }
 
     private double lexicalBoost(String query, String text) {

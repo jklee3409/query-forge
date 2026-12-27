@@ -152,14 +152,17 @@ public class RagRetrievalExecutionService {
         List<RetrievalDoc> localRetrievedDocs = domainScopedRetrievalService.retrieveChunks(
                 query, embeddingLiteral, retrievalTopK, domainId, runtime
         );
-        List<RetrievalDoc> rerankedDocs = cohereRerankService.rerank(query, localRetrievedDocs, rerankTopN);
+        CohereRerankService.RerankResult reranked = cohereRerankService.rerankWithModel(
+                query, localRetrievedDocs, rerankTopN
+        );
+        List<RetrievalDoc> rerankedDocs = reranked.docs();
         return new RetrievalMaterial(
                 query,
                 localRetrievedDocs,
                 rerankedDocs,
                 confidence(rerankedDocs, memorySimilarity),
                 runtime.retrieverName(),
-                cohereRerankService.modelName(),
+                reranked.modelName(),
                 retrievalMetadata(runtime),
                 elapsedMs(started)
         );

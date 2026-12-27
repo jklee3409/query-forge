@@ -90,8 +90,8 @@ class RagRetrievalExecutionServiceTest {
                 0.9d
         ));
         when(chunkRepository.findTopChunksByEmbedding("embedding", 20, domainId)).thenReturn(localDocs);
-        when(cohereRerankService.rerank(query, localDocs, 3)).thenReturn(rerankedDocs);
-        when(cohereRerankService.modelName()).thenReturn("local-rerank-fallback");
+        when(cohereRerankService.rerankWithModel(query, localDocs, 3)).thenReturn(new CohereRerankService.RerankResult(
+                rerankedDocs, "local-rerank-fallback"));
 
         RetrievalExecutionDtos.RawOnlyExecutionResult result = service.executeRawOnly(
                 new RetrievalExecutionDtos.RawRetrievalRequest(
@@ -128,7 +128,8 @@ class RagRetrievalExecutionServiceTest {
         RetrievalDtos.RetrievalRuntime runtime = localDenseRuntime(20);
         List<RetrievalDoc> docs = List.of(new RetrievalDoc("doc-1", "chunk-1", "Spring Security", 0.75d));
         when(chunkRepository.findTopChunksByEmbedding("embedding", 20, domainId)).thenReturn(docs);
-        when(cohereRerankService.rerank(query, docs, 3)).thenReturn(docs);
+        when(cohereRerankService.rerankWithModel(query, docs, 3)).thenReturn(new CohereRerankService.RerankResult(
+                docs, "local-rerank-fallback"));
         var request = new RetrievalExecutionDtos.RawRetrievalRequest(query, "embedding", 3, 3, domainId, runtime);
 
         double rawOnlyConfidence = service.executeRawOnly(request).rawRetrievalConfidence();
@@ -146,7 +147,8 @@ class RagRetrievalExecutionServiceTest {
         when(embeddingService.embed(memory.queryText())).thenReturn(List.of(1.0d, 0.0d));
         when(embeddingService.toHalfvecLiteral(List.of(1.0d, 0.0d))).thenReturn("memory-embedding");
         when(chunkRepository.findTopChunksByEmbedding("memory-embedding", 20, domainId)).thenReturn(docs);
-        when(cohereRerankService.rerank(memory.queryText(), docs, 0)).thenReturn(docs);
+        when(cohereRerankService.rerankWithModel(memory.queryText(), docs, 0)).thenReturn(new CohereRerankService.RerankResult(
+                docs, "local-rerank-fallback"));
 
         RetrievalExecutionDtos.RetrievalMaterial retrieval = service.executeMemoryRetrieval(memory, 0, domainId, runtime);
 
@@ -159,8 +161,8 @@ class RagRetrievalExecutionServiceTest {
         String query = "FilterChainProxy order";
         RetrievalDtos.RetrievalRuntime runtime = localDenseRuntime(20);
         when(chunkRepository.findTopChunksByEmbedding("embedding", 20, domainId)).thenReturn(List.of());
-        when(cohereRerankService.rerank(query, List.of(), 3)).thenReturn(List.of());
-        when(cohereRerankService.modelName()).thenReturn("local-rerank-fallback");
+        when(cohereRerankService.rerankWithModel(query, List.of(), 3)).thenReturn(new CohereRerankService.RerankResult(
+                List.of(), "local-rerank-fallback"));
 
         RetrievalExecutionDtos.RawOnlyExecutionResult result = service.executeRawOnly(
                 new RetrievalExecutionDtos.RawRetrievalRequest(
@@ -214,8 +216,8 @@ class RagRetrievalExecutionServiceTest {
         when(embeddingService.embed(rewrittenQuery)).thenReturn(List.of(1.0d, 0.0d));
         when(embeddingService.toHalfvecLiteral(List.of(1.0d, 0.0d))).thenReturn("embedding");
         when(chunkRepository.findTopChunksByEmbedding("embedding", 20, domainId)).thenReturn(localDocs);
-        when(cohereRerankService.rerank(rewrittenQuery, localDocs, 3)).thenReturn(rerankedDocs);
-        when(cohereRerankService.modelName()).thenReturn("local-rerank-fallback");
+        when(cohereRerankService.rerankWithModel(rewrittenQuery, localDocs, 3)).thenReturn(new CohereRerankService.RerankResult(
+                rerankedDocs, "local-rerank-fallback"));
 
         RetrievalExecutionDtos.RewriteExecutionResult result = service.executeRewrite(
                 new RetrievalExecutionDtos.RewriteExecutionRequest(
@@ -298,8 +300,8 @@ class RagRetrievalExecutionServiceTest {
         when(embeddingService.embed(rewrittenQuery)).thenReturn(List.of(1.0d, 0.0d));
         when(embeddingService.toHalfvecLiteral(List.of(1.0d, 0.0d))).thenReturn("embedding");
         when(chunkRepository.findTopChunksByEmbedding("embedding", 20, domainId)).thenReturn(localDocs);
-        when(cohereRerankService.rerank(rewrittenQuery, localDocs, 3)).thenReturn(rerankedDocs);
-        when(cohereRerankService.modelName()).thenReturn("local-rerank-fallback");
+        when(cohereRerankService.rerankWithModel(rewrittenQuery, localDocs, 3)).thenReturn(new CohereRerankService.RerankResult(
+                rerankedDocs, "local-rerank-fallback"));
 
         RetrievalExecutionDtos.RewriteExecutionResult result = service.executeRewrite(
                 new RetrievalExecutionDtos.RewriteExecutionRequest(

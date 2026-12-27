@@ -153,8 +153,8 @@ class RagServiceTest {
                 0.8d
         ));
         when(chunkRepository.findTopChunksByEmbedding(anyString(), anyInt(), eq(domainId))).thenReturn(docs);
-        when(cohereRerankService.rerank(anyString(), anyList(), anyInt())).thenAnswer(invocation -> invocation.getArgument(1));
-        when(cohereRerankService.modelName()).thenReturn("local-rerank-fallback");
+        when(cohereRerankService.rerankWithModel(anyString(), anyList(), anyInt())).thenAnswer(invocation -> new CohereRerankService.RerankResult(
+                invocation.getArgument(1), "local-rerank-fallback"));
         when(chatAnswerService.generateAnswer(anyString(), anyString(), anyString(), anyList()))
                 .thenReturn(new ChatAnswerDtos.GeneratedAnswer(
                         "answer",
@@ -219,8 +219,8 @@ class RagServiceTest {
         List<RetrievalDoc> rawDocs = docs("raw-doc", "raw-chunk", 0.82d);
         stubCommonAskDependencies(config, onlineQueryId);
         when(chunkRepository.findTopChunksByEmbedding(anyString(), anyInt(), eq(domainId))).thenReturn(rawDocs);
-        when(cohereRerankService.rerank(anyString(), anyList(), anyInt())).thenAnswer(invocation -> invocation.getArgument(1));
-        when(cohereRerankService.modelName()).thenReturn("local-rerank-fallback");
+        when(cohereRerankService.rerankWithModel(anyString(), anyList(), anyInt())).thenAnswer(invocation -> new CohereRerankService.RerankResult(
+                invocation.getArgument(1), "local-rerank-fallback"));
         stubRewriteLog(UUID.fromString("55555555-5555-5555-5555-555555555555"));
         when(chatAnswerService.generateAnswer(anyString(), anyString(), anyString(), anyList()))
                 .thenReturn(generatedAnswer("raw answer"));
@@ -290,8 +290,8 @@ class RagServiceTest {
         List<RetrievalDoc> rawDocs = docs("raw-doc", "raw-chunk", 0.8d);
         stubCommonAskDependencies(config("raw_only", true, false), onlineQueryId);
         when(chunkRepository.findTopChunksByEmbedding(anyString(), anyInt(), eq(domainId))).thenReturn(rawDocs);
-        when(cohereRerankService.rerank(eq(query), anyList(), eq(3))).thenAnswer(call -> call.getArgument(1));
-        when(cohereRerankService.modelName()).thenReturn("local-rerank-fallback");
+        when(cohereRerankService.rerankWithModel(eq(query), anyList(), eq(3))).thenAnswer(call -> new CohereRerankService.RerankResult(
+                call.getArgument(1), "local-rerank-fallback"));
         when(chatAnswerService.generateAnswer(eq(query), eq(query), eq("Spring"), anyList()))
                 .thenThrow(new IllegalStateException("answer failed"));
 
@@ -323,8 +323,8 @@ class RagServiceTest {
         when(memoryRepository.findMemoryTopN(anyString(), anyInt(), eq("full_gating"), eq(domainId), eq(List.of("C")), eq(List.of(sourceGatingRunId)), eq(List.of(sourceGatingBatchId))))
                 .thenReturn(memories);
         when(chunkRepository.findTopChunksByEmbedding(anyString(), anyInt(), eq(domainId))).thenReturn(rawDocs, rewriteDocs);
-        when(cohereRerankService.rerank(anyString(), anyList(), anyInt())).thenAnswer(invocation -> invocation.getArgument(1));
-        when(cohereRerankService.modelName()).thenReturn("local-rerank-fallback");
+        when(cohereRerankService.rerankWithModel(anyString(), anyList(), anyInt())).thenAnswer(invocation -> new CohereRerankService.RerankResult(
+                invocation.getArgument(1), "local-rerank-fallback"));
         when(rewriteCandidateService.buildCandidates(eq(query), any(), eq(memories), eq(2), eq("compact_anchor"), eq(false), any(), isNull()))
                 .thenReturn(List.of(new RewriteDtos.CandidateTemplate("candidate-1", rewrittenQuery)));
         when(traceRepository.createRewriteCandidate(eq(onlineQueryId), eq(1), eq("candidate-1"), eq(rewrittenQuery), any(), any(), anyDouble(), any()))
@@ -423,7 +423,8 @@ class RagServiceTest {
         when(chunkRepository.findTopChunksByEmbedding(anyString(), anyInt(), eq(domainId)))
                 .thenReturn(docs("raw-doc", "raw-chunk", 0.10d), firstDocs)
                 .thenThrow(new IllegalStateException("second candidate search failed"));
-        when(cohereRerankService.rerank(anyString(), anyList(), anyInt())).thenAnswer(invocation -> invocation.getArgument(1));
+        when(cohereRerankService.rerankWithModel(anyString(), anyList(), anyInt())).thenAnswer(invocation -> new CohereRerankService.RerankResult(
+                invocation.getArgument(1), "local-rerank-fallback"));
         when(traceRepository.createRewriteCandidate(eq(onlineQueryId), eq(1), eq("first"), eq("first rewrite"),
                 any(), any(), anyDouble(), any())).thenReturn(firstCandidateId);
 
@@ -467,7 +468,8 @@ class RagServiceTest {
                 docs("first-doc", "first-chunk", 0.12d),
                 docs("second-doc", "second-chunk", secondScore)
         );
-        when(cohereRerankService.rerank(anyString(), anyList(), anyInt())).thenAnswer(invocation -> invocation.getArgument(1));
+        when(cohereRerankService.rerankWithModel(anyString(), anyList(), anyInt())).thenAnswer(invocation -> new CohereRerankService.RerankResult(
+                invocation.getArgument(1), "local-rerank-fallback"));
         when(traceRepository.createRewriteCandidate(eq(onlineQueryId), eq(1), eq("first"), eq("first rewrite"),
                 any(), any(), anyDouble(), any())).thenReturn(firstCandidateId);
         when(traceRepository.createRewriteCandidate(eq(onlineQueryId), eq(2), eq("second"), eq("second rewrite"),
@@ -506,8 +508,8 @@ class RagServiceTest {
         when(memoryRepository.findMemoryTopN(anyString(), anyInt(), eq("full_gating"), eq(domainId), eq(List.of("C")), eq(List.of(sourceGatingRunId)), eq(List.of(sourceGatingBatchId))))
                 .thenReturn(memories);
         when(chunkRepository.findTopChunksByEmbedding(anyString(), anyInt(), eq(domainId))).thenReturn(rawDocs, rewriteDocs);
-        when(cohereRerankService.rerank(anyString(), anyList(), anyInt())).thenAnswer(invocation -> invocation.getArgument(1));
-        when(cohereRerankService.modelName()).thenReturn("local-rerank-fallback");
+        when(cohereRerankService.rerankWithModel(anyString(), anyList(), anyInt())).thenAnswer(invocation -> new CohereRerankService.RerankResult(
+                invocation.getArgument(1), "local-rerank-fallback"));
         when(rewriteCandidateService.buildCandidates(eq(query), any(), eq(memories), eq(2), eq("compact_anchor"), eq(false), any(), isNull()))
                 .thenReturn(List.of(new RewriteDtos.CandidateTemplate("candidate-1", rewrittenQuery)));
         when(traceRepository.createRewriteCandidate(eq(onlineQueryId), eq(1), eq("candidate-1"), eq(rewrittenQuery), any(), any(), anyDouble(), any()))
@@ -603,8 +605,8 @@ class RagServiceTest {
         when(memoryRepository.findMemoryTopN(anyString(), anyInt(), eq("full_gating"), eq(domainId), eq(List.of("C")), eq(List.of(sourceGatingRunId)), eq(List.of(sourceGatingBatchId))))
                 .thenReturn(memories);
         when(chunkRepository.findTopChunksByEmbedding(anyString(), anyInt(), eq(domainId))).thenReturn(rawDocs, rewriteDocs);
-        when(cohereRerankService.rerank(anyString(), anyList(), anyInt())).thenAnswer(invocation -> invocation.getArgument(1));
-        when(cohereRerankService.modelName()).thenReturn("local-rerank-fallback");
+        when(cohereRerankService.rerankWithModel(anyString(), anyList(), anyInt())).thenAnswer(invocation -> new CohereRerankService.RerankResult(
+                invocation.getArgument(1), "local-rerank-fallback"));
         when(rewriteCandidateService.buildCandidates(eq(query), any(), eq(memories), eq(2), eq("compact_anchor"), eq(true), any(), isNull()))
                 .thenReturn(List.of(new RewriteDtos.CandidateTemplate("anchor-aware", rewrittenQuery)));
         when(traceRepository.createRewriteCandidate(eq(onlineQueryId), eq(1), eq("anchor-aware"), eq(rewrittenQuery), any(), any(), anyDouble(), any()))
