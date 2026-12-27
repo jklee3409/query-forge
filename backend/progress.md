@@ -1,5 +1,11 @@
 # progress.md
 
+## [2026-12-27] Gemini topP 기본값과 실제 호출 확인 시도
+
+- 모델 정보 API에서 확인한 `gemini-2.5-flash-lite=0.95`를 topP 기본값으로 넣고, 환경변수를 켜야만 실행되는 `RealProviderCheckTest`를 추가했다.
+- 계획 기능의 실제 호출 4회가 두 전송 경로 모두 HTTP 402로 거절돼 기본 경로는 `http`로 유지했다. 원인은 확인하지 못했다.
+- 대상 15개 클래스 277건을 통과했다. Docker가 꺼져 있어 PostgreSQL 통합 테스트는 실행하지 못했다.
+
 ## [2026-12-27] 재작성 진단에 전송 경로 추가
 
 - 공식 평가 trace의 재작성 생성 진단에 `transport`(`http`, `spring_ai`, 호출하지 않았으면 null)를 추가했다. 기존 필드는 바꾸지 않았다.

@@ -8,6 +8,22 @@
 | [04 Spring AI 모델 호출과 프롬프트](04-spring-ai-provider-and-prompts.md) | 회귀 기준 확보 | provider·답변·Planner 테스트 9건 통과 |
 | [05 Spring AI RAG와 Tool](05-spring-ai-rag-and-tools.md) | 설계 완료 | 구현 대기 |
 
+## 2026-12-27 · 04-E 실제 확인 시도
+
+- 모델 정보 API를 1회 조회해 `gemini-2.5-flash-lite`(version `001`)의 기본값 `topP` 0.95, `temperature` 1, `topK` 64를 확인했다(2026-12-27). `topP`는 `QUERY_FORGE_LLM_GEMINI_VERIFIED_TOP_P`의 기본값으로 넣었다. 스위치를 `spring_ai`로 켜면 이 모델은 Spring AI로 가고, 확인하지 않은 다른 Gemini 모델은 `http`로 간다.
+- 계획 기능으로 생성 호출을 4회 보냈지만 모두 HTTP 402로 거절돼 성공한 호출이 없다. 오류 본문을 남기지 않아 원인은 확인하지 못했다. 답변과 재작성은 호출하지 않았다.
+
+| 기능 | 경로 | 결과 | 지연(ms) | 응답 모델 |
+| --- | --- | --- | --- | --- |
+| 계획 | `http` | 2회 모두 402 | 704, 101 | 없음 |
+| 계획 | `spring_ai` | 2회 모두 402 | 1848, 131 | 없음 |
+
+- 두 경로 모두 호출마다 1회만 전송했고 원 질의 하나로 만든 계획으로 대체했다. 거절된 응답이므로 지연을 비교하지 않는다.
+- 세 기능의 기본 전송 경로는 `http`로 유지한다. 실제 확인이 성공한 뒤에 전환한다.
+- 수동 확인 테스트 `RealProviderCheckTest`는 `QUERY_FORGE_REAL_PROVIDER_CHECK=true`일 때만 실행되며 평소 실행에서 3건 모두 건너뛰는 것을 확인했다.
+- 대상 Java 15개 클래스 277건을 통과했다. `topP` 기본값을 넣은 뒤의 Spring 컨텍스트 기동은 Docker가 꺼져 있어 확인하지 못했다.
+- 남은 일: 402 원인 확인, 세 기능의 실제 확인과 전환. 토큰 수는 현재 결과 타입에 없어 기록하지 못한다. OpenAI와 다른 Gemini 모델은 실제로 호출하지 않았다.
+
 ## 2026-12-27 · 04-E 준비: 재작성 진단의 전송 경로
 
 - 재작성 생성 진단에 선택 필드 `transport`를 추가했다. 값은 실제로 쓴 경로인 `http` 또는 `spring_ai`이고 모델을 호출하지 않았으면 null이다. 기존 필드는 그대로다.

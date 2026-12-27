@@ -1,5 +1,9 @@
 # progress.md
 
+## [2026-12-27] RAG 04-E 실제 확인 시도
+
+- Gemini `topP` 기본값 0.95를 확인해 반영했다. 실제 생성 호출 4회는 HTTP 402로 모두 거절돼 기본 전송 경로를 `http`로 유지했다. 대상 Java 277건 통과. 402 원인을 확인한 뒤 실제 확인과 전환을 이어간다. [RAG 작업 진행표](docs/architecture/rag-work-plan/progress.md)
+
 ## [2026-12-27] RAG 04-E 준비
 
 - 공식 평가의 재작성 진단에 실제 모델 호출 경로(`http` 또는 `spring_ai`)를 남긴다. 기본 전송 경로는 아직 바꾸지 않았다. 대상 Java 221건 통과. [RAG 작업 진행표](docs/architecture/rag-work-plan/progress.md)
