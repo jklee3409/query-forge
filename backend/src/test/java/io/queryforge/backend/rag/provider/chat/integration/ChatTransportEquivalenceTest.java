@@ -120,7 +120,7 @@ class ChatTransportEquivalenceTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"PLANNER, openai", "PLANNER, gemini"})
+    @CsvSource({"PLANNER, openai", "PLANNER, gemini", "ANSWER, openai", "ANSWER, gemini"})
     void featureUsesSpringAiByDefault(Feature feature, String provider) throws Exception {
         reply = success(provider, feature.content);
 

@@ -32,13 +32,21 @@ class ChatModelGatewayTest {
     private final ChatModelGateway gateway = new ChatModelGateway(environment(), httpChatClient, springAiChatClient);
 
     @ParameterizedTest
-    @EnumSource(value = Stage.class, names = "PLANNER")
+    @EnumSource(value = Stage.class, names = {"PLANNER", "ANSWER"})
     void usesSpringAiWhenNoClientIsConfigured(Stage stage) {
         assertSentOnceOverSpringAi(request(stage, "openai"), null);
     }
 
+    @Test
+    void blankClientsUseTheDefault() {
+        values.put(COMMON_KEY, " ");
+        values.put(stageKey(Stage.ANSWER), " ");
+
+        assertSentOnceOverSpringAi(request(Stage.ANSWER, "openai"), null);
+    }
+
     @ParameterizedTest
-    @EnumSource(value = Stage.class, names = "PLANNER", mode = EnumSource.Mode.EXCLUDE)
+    @EnumSource(value = Stage.class, names = "REWRITE")
     void sendsOneHttpRequestWhenNoClientIsConfigured(Stage stage) {
         assertSentOnceOverHttp(request(stage, "openai"));
     }
@@ -96,7 +104,7 @@ class ChatModelGatewayTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"direct", "http", "unknown", " "})
+    @ValueSource(strings = {"direct", "http", "unknown"})
     void otherCommonClientValuesKeepUsingHttp(String client) {
         values.put(COMMON_KEY, client);
 

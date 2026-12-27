@@ -146,7 +146,7 @@ class ChatAnswerServiceTest {
                 .thenReturn(baseUrl);
         when(runtimeEnvService.getOrDefault("QUERY_FORGE_LLM_MAX_OUTPUT_TOKENS", "384")).thenReturn("384");
         when(runtimeEnvService.getOrDefault("QUERY_FORGE_LLM_ANSWER_CLIENT", "")).thenReturn("");
-        when(runtimeEnvService.getOrDefault("QUERY_FORGE_LLM_CLIENT", "")).thenReturn("");
+        when(runtimeEnvService.getOrDefault("QUERY_FORGE_LLM_CLIENT", "")).thenReturn("http");
     }
 
     private HttpServer geminiServer(ExchangeHandler handler) throws IOException {

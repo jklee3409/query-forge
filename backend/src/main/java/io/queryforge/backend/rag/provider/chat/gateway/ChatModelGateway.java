@@ -53,7 +53,7 @@ public class ChatModelGateway {
         }
         String commonClient = client(COMMON_CLIENT_KEY);
         if (commonClient.isEmpty()) {
-            return stage == Stage.PLANNER ? ChatTransport.SPRING_AI : ChatTransport.HTTP;
+            return stage == Stage.REWRITE ? ChatTransport.HTTP : ChatTransport.SPRING_AI;
         }
         // The common key has always treated values other than Spring AI as direct HTTP.
         return "spring_ai".equals(commonClient) || "spring-ai".equals(commonClient)
