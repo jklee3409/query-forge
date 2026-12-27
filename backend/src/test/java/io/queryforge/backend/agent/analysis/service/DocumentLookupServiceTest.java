@@ -12,7 +12,10 @@ import io.queryforge.backend.rag.runtime.configuration.repository.ChatRuntimeCon
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import org.springframework.dao.EmptyResultDataAccessException;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 
 import java.util.List;
 import java.util.Optional;
@@ -21,7 +24,9 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -32,8 +37,9 @@ class DocumentLookupServiceTest {
     private final ChatRuntimeConfigRepository configs = mock(ChatRuntimeConfigRepository.class);
     private final DomainScopedRetrievalService retrieval = mock(DomainScopedRetrievalService.class);
     private final CorpusDocumentService documents = mock(CorpusDocumentService.class);
+    private final PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
     private final DocumentLookupService service = new DocumentLookupService(
-            configs, mock(AdminRuntimeOptionsService.class), retrieval, documents);
+            configs, mock(AdminRuntimeOptionsService.class), retrieval, documents, transactions);
     private final RetrievalRuntime runtime = new RetrievalRuntime("db_ann", "model", "hybrid", 50, 0.6, 0.32, 0.08);
 
     @BeforeEach
@@ -51,6 +57,11 @@ class DocumentLookupServiceTest {
 
         var result = service.search(DOMAIN, " 필터 순서 ", 3);
 
+        InOrder order = inOrder(transactions, retrieval);
+        order.verify(transactions).commit(any());
+        order.verify(retrieval).embeddingLiteral("필터 순서", runtime);
+        order.verify(transactions).getTransaction(argThat(TransactionDefinition::isReadOnly));
+        order.verify(retrieval).retrieveChunks("필터 순서", "[1]", 3, DOMAIN, runtime);
         assertThat(result.retriever()).isEqualTo("db-ann:hybrid:model");
         assertThat(result.reranked()).isFalse();
         assertThat(result.hits().items().getFirst().chunkId()).isEqualTo("chk-1");

@@ -153,6 +153,8 @@ class McpServerIntegrationTest {
         assertThat(errorCode("list_experiments", Map.of("limit", 0))).isEqualTo("invalid_argument");
         assertThat(errorCode("list_experiments", Map.of("limit", 99_999_999_999L))).isEqualTo("invalid_argument");
 
+        assertThat(client.callTool(request("get_experiment", Map.of())).isError()).isTrue();
+
         doThrow(new IllegalStateException("SELECT secret FROM C:\\data")).when(repository).findExperiment(any());
         var result = client.callTool(request("get_experiment", Map.of("runId", BASE.toString())));
         assertThat(text(result)).contains("\"unavailable\"").doesNotContain("SELECT", "C:", "Exception");

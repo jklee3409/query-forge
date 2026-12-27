@@ -35,7 +35,7 @@ public class McpExperimentTools {
     public CallToolResult listExperiments(
             @McpToolParam(required = false, description = "도메인 UUID. 생략하면 전체") String domainId,
             @McpToolParam(required = false, description = "평가 데이터셋 UUID. 생략하면 전체") String datasetId,
-            @McpToolParam(required = false, description = "가져올 개수. 기본 10, 최대 30") Integer limit
+            @McpToolParam(required = false, description = "가져올 개수. 기본 10, 최대 30. 응답이 길면 더 적게 준다") Integer limit
     ) {
         return responses.paged(
                 () -> service.listExperiments(
