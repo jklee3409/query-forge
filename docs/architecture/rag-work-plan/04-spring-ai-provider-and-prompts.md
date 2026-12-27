@@ -95,7 +95,7 @@
 | `QUERY_FORGE_LLM_REWRITE_CLIENT` | `http`, `spring_ai` | `QUERY_FORGE_LLM_CLIENT` |
 | `QUERY_FORGE_LLM_CLIENT` | 기존 키. `spring_ai`와 `spring-ai`를 모두 받는다. | `http` |
 
-지금은 스위치가 없고 provider가 `openai`로 시작하면 Spring AI를 먼저 시도한다. 이 자동 선택은 없앤다. 기본 설정에서는 예외가 나거나 실패한 뒤 직접 HTTP로 가던 경로이므로, 기준 동작과 같은 `http`가 기본값이 된다. 새 키에 지원하지 않는 값이 있으면 설정 오류로 알린다. `QUERY_FORGE_LLM_CLIENT`의 그 밖의 값은 지금처럼 직접 HTTP로 처리한다.
+04-B 전에는 스위치가 없고 provider가 `openai`로 시작하면 Spring AI를 먼저 시도했다. 이 자동 선택은 없앴다. 기본 설정에서는 예외가 나거나 실패한 뒤 직접 HTTP로 가던 경로이므로, 기준 동작과 같은 `http`가 기본값이다. 새 키에 지원하지 않는 값이 있으면 설정 오류로 알린다. `spring_ai`도 04-D 전까지는 설정 오류다. `QUERY_FORGE_LLM_CLIENT`의 그 밖의 값은 이전처럼 직접 HTTP로 처리한다.
 
 재작성 스위치는 온라인, 미리보기, Agentic, 평가에 함께 적용한다. 온라인과 공식 평가가 다른 전송 경로를 쓰지 않게 하기 위해서다. 평가 실행 중에는 스위치를 바꾸지 않는다.
 

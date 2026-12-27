@@ -8,6 +8,14 @@
 | [04 Spring AI 모델 호출과 프롬프트](04-spring-ai-provider-and-prompts.md) | 회귀 기준 확보 | provider·답변·Planner 테스트 9건 통과 |
 | [05 Spring AI RAG와 Tool](05-spring-ai-rag-and-tools.md) | 설계 완료 | 구현 대기 |
 
+## 2026-12-27 · 04-C 설정 정리
+
+- `application.yml`의 Spring OpenAI 기본 주소를 `https://api.openai.com/v1`로 고쳤다. 이 값을 쓰는 앱 경로는 Spring AI 임베딩뿐이다. `application.yml` 기본값으로 `EmbeddingModel`을 만들고 `SpringAiEmbeddingGateway`로 호출해 `/v1/embeddings` 요청을 가짜 서버에서 확인했다. `QUERY_FORGE_SPRING_AI_OPENAI_BASE_URL`을 따로 지정한 환경은 `/v1`까지 적어야 한다.
+- 읽는 곳이 없어진 `spring.ai.openai.chat.*`를 지웠다. `spring.ai.model.chat=none`에서 채팅 모델 Bean이 생기지 않는 것도 테스트로 고정했다.
+- 재작성은 프롬프트 파일보다 전송 경로 설정을 먼저 확인한다. 프롬프트가 없을 때 잘못된 스위치 값이 휴리스틱 후보에 가려지지 않는다.
+- `.env.example`에 기능별 스위치를 추가하고 [01의 유효값](01-runtime-and-api-contracts.md#배포와-모델)을 현재 선택 규칙으로 고쳤다.
+- 대상 Java 8개 클래스 107건과 PostgreSQL 통합 테스트 `AdminConsoleRagIntegrationTest` 12건을 통과했다. 다음은 04-D다.
+
 ## 2026-12-27 · 04-B gateway 계약과 직접 HTTP 통합
 
 - 재작성·계획·답변의 OpenAI·Gemini 요청을 `HttpChatClient`로 모으고, `ChatModelGateway`가 기능별 스위치로 전송 경로를 고른다. 프롬프트 구성과 파싱은 기능별 클래스로 나눴고 파서는 합치지 않았다. Spring AI 선행 시도와 실패 후 직접 HTTP 재호출을 제거했다.

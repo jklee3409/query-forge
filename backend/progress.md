@@ -1,5 +1,10 @@
 # progress.md
 
+## [2026-12-27] Spring AI 설정 정리와 재작성 스위치 검증 시점 변경
+
+- `application.yml`의 Spring OpenAI 기본 주소에 `/v1`을 붙이고 쓰지 않는 `spring.ai.openai.chat.*`를 지웠다. 재작성은 프롬프트 파일을 찾기 전에 전송 경로 설정을 확인한다.
+- `SpringAiOpenAiConfigurationTest`를 추가해 임베딩 요청 경로 `/v1/embeddings`와 채팅 모델 Bean 미생성을 확인했다. 대상 8개 클래스 107건과 PostgreSQL 통합 테스트 `AdminConsoleRagIntegrationTest` 12건을 통과했다.
+
 ## [2026-12-27] 모델 호출 gateway와 직접 HTTP 통합
 
 - 재작성·계획·답변의 공급자 호출을 `rag.provider.chat`의 `ChatModelGateway`와 `HttpChatClient`로 모으고 프롬프트 구성과 파싱을 기능별 `prompt` 패키지로 나눴다. Spring AI 선행 시도와 `SpringAiChatGateway`를 제거하고 기능별 전송 경로 스위치를 추가했다. `spring_ai`는 04-D 전까지 설정 오류다.
