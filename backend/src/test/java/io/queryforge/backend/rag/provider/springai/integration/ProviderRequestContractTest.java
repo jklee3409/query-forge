@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import io.queryforge.backend.rag.chat.answer.service.ChatAnswerService;
+import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionRequest;
+import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionResult;
 import io.queryforge.backend.rag.provider.chat.gateway.ChatModelGateway;
 import io.queryforge.backend.rag.provider.chat.gateway.HttpChatClient;
 import io.queryforge.backend.rag.provider.environment.model.RewriteModelSelection;
@@ -22,17 +24,21 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
+import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -51,9 +57,11 @@ class ProviderRequestContractTest {
     @TempDir
     Path promptRoot;
     private HttpServer server;
+    private CountDownLatch responseGate = new CountDownLatch(0);
 
     @AfterEach
     void stopProvider() {
+        responseGate.countDown();
         if (server != null) {
             server.stop(0);
         }
@@ -318,6 +326,65 @@ class ProviderRequestContractTest {
         assertThat(requests).isEmpty();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"openai", "gemini"})
+    void rewriteReturnsHeuristicCandidateAfterTimeout(String provider) throws Exception {
+        writeRewritePrompt();
+        var environment = slowProvider(provider);
+        var service = new RewriteCandidateService(mapper, environment, shortTimeoutGateway(environment, 45));
+
+        var generation = service.buildObservedCandidates(RAW_QUERY, mapper.createObjectNode(), List.of(), 1,
+                "detailed_intent", false, mapper.createObjectNode());
+
+        assertThat(generation.candidates()).containsExactly(new CandidateTemplate("explicit_standalone", RAW_QUERY));
+        assertDiagnostics(generation.diagnostics(), new GenerationDiagnostics(true, false, true, 1, REWRITE_PROMPT,
+                provider, "rewrite-model", "provider_response_unusable", 0));
+        assertThat(requests).hasSize(1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"openai", "gemini"})
+    void plannerReturnsOriginalQueryAfterTimeout(String provider) throws Exception {
+        var environment = slowProvider(provider);
+        var service = new AgenticQueryPlannerService(mapper, environment, shortTimeoutGateway(environment, 45));
+
+        var plan = service.plan(RAW_QUERY, plannerConfig(), mapper.createObjectNode(), List.of(), 2);
+
+        assertThat(plan.fallbackApplied()).isTrue();
+        assertThat(plan.subqueries()).extracting("query").containsExactly(RAW_QUERY);
+        assertThat(requests).hasSize(1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"openai", "gemini"})
+    void answerReportsTimeoutWithoutRetry(String provider) throws Exception {
+        var environment = slowProvider(provider);
+        var service = new ChatAnswerService(mapper, environment, shortTimeoutGateway(environment, 60));
+
+        assertThatThrownBy(() -> service.generateAnswer(RAW_QUERY, RAW_QUERY, "Spring", List.of()))
+                .isExactlyInstanceOf(IllegalStateException.class)
+                .hasMessage("chat answer generation failed")
+                .hasCauseInstanceOf(HttpTimeoutException.class);
+        assertThat(requests).hasSize(1);
+    }
+
+    private RuntimeEnvService slowProvider(String provider) throws IOException {
+        responseGate = new CountDownLatch(1);
+        return provider(provider, 200, "{}");
+    }
+
+    private ChatModelGateway shortTimeoutGateway(RuntimeEnvService environment, int expectedSeconds) {
+        return new ChatModelGateway(environment, new HttpChatClient(mapper)) {
+            @Override
+            public ChatCompletionResult complete(ChatCompletionRequest request) {
+                assertThat(request.timeout()).isEqualTo(Duration.ofSeconds(expectedSeconds));
+                return super.complete(new ChatCompletionRequest(request.stage(), request.provider(), request.model(),
+                        request.baseUrl(), request.apiKey(), request.systemPrompt(), request.userPrompt(),
+                        request.temperature(), request.maxOutputTokens(), Duration.ofSeconds(1)));
+            }
+        };
+    }
+
     private RuntimeEnvService providerWithClient(String key, String client) throws IOException {
         var environment = provider(200, "{}");
         when(environment.getOrDefault(key, "")).thenReturn(client);
@@ -437,9 +504,18 @@ class ProviderRequestContractTest {
             var body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
             requests.add(new CapturedRequest(exchange.getRequestMethod(), exchange.getRequestURI().getPath(),
                     exchange.getRequestURI().getRawQuery(), exchange.getRequestHeaders().getFirst("Authorization"), body));
+            awaitResponseGate();
             exchange.getResponseHeaders().set("Content-Type", "application/json");
             exchange.sendResponseHeaders(status, response.length);
             exchange.getResponseBody().write(response);
+        }
+    }
+
+    private void awaitResponseGate() {
+        try {
+            responseGate.await();
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
         }
     }
 
