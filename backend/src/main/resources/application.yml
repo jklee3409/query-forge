@@ -7,13 +7,7 @@ spring:
       embedding: ${QUERY_FORGE_SPRING_AI_EMBEDDING_MODEL:none}
     openai:
       api-key: ${OPENAI_API_KEY:}
-      base-url: ${QUERY_FORGE_SPRING_AI_OPENAI_BASE_URL:https://api.openai.com}
-      chat:
-        model: ${QUERY_FORGE_LLM_MODEL:gpt-4o-mini}
-        temperature: 0.1
-        max-tokens: ${QUERY_FORGE_LLM_MAX_OUTPUT_TOKENS:384}
-        response-format:
-          type: JSON_OBJECT
+      base-url: ${QUERY_FORGE_SPRING_AI_OPENAI_BASE_URL:https://api.openai.com/v1}
       embedding:
         model: ${QUERY_FORGE_DENSE_EMBEDDING_MODEL:text-embedding-3-small}
         dimensions: ${QUERY_FORGE_DENSE_EMBEDDING_DIMENSIONS:384}
