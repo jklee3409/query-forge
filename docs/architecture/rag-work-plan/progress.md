@@ -8,6 +8,13 @@
 | [04 Spring AI 모델 호출과 프롬프트](04-spring-ai-provider-and-prompts.md) | 회귀 기준 확보 | provider·답변·Planner 테스트 9건 통과 |
 | [05 Spring AI RAG와 Tool](05-spring-ai-rag-and-tools.md) | 설계 완료 | 구현 대기 |
 
+## 2026-12-27 · 04-A 기준 테스트 보강
+
+- 직접 HTTP의 Gemini 요청과 두 공급자의 실패 처리·호출 횟수를 `ProviderRequestContractTest`에 고정했다. 현재 Spring AI 경로의 결함 다섯 가지는 `CurrentSpringAiPathTest`에서 실제 `ChatClient`로 재현했다. 503은 재현했고 429의 SDK 재시도는 따로 실행하지 않았다.
+- 계획도 Spring AI 경로에서 공통 모델로 요청하면서 `plannerModel`에는 계획 모델을 기록하고, 잘못된 JSON이면 직접 HTTP로 다시 호출한다. 04의 결함 표에는 재작성만 적혀 있으므로 04-B에서 함께 다룬다. Gemini 답변은 후보가 없을 때 빈 응답과 같은 오류를 낸다.
+- timeout은 서비스 코드에 고정돼 있어 테스트에서 줄일 수 없다. 요청 45초·60초와 연결 10초의 확인은 04-B에 남긴다.
+- `ProviderRequestContractTest` 53건, `CurrentSpringAiPathTest` 8건, `ChatAnswerServiceTest` 3건, `RewriteGenerationDiagnosticsTest` 3건, `AgenticQueryPlannerServiceTest` 2건, `ChatModelSettingsTest` 2건을 통과했다.
+
 ## 2026-12-27 · 04 설계 개정
 
 - 현재 Spring AI 경로를 Spring AI 2.0.0과 가짜 공급자로 확인했다. 기본 설정의 Bean 예외, `/v1` 누락, 단계별 모델·온도 미적용, 503·429에서 최대 5회 호출을 찾았다. 기준 동작을 직접 HTTP로 정하고 OpenAI와 Gemini를 함께 옮기도록 [04](04-spring-ai-provider-and-prompts.md)를 04-A–E로 나눴다.

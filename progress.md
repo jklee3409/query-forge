@@ -1,5 +1,9 @@
 # progress.md
 
+## [2026-12-27] RAG 04-A 기준 테스트 보강
+
+- Gemini 요청과 공급자 오류 처리, 현재 Spring AI 경로의 결함을 테스트로 고정했다. 대상 Java 71건 통과. timeout 확인은 04-B에 남아 있다. [RAG 작업 진행표](docs/architecture/rag-work-plan/progress.md)
+
 ## [2026-12-27] RAG 04 설계 개정
 
 - 04의 기준 동작을 직접 HTTP로 정하고 Gemini 전환, 기능별 스위치, 최대 호출 횟수를 추가했다. 전환은 계획 → 답변 → 재작성 순이다. 문서만 변경했다. [04 작업 문서](docs/architecture/rag-work-plan/04-spring-ai-provider-and-prompts.md)
