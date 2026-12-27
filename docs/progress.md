@@ -3,6 +3,10 @@
 ## Overview
 High-level progress tracking for the `docs` directory.
 
+## [2026-12-27] 작업용 설계 문서 추적 제외
+
+- 특정 변경을 위한 설계 문서를 저장소 추적에서 빼고, 문서 목차와 읽는 순서를 현재 구조를 설명하는 문서 기준으로 맞췄다.
+
 ## [2026-12-27] RAG 04-E 기능별 전환
 
 - 기본 전송 경로가 `spring_ai`로 바뀐 것을 01 유효값 표, 04 스위치 표, backend 기능 경계 문서에 반영했다. 실제 공급자 확인이 보류된 사실과 되돌리는 값을 진행 기록에 적었다. [RAG 작업 진행표](architecture/rag-work-plan/progress.md)

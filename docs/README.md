@@ -14,7 +14,7 @@ report/         특정 시점 실험 비교 보고서
 
 ## 읽는 순서
 
-처음 구조를 파악할 때는 `architecture/overview.md`를 먼저 읽는 것이 좋습니다. Corpus 저장 구조가 필요하면 `architecture/corpus_storage.md`, backend가 Python pipeline을 실행하는 방식을 보려면 `architecture/pipeline_orchestration.md`, domain workspace 정책을 보려면 `architecture/domain_pipeline_integration_design.md`를 읽습니다. API 소비자는 `api/README.md`에서 controller별 문서로 들어가고, 화면 운영자는 `ui/admin_backoffice.md`와 `experiments/latest_report.md`를 함께 보면 됩니다.
+처음 구조를 파악할 때는 `architecture/overview.md`를 먼저 읽는 것이 좋습니다. Corpus 저장 구조가 필요하면 `architecture/corpus_storage.md`, backend가 Python pipeline을 실행하는 방식을 보려면 `architecture/pipeline_orchestration.md`, 기능별 package 경계와 domain workspace 처리 위치를 보려면 `architecture/backend_feature_boundaries.md`를 읽습니다. API 소비자는 `api/README.md`에서 controller별 문서로 들어가고, 화면 운영자는 `ui/admin_backoffice.md`와 `experiments/latest_report.md`를 함께 보면 됩니다.
 
 ## 문서 운영 원칙
 

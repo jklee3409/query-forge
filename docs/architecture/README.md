@@ -9,12 +9,12 @@
 | `overview.md` | backend, frontend, pipeline, configs, data, infra의 전체 연결 구조를 요약합니다. |
 | `corpus_storage.md` | PostgreSQL corpus schema, source/document/section/chunk/glossary relation, import 흐름을 설명합니다. |
 | `pipeline_orchestration.md` | Spring Boot가 Python pipeline command를 subprocess로 실행하고 run/step/log/artifact를 추적하는 방식을 설명합니다. |
-| `domain_pipeline_integration_design.md` | `tech_doc_domain`, source membership, domain-scoped synthetic/gating/RAG/eval 흐름의 설계와 운영 제약을 설명합니다. |
-| [RAG 공통 실행과 Spring AI 작업 설계](rag-work-plan/index.md) | 실행 설정과 API 계약, Java 공통 실행, 공식 연구 평가, Spring AI 모델 호출·RAG·Tool 도입의 구현 순서와 검증 기준을 정리합니다. |
+| `backend_feature_boundaries.md` | backend 기능 package의 경계, 호출 관계, 온라인 채팅과 평가의 실행 경로를 설명합니다. |
+| `backend_source_inventory.md` | backend class 목록과 class별 의존 관계를 정리합니다. |
 
 ## 읽는 기준
 
-Corpus와 DB 관계를 먼저 이해해야 한다면 `corpus_storage.md`를 읽고, Admin Console에서 버튼을 눌렀을 때 어떤 Python command와 DB record가 생기는지 보려면 `pipeline_orchestration.md`를 읽습니다. Domain Atlas와 domain workspace가 source/method/dataset 범위를 어떻게 제한하는지 보려면 `domain_pipeline_integration_design.md`가 기준입니다.
+Corpus와 DB 관계를 먼저 이해해야 한다면 `corpus_storage.md`를 읽고, Admin Console에서 버튼을 눌렀을 때 어떤 Python command와 DB record가 생기는지 보려면 `pipeline_orchestration.md`를 읽습니다. 기능별 책임과 domain·source 검증 위치를 보려면 `backend_feature_boundaries.md`를 읽습니다.
 
 ## 핵심 아키텍처 원칙
 
