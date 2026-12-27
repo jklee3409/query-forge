@@ -36,6 +36,7 @@ import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 
 import static io.queryforge.backend.agent.integration.ExperimentFixture.BASE;
+import static io.queryforge.backend.agent.integration.ExperimentFixture.DOMAIN;
 import static io.queryforge.backend.agent.integration.ExperimentFixture.TARGET;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -86,6 +87,7 @@ class McpServerIntegrationTest {
     @BeforeEach
     void connect() {
         ExperimentFixture.store(jdbcTemplate);
+        ExperimentFixture.storeChunk(jdbcTemplate);
         client = McpClient.sync(HttpClientStreamableHttpTransport.builder("http://localhost:" + port).build()).build();
         client.initialize();
     }
@@ -100,7 +102,8 @@ class McpServerIntegrationTest {
         var tools = client.listTools().tools();
 
         assertThat(tools).extracting(McpSchema.Tool::name).containsExactlyInAnyOrder(
-                "list_experiments", "get_experiment", "compare_experiments", "list_regressed_queries");
+                "list_experiments", "get_experiment", "compare_experiments", "list_regressed_queries",
+                "search_documents", "get_chunk");
         assertThat(tools).allSatisfy(tool -> {
             assertThat(tool.annotations().readOnlyHint()).isTrue();
             assertThat(tool.annotations().destructiveHint()).isFalse();
@@ -129,6 +132,15 @@ class McpServerIntegrationTest {
         assertThat(regressed.path("expectedChunkIds").path(0).asText()).isEqualTo("chk-1");
         assertThat(regressed.path("observations").path(0).asText()).isEqualTo("expected_chunk_missing");
 
+        JsonNode search = call("search_documents",
+                Map.of("domainId", DOMAIN.toString(), "query", "FilterChainProxy order", "topK", 50));
+        assertThat(search.path("topK").asInt()).isEqualTo(10);
+        assertThat(search.path("reranked").asBoolean(true)).isFalse();
+        assertThat(search.path("hits").path("truncated").asBoolean()).isTrue();
+        assertThat(search.path("hits").path("items").path(0).path("chunkId").asText()).isEqualTo("chk-1");
+
+        assertThat(call("get_chunk", Map.of("chunkId", "chk-1")).path("content").asText()).contains("FilterChainProxy");
+
         assertThat(rowCounts()).isEqualTo(before);
         verifyNoInteractions(chatModelGateway, rerankService, executor);
     }
@@ -136,6 +148,7 @@ class McpServerIntegrationTest {
     @Test
     void reportsProblemsWithoutInternalDetails() throws Exception {
         assertThat(errorCode("get_experiment", Map.of("runId", UUID.randomUUID().toString()))).isEqualTo("not_found");
+        assertThat(errorCode("get_chunk", Map.of("chunkId", "chk-unknown"))).isEqualTo("not_found");
         assertThat(errorCode("get_experiment", Map.of("runId", "latest"))).isEqualTo("invalid_argument");
         assertThat(errorCode("list_experiments", Map.of("limit", 0))).isEqualTo("invalid_argument");
         assertThat(errorCode("list_experiments", Map.of("limit", 99_999_999_999L))).isEqualTo("invalid_argument");

@@ -4,7 +4,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.modelcontextprotocol.json.jackson3.JacksonMcpJsonMapper;
 import io.modelcontextprotocol.server.McpStatelessServerFeatures.SyncToolSpecification;
 import io.modelcontextprotocol.server.transport.DefaultServerTransportSecurityValidator;
+import io.queryforge.backend.agent.analysis.service.DocumentLookupService;
 import io.queryforge.backend.agent.analysis.service.ExperimentAnalysisService;
+import io.queryforge.backend.agent.mcp.tool.McpDocumentTools;
 import io.queryforge.backend.agent.mcp.tool.McpExperimentTools;
 import io.queryforge.backend.agent.mcp.tool.McpToolResponses;
 import org.springframework.ai.mcp.annotation.spring.SyncMcpAnnotationProviders;
@@ -24,10 +26,15 @@ import java.util.List;
 public class McpServerConfiguration {
 
     @Bean
-    List<SyncToolSpecification> mcpToolSpecifications(ExperimentAnalysisService experiments, ObjectMapper objectMapper) {
+    List<SyncToolSpecification> mcpToolSpecifications(
+            ExperimentAnalysisService experiments,
+            DocumentLookupService documents,
+            ObjectMapper objectMapper
+    ) {
         McpToolResponses responses = new McpToolResponses(objectMapper);
         return SyncMcpAnnotationProviders.statelessToolSpecifications(List.of(
-                        new McpExperimentTools(experiments, responses)))
+                        new McpExperimentTools(experiments, responses),
+                        new McpDocumentTools(documents, responses)))
                 .stream()
                 .map(McpToolResponses::withArgumentErrors)
                 .toList();

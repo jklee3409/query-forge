@@ -23,7 +23,7 @@ class McpToolDependencyTest {
 
     @Test
     void toolsCannotReachModelCallsOrRunChanges() {
-        Set<Class<?>> reachable = reachable(List.of(McpExperimentTools.class));
+        Set<Class<?>> reachable = reachable(List.of(McpExperimentTools.class, McpDocumentTools.class));
 
         assertThat(reachable).hasSizeGreaterThan(3).doesNotContain(
                 ChatModelGateway.class, CohereRerankService.class,
