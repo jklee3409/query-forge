@@ -789,6 +789,74 @@ class AdminConsoleRagIntegrationTest {
     }
 
     @Test
+    void chunksOfAnotherDomainDoNotBlockAnEmbeddedDomain(@TempDir Path fixtureRoot) throws Exception {
+        doReturn(fixtureRoot).when(consoleEnvironment).resolveRepoRoot();
+        jdbcTemplate.getJdbcTemplate().execute("TRUNCATE corpus_sources, corpus_runs, corpus_documents CASCADE");
+        UUID embedded = insertDomainWithChunk("embedded-domain", true);
+        UUID added = insertDomainWithChunk("added-domain", false);
+
+        assertThat(saveDbAnnConfig(embedded)).startsWith("200");
+        assertThat(startDbAnnRun(embedded)).startsWith("200");
+        assertThat(saveDbAnnConfig(added)).startsWith("400").contains("chunk embeddings are not materialized", "total_chunks=1");
+        assertThat(startDbAnnRun(added)).startsWith("409").contains("chunk embedding materialization required", "total_chunks=1");
+    }
+
+    private String saveDbAnnConfig(UUID domainId) throws Exception {
+        var response = mockMvc.perform(put("/api/admin/chat/config")
+                .contentType(APPLICATION_JSON)
+                .content("""
+                        {"domainId":"%s", "mode":"raw_only", "retrievalBackend":"db_ann"}
+                        """.formatted(domainId))).andReturn().getResponse();
+        return response.getStatus() + " " + response.getContentAsString();
+    }
+
+    private String startDbAnnRun(UUID domainId) throws Exception {
+        UUID datasetId = insertEvalDataset("db-ann");
+        jdbcTemplate.update("UPDATE eval_dataset SET domain_id = :domainId WHERE dataset_id = :datasetId",
+                new MapSqlParameterSource().addValue("domainId", domainId).addValue("datasetId", datasetId));
+        var response = mockMvc.perform(post("/api/admin/console/rag/tests/run")
+                .contentType(APPLICATION_JSON)
+                .content("""
+                        {"domainId":"%s", "datasetId":"%s", "syntheticFreeBaseline":true, "retrievalBackend":"db_ann",
+                         "retrieverConfig":{"retrieverMode":"dense_only", "denseFallbackEnabled":false,
+                          "denseEmbeddingModel":"intfloat/multilingual-e5-small"}}
+                        """.formatted(domainId, datasetId))).andReturn().getResponse();
+        return response.getStatus() + " " + response.getContentAsString();
+    }
+
+    private UUID insertDomainWithChunk(String key, boolean embedded) {
+        var params = new MapSqlParameterSource()
+                .addValue("domainId", UUID.randomUUID())
+                .addValue("runId", UUID.randomUUID())
+                .addValue("key", key);
+        jdbcTemplate.update("""
+                INSERT INTO tech_doc_domain (domain_id, domain_key, display_name) VALUES (:domainId, :key, :key);
+                INSERT INTO tech_doc_domain_method_policy (domain_id, method_code, enabled, default_query_language)
+                VALUES (:domainId, 'A', TRUE, 'ko');
+                INSERT INTO corpus_runs (run_id, run_type, run_status, trigger_type)
+                VALUES (:runId, 'import', 'success', 'manual');
+                INSERT INTO corpus_sources (source_id, source_type, product_name, source_name, base_url)
+                VALUES (:key, 'html', :key, :key, 'https://example.com');
+                INSERT INTO corpus_documents (
+                    document_id, source_id, product_name, canonical_url, title, raw_checksum, cleaned_checksum,
+                    raw_text, cleaned_text, content_type, domain_id
+                ) VALUES (:key, :key, :key, 'https://example.com/' || :key, 'T', 'a', 'a', 'x', 'x', 'html', :domainId);
+                INSERT INTO corpus_chunks (
+                    chunk_id, document_id, chunk_index_in_document, chunk_index_in_section, section_path_text, chunk_text,
+                    char_len, token_len, product_name, content_checksum, import_run_id, domain_id
+                ) VALUES (:key, :key, 0, 0, 'S', 'text', 4, 1, :key, 'a', :runId, :domainId)
+                """, params);
+        if (embedded) {
+            jdbcTemplate.update("""
+                    INSERT INTO chunk_embeddings (chunk_id, embedding_model, embedding_dim, embedding)
+                    VALUES (:key, 'intfloat/multilingual-e5-small', 384,
+                            CAST('[' || array_to_string(array_fill(0.1::float8, ARRAY[384]), ',') || ']' AS halfvec))
+                    """, params);
+        }
+        return (UUID) params.getValue("domainId");
+    }
+
+    @Test
     void registeredRawRunPromotesWithColumnValuesAndLegacyConfigFallbacks(@TempDir Path fixtureRoot) throws Exception {
         doReturn(fixtureRoot).when(consoleEnvironment).resolveRepoRoot();
         UUID datasetId = insertEvalDataset("legacy-runtime-promotion");

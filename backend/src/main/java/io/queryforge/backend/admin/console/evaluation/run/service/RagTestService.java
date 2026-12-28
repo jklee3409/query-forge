@@ -208,7 +208,7 @@ public class RagTestService {
         validateDbAnnConfigurationIfNeeded(retrievalBackend, retrieverConfig);
         String retrievalEmbeddingModel = blankToNull(asTrimmedString(retrieverConfig.get("dense_embedding_model")));
         if (RETRIEVAL_BACKEND_DB_ANN.equals(retrievalBackend)) {
-            chunkEmbeddingService.requireChunkEmbeddingsReady(retrievalEmbeddingModel);
+            chunkEmbeddingService.requireChunkEmbeddingsReady(retrievalEmbeddingModel, domainId);
         }
         String runLabel = resolveRagRunLabel(
                 request.runName(),

@@ -11,6 +11,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.UUID;
+
 @RestController
 @RequestMapping("/api/admin/console")
 @RequiredArgsConstructor
@@ -20,9 +22,10 @@ public class ChunkEmbeddingAdminController {
 
     @GetMapping("/rag/chunk-embeddings/status")
     public ChunkEmbeddingAdminDtos.ChunkEmbeddingMaterializationStatusResponse chunkEmbeddingStatus(
-            @RequestParam(name = "embedding_model", required = false) String embeddingModel
+            @RequestParam(name = "embedding_model", required = false) String embeddingModel,
+            @RequestParam(name = "domain_id", required = false) UUID domainId
     ) {
-        return chunkEmbeddingService.getChunkEmbeddingMaterializationStatus(embeddingModel);
+        return chunkEmbeddingService.getChunkEmbeddingMaterializationStatus(embeddingModel, domainId);
     }
 
     @PostMapping("/rag/chunk-embeddings/materialize")

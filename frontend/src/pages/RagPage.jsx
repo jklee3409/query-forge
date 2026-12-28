@@ -2234,7 +2234,10 @@ export function RagPage({ notify, domainId = null }) {
     }
     setChunkEmbeddingStatusLoading(true)
     try {
-      const status = await requestJson(`/api/admin/console/rag/chunk-embeddings/status?embedding_model=${encodeURIComponent(embeddingModel)}`)
+      const status = await requestJson(appendQuery(
+        `/api/admin/console/rag/chunk-embeddings/status?embedding_model=${encodeURIComponent(embeddingModel)}`,
+        { domain_id: domainId },
+      ))
       setChunkEmbeddingStatus(status && typeof status === 'object' ? status : null)
     } finally {
       setChunkEmbeddingStatusLoading(false)

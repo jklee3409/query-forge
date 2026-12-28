@@ -9,7 +9,9 @@ import org.springframework.transaction.annotation.Transactional;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 
+/** domainId가 null이면 모든 도메인의 청크를 센다. */
 @Repository
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -17,36 +19,44 @@ public class ChunkEmbeddingAdminRepository {
 
     private final NamedParameterJdbcTemplate jdbcTemplate;
 
-    public long countCorpusChunks() {
-        Long value = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM corpus_chunks",
-                new MapSqlParameterSource(),
-                Long.class
-        );
-        return value == null ? 0L : value;
-    }
-
-    public long countMaterializedChunkEmbeddings(String embeddingModel) {
+    public long countCorpusChunks(UUID domainId) {
         Long value = jdbcTemplate.queryForObject(
                 """
-                SELECT COUNT(DISTINCT chunk_id)
-                FROM chunk_embeddings
-                WHERE embedding_model = :embeddingModel
+                SELECT COUNT(*)
+                FROM corpus_chunks
+                WHERE (CAST(:domainId AS uuid) IS NULL OR domain_id = :domainId)
                 """,
-                new MapSqlParameterSource("embeddingModel", embeddingModel),
+                new MapSqlParameterSource("domainId", domainId),
                 Long.class
         );
         return value == null ? 0L : value;
     }
 
-    public Instant findLatestChunkEmbeddingUpdatedAt(String embeddingModel) {
+    public long countMaterializedChunkEmbeddings(String embeddingModel, UUID domainId) {
+        Long value = jdbcTemplate.queryForObject(
+                """
+                SELECT COUNT(DISTINCT ce.chunk_id)
+                FROM chunk_embeddings ce
+                JOIN corpus_chunks c ON c.chunk_id = ce.chunk_id
+                WHERE ce.embedding_model = :embeddingModel
+                  AND (CAST(:domainId AS uuid) IS NULL OR c.domain_id = :domainId)
+                """,
+                new MapSqlParameterSource("embeddingModel", embeddingModel).addValue("domainId", domainId),
+                Long.class
+        );
+        return value == null ? 0L : value;
+    }
+
+    public Instant findLatestChunkEmbeddingUpdatedAt(String embeddingModel, UUID domainId) {
         List<Instant> rows = jdbcTemplate.query(
                 """
-                SELECT MAX(updated_at) AS latest_updated_at
-                FROM chunk_embeddings
-                WHERE embedding_model = :embeddingModel
+                SELECT MAX(ce.updated_at) AS latest_updated_at
+                FROM chunk_embeddings ce
+                JOIN corpus_chunks c ON c.chunk_id = ce.chunk_id
+                WHERE ce.embedding_model = :embeddingModel
+                  AND (CAST(:domainId AS uuid) IS NULL OR c.domain_id = :domainId)
                 """,
-                new MapSqlParameterSource("embeddingModel", embeddingModel),
+                new MapSqlParameterSource("embeddingModel", embeddingModel).addValue("domainId", domainId),
                 (rs, rowNum) -> {
                     Timestamp timestamp = rs.getTimestamp("latest_updated_at");
                     return timestamp == null ? null : timestamp.toInstant();

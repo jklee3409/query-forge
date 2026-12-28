@@ -38,10 +38,13 @@ public class ChunkEmbeddingAdminService {
     private final ChunkEmbeddingAdminRepository chunkEmbeddingRepository;
     private final LlmJobService llmJobService;
 
-    public ChunkEmbeddingAdminDtos.ChunkEmbeddingMaterializationStatusResponse getChunkEmbeddingMaterializationStatus(String embeddingModel) {
+    public ChunkEmbeddingAdminDtos.ChunkEmbeddingMaterializationStatusResponse getChunkEmbeddingMaterializationStatus(
+            String embeddingModel,
+            UUID domainId
+    ) {
         RuntimeCatalog catalog = runtimeOptionsService.loadRuntimeCatalog();
         String normalizedEmbeddingModel = normalizeChunkEmbeddingModel(embeddingModel, catalog);
-        return buildChunkEmbeddingStatus(normalizedEmbeddingModel);
+        return buildChunkEmbeddingStatus(normalizedEmbeddingModel, domainId);
     }
 
     @Transactional
@@ -53,7 +56,7 @@ public class ChunkEmbeddingAdminService {
                 request == null ? null : request.embeddingModel(),
                 catalog
         );
-        ChunkEmbeddingAdminDtos.ChunkEmbeddingMaterializationStatusResponse status = buildChunkEmbeddingStatus(normalizedEmbeddingModel);
+        ChunkEmbeddingAdminDtos.ChunkEmbeddingMaterializationStatusResponse status = buildChunkEmbeddingStatus(normalizedEmbeddingModel, null);
         if (status.ready()) {
             throw new IllegalArgumentException(
                     "chunk embeddings are already materialized for embedding_model=" + normalizedEmbeddingModel
@@ -106,9 +109,12 @@ public class ChunkEmbeddingAdminService {
         return normalized;
     }
 
-    private ChunkEmbeddingAdminDtos.ChunkEmbeddingMaterializationStatusResponse buildChunkEmbeddingStatus(String embeddingModel) {
-        long totalChunkCount = chunkEmbeddingRepository.countCorpusChunks();
-        long materializedChunkCount = chunkEmbeddingRepository.countMaterializedChunkEmbeddings(embeddingModel);
+    private ChunkEmbeddingAdminDtos.ChunkEmbeddingMaterializationStatusResponse buildChunkEmbeddingStatus(
+            String embeddingModel,
+            UUID domainId
+    ) {
+        long totalChunkCount = chunkEmbeddingRepository.countCorpusChunks(domainId);
+        long materializedChunkCount = chunkEmbeddingRepository.countMaterializedChunkEmbeddings(embeddingModel, domainId);
         long missingChunkCount = Math.max(0L, totalChunkCount - materializedChunkCount);
         return new ChunkEmbeddingAdminDtos.ChunkEmbeddingMaterializationStatusResponse(
                 embeddingModel,
@@ -117,15 +123,16 @@ public class ChunkEmbeddingAdminService {
                 materializedChunkCount,
                 missingChunkCount,
                 totalChunkCount > 0L && missingChunkCount == 0L,
-                chunkEmbeddingRepository.findLatestChunkEmbeddingUpdatedAt(embeddingModel)
+                chunkEmbeddingRepository.findLatestChunkEmbeddingUpdatedAt(embeddingModel, domainId)
         );
     }
 
-    public void requireChunkEmbeddingsReady(String embeddingModel) {
+    /** 도메인을 주면 그 도메인의 청크만 확인한다. 다른 도메인의 색인이 덜 끝났어도 막지 않는다. */
+    public void requireChunkEmbeddingsReady(String embeddingModel, UUID domainId) {
         if (embeddingModel == null || embeddingModel.isBlank()) {
             throw new IllegalArgumentException("db-ann retrieval_backend requires dense_embedding_model");
         }
-        ChunkEmbeddingAdminDtos.ChunkEmbeddingMaterializationStatusResponse status = buildChunkEmbeddingStatus(embeddingModel);
+        ChunkEmbeddingAdminDtos.ChunkEmbeddingMaterializationStatusResponse status = buildChunkEmbeddingStatus(embeddingModel, domainId);
         if (status.ready()) {
             return;
         }

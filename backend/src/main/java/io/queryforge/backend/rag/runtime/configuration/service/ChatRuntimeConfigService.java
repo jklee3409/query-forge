@@ -161,7 +161,7 @@ public class ChatRuntimeConfigService {
             retrieverBm25Weight = retrieverBm25Weight / weightSum;
             retrieverTechnicalWeight = retrieverTechnicalWeight / weightSum;
         }
-        validateDbAnnReadiness(retrievalBackend, retrieverMode, denseEmbeddingModel);
+        validateDbAnnReadiness(request.domainId(), retrievalBackend, retrieverMode, denseEmbeddingModel);
         List<String> enabledMethods = repository.findEnabledMethodCodes(request.domainId());
         List<String> generationStrategies = normalizeStrategies(
                 request.generationStrategies() == null ? current.generationStrategies() : request.generationStrategies(),
@@ -370,7 +370,12 @@ public class ChatRuntimeConfigService {
         }
     }
 
-    private void validateDbAnnReadiness(String retrievalBackend, String retrieverMode, String denseEmbeddingModel) {
+    private void validateDbAnnReadiness(
+            UUID domainId,
+            String retrievalBackend,
+            String retrieverMode,
+            String denseEmbeddingModel
+    ) {
         if (!"db_ann".equals(retrievalBackend)) {
             return;
         }
@@ -381,7 +386,7 @@ public class ChatRuntimeConfigService {
             throw new IllegalArgumentException("db_ann retrievalBackend requires denseEmbeddingModel");
         }
         ChunkEmbeddingAdminDtos.ChunkEmbeddingMaterializationStatusResponse status =
-                chunkEmbeddingService.getChunkEmbeddingMaterializationStatus(denseEmbeddingModel);
+                chunkEmbeddingService.getChunkEmbeddingMaterializationStatus(denseEmbeddingModel, domainId);
         if (!status.ready()) {
             throw new IllegalArgumentException(
                     "chunk embeddings are not materialized for chat db_ann retrieval: embedding_model="
