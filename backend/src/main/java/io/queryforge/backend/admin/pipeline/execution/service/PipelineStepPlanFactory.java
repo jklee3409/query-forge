@@ -80,8 +80,7 @@ class PipelineStepPlanFactory {
 
     private List<String> buildCollectCommand(UUID runId, Scope scope, ArtifactContext artifacts) {
         List<String> command = baseCommand("collect-docs");
-        command.add("--config-dir");
-        command.add(resolveRepoRelative(properties.sourceConfigDir()).toString());
+        addSourceDirectories(command, "--config-dir");
         command.add("--output");
         command.add(artifacts.rawPath().toString());
         command.add("--run-id");
@@ -95,6 +94,13 @@ class PipelineStepPlanFactory {
             command.add(sourceId);
         }
         return command;
+    }
+
+    private void addSourceDirectories(List<String> command, String option) {
+        for (String directory : List.of(properties.sourceConfigDir(), properties.registeredSourceDir())) {
+            command.add(option);
+            command.add(resolveRepoRelative(directory).toString());
+        }
     }
 
     private List<String> buildNormalizeCommand(UUID runId, Scope scope, ArtifactContext artifacts) {
@@ -165,8 +171,7 @@ class PipelineStepPlanFactory {
         command.add(Objects.requireNonNullElse(dataSourceProperties.getUsername(), ""));
         command.add("--db-password");
         command.add(Objects.requireNonNullElse(dataSourceProperties.getPassword(), ""));
-        command.add("--source-config-dir");
-        command.add(resolveRepoRelative(properties.sourceConfigDir()).toString());
+        addSourceDirectories(command, "--source-config-dir");
         command.add("--raw-input");
         command.add(artifacts.rawPath().toString());
         command.add("--sections-input");

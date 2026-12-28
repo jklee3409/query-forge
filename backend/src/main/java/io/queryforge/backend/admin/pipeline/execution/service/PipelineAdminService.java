@@ -527,6 +527,9 @@ public class PipelineAdminService {
 
     private StepWarningDecision evaluateStepWarning(String stepName, Map<String, Object> metrics) {
         if ("collect".equals(stepName)) {
+            if (metrics.get("stopped_sources") instanceof List<?> stopped && !stopped.isEmpty()) {
+                return new StepWarningDecision(true, "Collect stopped early: " + stopped);
+            }
             int fetchFailures = intMetric(metrics, "fetch_failures");
             if (fetchFailures > 0) {
                 return new StepWarningDecision(true, "Collect completed with fetch failures: " + fetchFailures);

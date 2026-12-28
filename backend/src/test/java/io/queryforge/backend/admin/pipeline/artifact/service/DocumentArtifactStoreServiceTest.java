@@ -105,6 +105,7 @@ class DocumentArtifactStoreServiceTest {
                 "data/logs/admin-pipeline",
                 "data/artifacts/corpus-docs",
                 "configs/app/sources",
+                "data/sources",
                 "configs/app/chunking.yml",
                 "data/raw/spring_docs_raw.jsonl",
                 "data/processed/spring_docs_sections.jsonl",

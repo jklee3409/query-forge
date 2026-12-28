@@ -9,6 +9,7 @@ public record AdminPipelineProperties(
         String logsDir,
         String artifactStoreDir,
         String sourceConfigDir,
+        String registeredSourceDir,
         String chunkingConfig,
         String rawOutputPath,
         String sectionsOutputPath,

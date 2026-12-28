@@ -139,7 +139,7 @@ class RealProviderCheckTest {
 
     private RuntimeEnvService environment(Stage stage) {
         var properties = new AdminPipelineProperties("..", null, null, null, null, null, null, null, null, null,
-                null, null, 0, 0);
+                null, null, null, 0, 0);
         return new RuntimeEnvService(properties) {
             @Override
             public String get(String key) {

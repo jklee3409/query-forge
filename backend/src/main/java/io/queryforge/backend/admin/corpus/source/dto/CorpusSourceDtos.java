@@ -46,10 +46,13 @@ public final class CorpusSourceDtos {
             Boolean enabled,
             Double requestDelaySeconds,
             Integer maxDepth,
-            UUID domainId
+            UUID domainId,
+            Integer maxPages,
+            Boolean collectionPermitted
     ) {
     }
 
+    /** {@code collectionPermitted}: 문서의 사용 조건과 robots.txt가 수집을 허용하는지 등록하는 사람이 확인했다는 표시다. */
     @Builder
     public record SourceAutoRegisterRequest(
             String url,
@@ -58,7 +61,11 @@ public final class CorpusSourceDtos {
             Boolean enabled,
             Double requestDelaySeconds,
             Integer maxDepth,
-            UUID domainId
+            UUID domainId,
+            List<String> allowPrefixes,
+            List<String> denyUrlPatterns,
+            Integer maxPages,
+            Boolean collectionPermitted
     ) {
     }
 }

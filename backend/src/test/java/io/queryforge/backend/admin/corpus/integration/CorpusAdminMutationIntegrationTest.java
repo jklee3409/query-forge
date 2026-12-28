@@ -1,6 +1,11 @@
 package io.queryforge.backend.admin.corpus.integration;
 
+import io.queryforge.backend.admin.corpus.source.gateway.HostAddressResolver;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -8,31 +13,47 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
+import org.yaml.snakeyaml.Yaml;
 
+import java.net.InetAddress;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(properties = "query-forge.admin.pipeline.source-config-dir=backend/build/test-corpus-sources")
+@SpringBootTest(properties = {
+        "query-forge.admin.pipeline.source-config-dir=configs/app/sources",
+        "query-forge.admin.pipeline.registered-source-dir=backend/build/test-registered-sources"
+})
 @AutoConfigureMockMvc
 @Testcontainers(disabledWithoutDocker = true)
 @Sql(scripts = "/sql/corpus_cleanup.sql", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
 @Sql(scripts = "/sql/corpus_admin_fixture.sql", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
 @Sql(scripts = "/sql/corpus_cleanup.sql", executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD)
 class CorpusAdminMutationIntegrationTest {
+
+    private static final Path REGISTERED_SOURCES = Path.of("build/test-registered-sources");
 
     @Container
     static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>(
@@ -54,6 +75,26 @@ class CorpusAdminMutationIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @MockitoBean
+    private HostAddressResolver addressResolver;
+
+    @BeforeEach
+    void resolveNames() throws Exception {
+        when(addressResolver.resolve(anyString())).thenReturn(List.of(InetAddress.getByName("93.184.216.34")));
+        when(addressResolver.resolve("intranet.example.com")).thenReturn(List.of(InetAddress.getByName("10.0.0.5")));
+    }
+
+    @AfterEach
+    void removeRegisteredSources() throws Exception {
+        if (Files.isDirectory(REGISTERED_SOURCES)) {
+            try (var files = Files.list(REGISTERED_SOURCES)) {
+                for (Path file : files.toList()) {
+                    Files.delete(file);
+                }
+            }
+        }
+    }
 
     @Test
     void glossaryPatchAndAliasCrudWork() throws Exception {
@@ -467,7 +508,8 @@ class CorpusAdminMutationIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
-                                  "url": "https://docs.spring.io/spring-framework/reference/integration/rest-clients.html"
+                                  "url": "https://docs.spring.io/spring-framework/reference/integration/rest-clients.html",
+                                  "collectionPermitted": true
                                 }
                                 """))
                 .andExpect(status().isOk())
@@ -475,5 +517,58 @@ class CorpusAdminMutationIntegrationTest {
                 .andExpect(jsonPath("$.productName").value("spring-framework"))
                 .andExpect(jsonPath("$.enabled").value(true))
                 .andExpect(jsonPath("$.includePatterns[0]").value("https://docs.spring.io/spring-framework/reference/"));
+    }
+
+    @Test
+    void registeredSiteIsStoredOutsideTheTrackedFolder() throws Exception {
+        register("""
+                {"url":"https://docs.example.com:8443/guide/", "denyUrlPatterns":["/ko/"], "maxPages":200, "collectionPermitted":true}
+                """)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sourceId").value("docs-example-com-guide"))
+                .andExpect(jsonPath("$.includePatterns[0]").value("https://docs.example.com:8443/guide/"));
+
+        Map<String, Object> saved = new Yaml().load(
+                Files.readString(REGISTERED_SOURCES.resolve("docs-example-com-guide.yaml")));
+        assertThat(saved)
+                .containsEntry("collection_profile", "general")
+                .containsEntry("max_pages", 200)
+                .containsEntry("request_delay_seconds", 1.0)
+                .containsEntry("deny_url_patterns", List.of("/_print/", "/search.html", "/404.html", "/ko/"));
+        assertThat(Path.of("../configs/app/sources/docs-example-com-guide.yaml")).doesNotExist();
+    }
+
+    @Test
+    void aSinglePathSegmentMeansThatFolderAndNotTheWholeSite() throws Exception {
+        register("""
+                {"url":"https://docs.example.com/handbook", "collectionPermitted":true}
+                """)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.includePatterns[0]").value("https://docs.example.com/handbook/"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{\"url\":\"https://docs.example.com/\"}",
+            "{\"url\":\"https://intranet.example.com/docs/\", \"collectionPermitted\":true}",
+            "{\"url\":\"ftp://docs.example.com/\", \"collectionPermitted\":true}",
+            "{\"url\":\"https://user:pw@docs.example.com/\", \"collectionPermitted\":true}",
+            "{\"url\":\"https://docs.example.com/\", \"sourceId\":\"../../outside\", \"collectionPermitted\":true}",
+            "{\"url\":\"https://docs.example.com/\", \"sourceId\":\"spring-boot-reference\", \"collectionPermitted\":true}",
+            "{\"url\":\"https://docs.example.com/\", \"requestDelaySeconds\":0.1, \"collectionPermitted\":true}",
+            "{\"url\":\"https://docs.example.com/\", \"maxPages\":301, \"collectionPermitted\":true}",
+            "{\"url\":\"https://docs.example.com/\", \"denyUrlPatterns\":[\".*/ko/.*\"], \"collectionPermitted\":true}",
+            "{\"url\":\"https://docs.example.com/a/\", \"allowPrefixes\":[\"https://docs.example.com/b/\"], \"collectionPermitted\":true}",
+            "{\"url\":\"https://docs.example.com/a/\", \"allowPrefixes\":[\"https://docs.example.com/a/\", \"https://other.example.com/\"], \"collectionPermitted\":true}"
+    })
+    void rejectsUnsafeOrUnconfirmedRegistrations(String body) throws Exception {
+        register(body).andExpect(status().isBadRequest());
+        assertThat(Files.isDirectory(REGISTERED_SOURCES) && Files.list(REGISTERED_SOURCES).findAny().isPresent()).isFalse();
+    }
+
+    private ResultActions register(String body) throws Exception {
+        return mockMvc.perform(post("/api/admin/corpus/sources/auto-register")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body));
     }
 }
