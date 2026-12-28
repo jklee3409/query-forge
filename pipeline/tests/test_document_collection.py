@@ -87,7 +87,13 @@ class CollectionTestCase(unittest.TestCase):
         self.waits: list[float] = []
         self.enterContext(patch.object(guarded_fetch.time, "sleep", self.waits.append))
 
-    def collect(self, address_check: Callable[[str], bool] | None = None, limit: int | None = None, **overrides):
+    def collect(
+        self,
+        address_check: Callable[[str], bool] | None = None,
+        limit: int | None = None,
+        resume_from: Path | None = None,
+        **overrides,
+    ):
         config = {
             "source_id": "sample-docs",
             "product": "sample",
@@ -108,12 +114,68 @@ class CollectionTestCase(unittest.TestCase):
             output,
             limit=limit,
             address_check=address_check or (lambda address: address == "127.0.0.1"),
+            resume_from=resume_from,
         )
         records = [json.loads(line) for line in output.read_text(encoding="utf-8").splitlines()]
         return summary, records
 
     def paths(self, records: list[dict]) -> list[str]:
         return [record["canonical_url"].removeprefix(self.site.base) for record in records]
+
+
+class ResumeTest(CollectionTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.site.html("/docs/", page("Home", "a", "b", "c"))
+        self.site.html("/docs/a", page("A", "a-child"))
+        self.site.html("/docs/b", page("B"))
+        self.site.html("/docs/c", page("C"))
+        self.site.html("/docs/a-child", page("A child"))
+        self.previous = self.directory / "previous.jsonl"
+
+    def interrupt_after(self, count: int, **changes) -> list[dict]:
+        """받은 페이지 count개와 쓰다 만 한 줄만 남긴다."""
+        _, records = self.collect()
+        kept = [{**record, **changes} for record in records[:count]]
+        lines = [json.dumps(record) for record in kept]
+        self.previous.write_text("\n".join([*lines, json.dumps(records[count])[:80]]), encoding="utf-8")
+        self.site.requested.clear()
+        return records
+
+    def test_continues_without_requesting_stored_pages(self) -> None:
+        complete = self.interrupt_after(2)
+
+        summary, records = self.collect(resume_from=self.previous)
+
+        self.assertEqual(["/robots.txt", "/sitemap.xml", "/docs/b", "/docs/c", "/docs/a-child"], self.site.requested)
+        self.assertEqual(
+            [{**record, "fetched_at": None} for record in complete],
+            [{**record, "fetched_at": None} for record in records],
+        )
+        self.assertEqual(complete[0]["fetched_at"], records[0]["fetched_at"])
+        self.assertEqual((5, 2), (summary["sources"][0]["pages_requested"], summary["sources"][0]["pages_reused"]))
+
+    def test_stored_pages_count_toward_the_page_limit(self) -> None:
+        self.interrupt_after(2)
+        summary, records = self.collect(resume_from=self.previous, max_pages=3)
+        self.assertEqual(3, len(records))
+        self.assertEqual(["sample-docs:max_pages"], summary["stopped_sources"])
+
+    def test_current_robots_rules_apply_to_stored_pages(self) -> None:
+        self.interrupt_after(2)
+        self.site.text("/robots.txt", "User-agent: *\nDisallow: /docs/a")
+        _, records = self.collect(resume_from=self.previous)
+        self.assertEqual(["/docs/", "/docs/b", "/docs/c"], self.paths(records))
+
+    def test_old_pages_are_requested_again(self) -> None:
+        self.interrupt_after(2, fetched_at="2020-01-01T00:00:00+00:00")
+        summary, _ = self.collect(resume_from=self.previous)
+        self.assertEqual(0, summary["sources"][0]["pages_reused"])
+        self.assertIn("/docs/a", self.site.requested)
+
+    def test_missing_previous_file_starts_from_the_beginning(self) -> None:
+        summary, records = self.collect(resume_from=self.previous)
+        self.assertEqual((5, 0), (len(records), summary["sources"][0]["pages_reused"]))
 
 
 class GeneralCollectionTest(CollectionTestCase):

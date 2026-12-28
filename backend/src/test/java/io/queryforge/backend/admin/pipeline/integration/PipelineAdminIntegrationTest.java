@@ -141,14 +141,19 @@ class PipelineAdminIntegrationTest {
             JsonNode retried = awaitRunCompletion(objectMapper.readTree(mockMvc.perform(
                             post("/api/admin/pipeline/runs/{runId}/retry", failed.at("/run/runId").asText()))
                     .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).path("runId").asText());
-            assertThat(stepStatuses(retried)).last().isEqualTo("embed:success");
+            assertThat(stepStatuses(retried)).containsExactly(
+                    "collect:warning", "normalize:success", "chunk:success", "import:success", "embed:success");
+            assertThat(retried.at("/steps/0/commandLine").asText())
+                    .contains("--resume-from", failed.at("/run/runId").asText(), "spring_docs_raw.jsonl");
             var config = chatConfigService.getConfig(domainId);
             assertThat(config.mode()).isEqualTo("raw_only");
             assertThat(config.retrievalBackend()).isEqualTo("db_ann");
             assertThat(config.denseEmbeddingModel()).isEqualTo(EMBEDDING_MODEL);
 
             jdbcTemplate.update("UPDATE chat_runtime_config SET retrieval_backend = 'local' WHERE domain_id = ?", domainId);
-            awaitRunCompletion(startFullIngest(domainId));
+            JsonNode unchanged = awaitRunCompletion(startFullIngest(domainId));
+            assertThat(unchanged.at("/steps/0/commandLine").asText()).doesNotContain("--resume-from");
+            assertThat(stepStatuses(unchanged)).last().isEqualTo("embed:success");
             assertThat(chatConfigService.getConfig(domainId).retrievalBackend()).isEqualTo("local");
         } finally {
             Files.deleteIfExists(Path.of("build/test-pipeline/sources/sample-docs.yaml"));
@@ -232,6 +237,8 @@ class PipelineAdminIntegrationTest {
         PipelineCommandRunner pipelineCommandRunner() {
             return new PipelineCommandRunner() {
                 private final AtomicInteger embedRuns = new AtomicInteger();
+                private final String siteContentHash = UUID.randomUUID().toString();
+                private volatile String documentId;
 
                 @Override
                 public CommandResult run(CommandRequest request, ProcessObserver observer) throws java.io.IOException {
@@ -242,15 +249,15 @@ class PipelineAdminIntegrationTest {
                     String subCommand = command.get(2);
                     switch (subCommand) {
                         case "collect-docs" -> Files.writeString(outputPath(command, "--output"), """
-                                {"document_id":"doc_pipeline_fixture","source_id":"%s","content_hash":"%s"}
-                                """.formatted(optionValue(command, "--source-id"), contentHash(command)));
+                                {"document_id":"%s","source_id":"%s","content_hash":"%s"}
+                                """.formatted(startDocument(command), optionValue(command, "--source-id"), contentHash(command)));
                         case "preprocess" -> Files.writeString(outputPath(command, "--output"), """
-                                {"document_id":"doc_pipeline_fixture","section_id":"sec_fixture","cleaned_text":"Fixture"}
-                                """);
+                                {"document_id":"%s","section_id":"sec_fixture","cleaned_text":"Fixture"}
+                                """.formatted(documentId));
                         case "chunk-docs" -> {
                             Files.writeString(outputPath(command, "--output-chunks"), """
-                                    {"document_id":"doc_pipeline_fixture","chunk_id":"chk_fixture","content":"Fixture"}
-                                    """);
+                                    {"document_id":"%s","chunk_id":"chk_fixture","content":"Fixture"}
+                                    """.formatted(documentId));
                             Files.writeString(outputPath(command, "--output-glossary"), "");
                         }
                         default -> { }
@@ -292,9 +299,14 @@ class PipelineAdminIntegrationTest {
                     return command.get(command.indexOf(option) + 1);
                 }
 
+                private String startDocument(List<String> command) {
+                    documentId = "doc_" + optionValue(command, "--source-id");
+                    return documentId;
+                }
+
                 /** 등록한 사이트는 다시 수집해도 내용이 같다. */
                 private String contentHash(List<String> command) {
-                    return "sample-docs".equals(optionValue(command, "--source-id")) ? "same" : optionValue(command, "--run-id");
+                    return "sample-docs".equals(optionValue(command, "--source-id")) ? siteContentHash : optionValue(command, "--run-id");
                 }
             };
         }

@@ -42,6 +42,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 @Transactional(readOnly = true)
 public class PipelineAdminService {
 
+    private static final String RAW_FILE_NAME = "spring_docs_raw.jsonl";
+
     private final PipelineStepPlanFactory stepPlanFactory;
     private final AdminPipelineProperties properties;
     private final PipelineAdminRepository repository;
@@ -116,7 +118,7 @@ public class PipelineAdminService {
                 integerValue(configSnapshot.get("limit")),
                 null
         );
-        return startRun(detail.run().runType(), request);
+        return startRun(detail.run().runType(), request, runWorkspace(runId).resolve(RAW_FILE_NAME));
     }
 
     @Transactional
@@ -175,6 +177,17 @@ public class PipelineAdminService {
             String runType,
             PipelineExecutionDtos.PipelineRunRequest request
     ) {
+        return startRun(runType, request, null);
+    }
+
+    /**
+     * @param previousRawPath 다시 실행할 때 지난 실행이 받아 둔 페이지. 등록한 사이트만 이어받는다.
+     */
+    private PipelineExecutionDtos.PipelineRunActionResponse startRun(
+            String runType,
+            PipelineExecutionDtos.PipelineRunRequest request,
+            Path previousRawPath
+    ) {
         sourceCatalogService.syncSourcesFromConfig();
         Optional<UUID> activeRunId = repository.findActiveRunId();
         if (activeRunId.isPresent()) {
@@ -182,7 +195,7 @@ public class PipelineAdminService {
         }
 
         UUID runId = UUID.randomUUID();
-        Scope scope = resolveScope(runType, request);
+        Scope scope = resolveScope(runType, request, previousRawPath);
         ArtifactContext artifacts = prepareArtifacts(runId);
         List<String> initialDocumentIds = resolveInitialDocumentIds(runType, scope);
         materializeInitialInputs(runType, initialDocumentIds, artifacts);
@@ -417,7 +430,11 @@ public class PipelineAdminService {
         repository.cancelQueuedSteps(context.runId);
     }
 
-    private Scope resolveScope(String runType, PipelineExecutionDtos.PipelineRunRequest request) {
+    private Scope resolveScope(
+            String runType,
+            PipelineExecutionDtos.PipelineRunRequest request,
+            Path previousRawPath
+    ) {
         UUID domainId = request.domainId();
         List<String> explicitSourceIds = normalizeValues(request.sourceIds());
         List<String> domainSourceIds = List.of();
@@ -464,7 +481,8 @@ public class PipelineAdminService {
                 request.dryRun() != null && request.dryRun(),
                 normalizedCreatedBy(request.createdBy()),
                 normalizedTriggerType(request.triggerType()),
-                request.limit()
+                request.limit(),
+                previousRawPath != null && sourceCatalogService.areRegisteredSites(explicitSourceIds) ? previousRawPath : null
         );
     }
 
@@ -601,7 +619,10 @@ public class PipelineAdminService {
         return switch (stepName) {
             case "collect" -> {
                 DocumentArtifactDtos.PersistResult persisted = artifactStoreService.persistRawArtifacts(context.artifacts.rawPath, context.runId);
-                List<String> nextDocumentIds = persisted.documentIds();
+                // 지난 실행이 저장만 하고 적재하지 못한 문서가 있을 수 있어, 다시 실행하면 사이트 전체를 처리한다.
+                List<String> nextDocumentIds = scope.resumeRawPath() == null
+                        ? persisted.documentIds()
+                        : artifactStoreService.resolveDocumentIdsBySource(scope.sourceIds());
                 if (!scope.documentIds().isEmpty()) {
                     nextDocumentIds = nextDocumentIds.stream().filter(scope.documentIds()::contains).toList();
                 }
@@ -644,11 +665,16 @@ public class PipelineAdminService {
         };
     }
 
+    private Path runWorkspace(UUID runId) {
+        return sourceCatalogService.resolveWithinRepo("data/tmp/admin-runs", "admin run workspace")
+                .resolve(runId.toString())
+                .normalize();
+    }
+
     private ArtifactContext prepareArtifacts(UUID runId) {
         Path repoRoot = sourceCatalogService.repoRoot();
-        Path workspaceRoot = sourceCatalogService.resolveWithinRepo("data/tmp/admin-runs", "admin run workspace");
         Path logsRoot = sourceCatalogService.resolveWithinRepo(properties.logsDir(), "admin pipeline logs directory");
-        Path workspace = workspaceRoot.resolve(runId.toString()).normalize();
+        Path workspace = runWorkspace(runId);
         Path logsDirectory = logsRoot.resolve(runId.toString()).normalize();
         try {
             Files.createDirectories(workspace);
@@ -661,7 +687,7 @@ public class PipelineAdminService {
                 repoRoot,
                 workspace,
                 logsDirectory,
-                workspace.resolve("spring_docs_raw.jsonl"),
+                workspace.resolve(RAW_FILE_NAME),
                 workspace.resolve("spring_docs_sections.jsonl"),
                 workspace.resolve("chunks.jsonl"),
                 workspace.resolve("glossary_terms.jsonl"),
@@ -787,7 +813,8 @@ public class PipelineAdminService {
             boolean dryRun,
             String createdBy,
             String triggerType,
-            Integer limit
+            Integer limit,
+            Path resumeRawPath
     ) {
         Map<String, Object> toSourceScope() {
             Map<String, Object> scope = new LinkedHashMap<>();

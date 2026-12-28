@@ -70,6 +70,8 @@ def build_parser() -> argparse.ArgumentParser:
     collect.add_argument("--output", default="data/raw/spring_docs_raw.jsonl")
     collect.add_argument("--limit", type=int, default=None)
     collect.add_argument("--source-id", action="append", default=None)
+    collect.add_argument("--resume-from", type=Path, default=None)
+    collect.add_argument("--resume-max-age-hours", type=float, default=24.0)
     collect.add_argument("--show-examples", action="store_true")
     collect.add_argument("--log-level", default="INFO")
     collect.add_argument("--run-id", default=None)
@@ -198,6 +200,8 @@ def main() -> int:
             limit=args.limit,
             source_ids=set(args.source_id) if args.source_id else None,
             show_examples=args.show_examples,
+            resume_from=args.resume_from,
+            resume_max_age_hours=args.resume_max_age_hours,
         )
         if args.run_id:
             summary["run_id"] = args.run_id

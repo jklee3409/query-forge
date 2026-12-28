@@ -10,7 +10,7 @@ import warnings
 from collections import Counter, deque
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterable
 from urllib.parse import urljoin, urlparse, urlunparse
@@ -112,6 +112,8 @@ class SourceConfig:
 @dataclass(slots=True)
 class SourceProgress:
     pages_requested: int = 0
+    # 요청한 페이지 가운데 지난 실행에서 받아 둔 것을 쓴 페이지 수
+    pages_reused: int = 0
     records_written: int = 0
     fetch_failures: int = 0
     skipped: dict[str, set[str]] = field(default_factory=dict)
@@ -491,6 +493,35 @@ def fetch_page(
     return page
 
 
+def load_stored_pages(
+    path: Path,
+    configs: list[SourceConfig],
+    max_age_hours: float,
+) -> dict[tuple[str, str], dict[str, Any]]:
+    """끊긴 실행이 받아 둔 페이지를 (source_id, 요청한 주소)로 찾게 한다.
+
+    등록한 사이트만 이어받는다. 오래된 페이지와 다른 주소로 옮겨 간 페이지는 다시 받는다.
+    """
+    general_sources = {config.source_id for config in configs if config.is_general}
+    oldest = datetime.now(timezone.utc) - timedelta(hours=max_age_hours)
+    stored: dict[tuple[str, str], dict[str, Any]] = {}
+    with path.open(encoding="utf-8", errors="replace") as lines:
+        for line in lines:
+            try:
+                record = json.loads(line)
+            except json.JSONDecodeError:
+                # 쓰는 도중에 끊긴 마지막 줄이다.
+                continue
+            url = record["source_url"]
+            if (
+                record["source_id"] in general_sources
+                and datetime.fromisoformat(record["fetched_at"]) >= oldest
+                and normalize_page_url(record["metadata"]["response_url"]) == url
+            ):
+                stored[(record["source_id"], url)] = record
+    return stored
+
+
 def collect_documents(
     config_dir: Path | Sequence[Path],
     output_path: Path,
@@ -498,6 +529,8 @@ def collect_documents(
     source_ids: set[str] | None = None,
     show_examples: bool = False,
     address_check: AddressCheck = is_public_address,
+    resume_from: Path | None = None,
+    resume_max_age_hours: float = 24.0,
 ) -> dict[str, Any]:
     configs = load_source_configs(config_dir)
     if source_ids:
@@ -505,6 +538,9 @@ def collect_documents(
         if not configs:
             raise ValueError(f"No matching source_ids found: {sorted(source_ids)}")
 
+    stored_pages = (
+        load_stored_pages(resume_from, configs, resume_max_age_hours) if resume_from and resume_from.is_file() else {}
+    )
     output_path.parent.mkdir(parents=True, exist_ok=True)
     fetcher = PageFetcher(address_check)
     progress_by_source = {config.source_id: SourceProgress() for config in configs}
@@ -570,8 +606,13 @@ def collect_documents(
                 records_written,
                 url,
             )
+            stored = stored_pages.get((config.source_id, url))
             try:
-                page = fetch_page(fetcher, url, config, progress, delay_seconds)
+                if stored is not None:
+                    page = FetchedPage(stored["metadata"]["response_url"], 200, "text/html", stored["html"])
+                    progress.pages_reused += 1
+                else:
+                    page = fetch_page(fetcher, url, config, progress, delay_seconds)
             except FetchRejectedError as exception:
                 progress.skip(exception.reason, url)
                 LOGGER.warning(
@@ -605,6 +646,8 @@ def collect_documents(
                 depth=depth,
                 parent_url=parent_url,
             )
+            if stored is not None:
+                record["fetched_at"] = stored["fetched_at"]
             if config.is_general and is_other_language(record["language_code"], config):
                 progress.skip("other_language", url)
                 LOGGER.info("[collect] 등록한 언어와 다른 페이지입니다: %s (%s)", url, record["language_code"])
@@ -629,6 +672,8 @@ def collect_documents(
             seen_content_hashes.add(record["content_hash"])
             seen_document_ids.add(record["document_id"])
             sink.write(json.dumps(record, ensure_ascii=False) + "\n")
+            # 중간에 끊겨도 받은 페이지까지는 이어받을 수 있게 바로 쓴다.
+            sink.flush()
             records_written += 1
             progress.records_written += 1
             example_record = example_record or record
@@ -661,6 +706,7 @@ def collect_documents(
             {
                 "source_id": source_id,
                 "pages_requested": progress.pages_requested,
+                "pages_reused": progress.pages_reused,
                 "records_written": progress.records_written,
                 "fetch_failures": progress.fetch_failures,
                 "skipped": progress.skipped_counts(),

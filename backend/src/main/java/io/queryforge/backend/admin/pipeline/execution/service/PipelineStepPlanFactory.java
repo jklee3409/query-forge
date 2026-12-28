@@ -120,6 +120,10 @@ class PipelineStepPlanFactory {
             command.add("--source-id");
             command.add(sourceId);
         }
+        if (scope.resumeRawPath() != null) {
+            command.add("--resume-from");
+            command.add(scope.resumeRawPath().toString());
+        }
         return command;
     }
 
