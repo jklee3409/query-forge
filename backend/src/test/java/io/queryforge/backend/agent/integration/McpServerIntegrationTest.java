@@ -103,7 +103,7 @@ class McpServerIntegrationTest {
 
         assertThat(tools).extracting(McpSchema.Tool::name).containsExactlyInAnyOrder(
                 "list_experiments", "get_experiment", "compare_experiments", "list_regressed_queries",
-                "search_documents", "get_chunk");
+                "list_domains", "search_documents", "get_chunk");
         assertThat(tools).allSatisfy(tool -> {
             assertThat(tool.annotations().readOnlyHint()).isTrue();
             assertThat(tool.annotations().destructiveHint()).isFalse();
@@ -131,6 +131,12 @@ class McpServerIntegrationTest {
         JsonNode regressed = call("list_regressed_queries", pair).path("queries").path("items").path(0);
         assertThat(regressed.path("expectedChunkIds").path(0).asText()).isEqualTo("chk-1");
         assertThat(regressed.path("observations").path(0).asText()).isEqualTo("expected_chunk_missing");
+
+        JsonNode domains = call("list_domains", Map.of("limit", 50));
+        assertThat(domains.path("items")).anySatisfy(domain -> {
+            assertThat(domain.path("domainKey").asText()).isEqualTo("spring");
+            assertThat(domain.path("documentLanguage").asText()).isEqualTo("en");
+        });
 
         JsonNode search = call("search_documents",
                 Map.of("domainId", DOMAIN.toString(), "query", "FilterChainProxy order", "topK", 50));

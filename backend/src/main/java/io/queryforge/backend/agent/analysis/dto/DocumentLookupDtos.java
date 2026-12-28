@@ -9,6 +9,16 @@ public final class DocumentLookupDtos {
     private DocumentLookupDtos() {
     }
 
+    public record DomainEntry(
+            UUID domainId,
+            String domainKey,
+            String name,
+            String documentLanguage,
+            long documentCount,
+            long chunkCount
+    ) {
+    }
+
     public record DocumentHit(String chunkId, String documentId, double score, String content) {
     }
 

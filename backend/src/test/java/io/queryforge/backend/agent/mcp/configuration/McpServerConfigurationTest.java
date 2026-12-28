@@ -32,14 +32,14 @@ class McpServerConfigurationTest {
     @Test
     void offersOnlyDocumentToolsByDefault() {
         runner.run(context -> assertThat(toolNames(context))
-                .containsExactlyInAnyOrder("search_documents", "get_chunk"));
+                .containsExactlyInAnyOrder("list_domains", "search_documents", "get_chunk"));
     }
 
     @Test
     void addsExperimentToolsWhenTheyAreEnabled() {
         runner.withPropertyValues("QUERY_FORGE_MCP_EXPERIMENT_TOOLS_ENABLED=true")
                 .run(context -> assertThat(toolNames(context)).containsExactlyInAnyOrder(
-                        "search_documents", "get_chunk",
+                        "list_domains", "search_documents", "get_chunk",
                         "list_experiments", "get_experiment", "compare_experiments", "list_regressed_queries"));
     }
 

@@ -3,9 +3,11 @@ package io.queryforge.backend.agent.analysis.service;
 import io.queryforge.backend.admin.console.runtime.service.AdminRuntimeOptionsService;
 import io.queryforge.backend.admin.corpus.document.dto.CorpusDocumentDtos;
 import io.queryforge.backend.admin.corpus.document.service.CorpusDocumentService;
+import io.queryforge.backend.admin.domain.identity.service.DomainIdentityService;
 import io.queryforge.backend.agent.analysis.dto.DocumentLookupDtos.ChunkContent;
 import io.queryforge.backend.agent.analysis.dto.DocumentLookupDtos.DocumentHit;
 import io.queryforge.backend.agent.analysis.dto.DocumentLookupDtos.DocumentSearchResult;
+import io.queryforge.backend.agent.analysis.dto.DocumentLookupDtos.DomainEntry;
 import io.queryforge.backend.agent.analysis.dto.ExperimentAnalysisDtos.Page;
 import io.queryforge.backend.agent.analysis.exception.AnalysisException;
 import io.queryforge.backend.rag.retrieval.candidate.dto.RetrievalDtos.RetrievalRuntime;
@@ -39,6 +41,8 @@ public class DocumentLookupService {
 
     private final CorpusDocumentService documentService;
 
+    private final DomainIdentityService domainService;
+
     private final TransactionTemplate readOnly;
 
     public DocumentLookupService(
@@ -46,14 +50,27 @@ public class DocumentLookupService {
             AdminRuntimeOptionsService runtimeOptionsService,
             DomainScopedRetrievalService retrievalService,
             CorpusDocumentService documentService,
+            DomainIdentityService domainService,
             PlatformTransactionManager transactionManager
     ) {
+        this.domainService = domainService;
         this.configRepository = configRepository;
         this.runtimeOptionsService = runtimeOptionsService;
         this.retrievalService = retrievalService;
         this.documentService = documentService;
         this.readOnly = new TransactionTemplate(transactionManager);
         this.readOnly.setReadOnly(true);
+    }
+
+    public Page<DomainEntry> listDomains(int limit) {
+        List<DomainEntry> active = readOnly.execute(status -> domainService.listDomains()).stream()
+                .filter(domain -> "active".equals(domain.status()))
+                .map(domain -> new DomainEntry(
+                        domain.domainId(), domain.domainKey(), domain.displayName(), domain.sourceLanguage(),
+                        domain.activeDocumentCount(), domain.activeChunkCount()))
+                .toList();
+        List<DomainEntry> items = active.stream().limit(limit).toList();
+        return new Page<>(items, active.size(), items.size() < active.size());
     }
 
     public DocumentSearchResult search(UUID domainId, String query, int topK) {

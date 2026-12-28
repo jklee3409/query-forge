@@ -3,6 +3,8 @@ package io.queryforge.backend.agent.analysis.service;
 import io.queryforge.backend.admin.console.runtime.service.AdminRuntimeOptionsService;
 import io.queryforge.backend.admin.corpus.document.dto.CorpusDocumentDtos;
 import io.queryforge.backend.admin.corpus.document.service.CorpusDocumentService;
+import io.queryforge.backend.admin.domain.identity.dto.DomainIdentityDtos.DomainSummary;
+import io.queryforge.backend.admin.domain.identity.service.DomainIdentityService;
 import io.queryforge.backend.agent.analysis.exception.AnalysisException;
 import io.queryforge.backend.rag.retrieval.candidate.dto.RetrievalDtos.RetrievalRuntime;
 import io.queryforge.backend.rag.retrieval.candidate.model.RetrievalDoc;
@@ -37,9 +39,10 @@ class DocumentLookupServiceTest {
     private final ChatRuntimeConfigRepository configs = mock(ChatRuntimeConfigRepository.class);
     private final DomainScopedRetrievalService retrieval = mock(DomainScopedRetrievalService.class);
     private final CorpusDocumentService documents = mock(CorpusDocumentService.class);
+    private final DomainIdentityService domains = mock(DomainIdentityService.class);
     private final PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
     private final DocumentLookupService service = new DocumentLookupService(
-            configs, mock(AdminRuntimeOptionsService.class), retrieval, documents, transactions);
+            configs, mock(AdminRuntimeOptionsService.class), retrieval, documents, domains, transactions);
     private final RetrievalRuntime runtime = new RetrievalRuntime("db_ann", "model", "hybrid", 50, 0.6, 0.32, 0.08);
 
     @BeforeEach
@@ -48,6 +51,22 @@ class DocumentLookupServiceTest {
         when(configs.findConfig(eq(DOMAIN), any())).thenReturn(Optional.of(config));
         when(retrieval.retrievalRuntime(config)).thenReturn(runtime);
         when(retrieval.embeddingLiteral("필터 순서", runtime)).thenReturn("[1]");
+    }
+
+    @Test
+    void listsActiveDomainsAndSaysWhenMoreExist() {
+        when(domains.listDomains()).thenReturn(List.of(domain("a", "active"), domain("b", "archived"), domain("c", "active")));
+
+        var page = service.listDomains(1);
+
+        assertThat(page.items()).extracting("domainKey").containsExactly("a");
+        assertThat(page.totalCount()).isEqualTo(2);
+        assertThat(page.truncated()).isTrue();
+        assertThat(service.listDomains(20).truncated()).isFalse();
+    }
+
+    private DomainSummary domain(String key, String status) {
+        return new DomainSummary(DOMAIN, key, key, null, "ko", "en", status, null, 1, 2, 3, 0, 0, 0, null, null);
     }
 
     @Test
