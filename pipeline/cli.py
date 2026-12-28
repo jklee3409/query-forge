@@ -19,7 +19,11 @@ from preprocess.extract_anchor_candidates import extract_anchor_candidates_from_
 from preprocess.extract_glossary import build_glossary_only
 from preprocess.normalize_docs import normalize_documents
 from loaders.common import build_options
-from memory.materialize_chunk_embeddings import run_chunk_embedding_materialization_from_env
+from memory.materialize_chunk_embeddings import (
+    DEFAULT_BATCH_SIZE,
+    run_chunk_embedding_materialization_from_env,
+    run_domain_chunk_embedding,
+)
 from memory.build_memory import run_memory_build_from_env
 
 
@@ -30,6 +34,7 @@ COMMANDS = (
     "glossary-docs",
     "extract-anchor-candidates",
     "import-corpus",
+    "embed-domain-chunks",
     "generate-queries",
     "gate-queries",
     "materialize-chunk-embeddings",
@@ -132,6 +137,18 @@ def build_parser() -> argparse.ArgumentParser:
     import_corpus.add_argument("--document-id", action="append", default=None)
     import_corpus.add_argument("--log-level", default="INFO")
     import_corpus.add_argument("--run-id", default=None)
+
+    embed_domain = subparsers.add_parser("embed-domain-chunks")
+    embed_domain.add_argument("--domain-id", required=True)
+    embed_domain.add_argument("--embedding-model", required=True)
+    embed_domain.add_argument("--batch-size", type=int, default=DEFAULT_BATCH_SIZE)
+    embed_domain.add_argument("--db-host", default="localhost")
+    embed_domain.add_argument("--db-port", type=int, default=5432)
+    embed_domain.add_argument("--db-name", default="query_forge")
+    embed_domain.add_argument("--db-user", default="query_forge")
+    embed_domain.add_argument("--db-password", default="query_forge")
+    embed_domain.add_argument("--log-level", default="INFO")
+    embed_domain.add_argument("--run-id", default=None)
 
     for command in (
         "generate-queries",
@@ -243,6 +260,23 @@ def main() -> int:
 
     if args.command == "import-corpus":
         summary = run_import(build_options(args))
+        if args.run_id:
+            summary["run_id"] = args.run_id
+        LOGGER.info("[pipeline] command=%s finished summary=%s", args.command, summary)
+        print(json.dumps(summary, ensure_ascii=False, indent=2))
+        return 0
+
+    if args.command == "embed-domain-chunks":
+        summary = run_domain_chunk_embedding(
+            domain_id=args.domain_id,
+            embedding_model=args.embedding_model,
+            batch_size=args.batch_size,
+            db_host=args.db_host,
+            db_port=args.db_port,
+            db_name=args.db_name,
+            db_user=args.db_user,
+            db_password=args.db_password,
+        )
         if args.run_id:
             summary["run_id"] = args.run_id
         LOGGER.info("[pipeline] command=%s finished summary=%s", args.command, summary)

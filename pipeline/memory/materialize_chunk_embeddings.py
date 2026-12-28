@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 import psycopg
+from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 try:
@@ -97,6 +98,7 @@ def _upsert_chunk_embedding(
     embedding_model: str,
     embedding_values: list[float],
     metadata: dict[str, Any],
+    domain_id: str | None = None,
 ) -> None:
     with connection.cursor() as cursor:
         cursor.execute(
@@ -107,14 +109,16 @@ def _upsert_chunk_embedding(
                 embedding_dim,
                 embedding,
                 metadata,
+                domain_id,
                 updated_at
             ) VALUES (
-                %s, %s, %s, CAST(%s AS halfvec), %s, NOW()
+                %s, %s, %s, CAST(%s AS halfvec), %s, %s, NOW()
             )
             ON CONFLICT (chunk_id, embedding_model) DO UPDATE
             SET embedding_dim = EXCLUDED.embedding_dim,
                 embedding = EXCLUDED.embedding,
                 metadata = EXCLUDED.metadata,
+                domain_id = COALESCE(EXCLUDED.domain_id, chunk_embeddings.domain_id),
                 updated_at = NOW()
             """,
             (
@@ -123,6 +127,7 @@ def _upsert_chunk_embedding(
                 len(embedding_values),
                 embedding_to_halfvec_literal(embedding_values),
                 Jsonb(metadata),
+                domain_id,
             ),
         )
 
@@ -241,6 +246,101 @@ def run_chunk_embedding_materialization(
         raise
     finally:
         connection.close()
+
+
+def _load_domain_chunks(
+    connection: psycopg.Connection[Any],
+    *,
+    domain_id: str,
+    embedding_model: str,
+) -> tuple[int, list[dict[str, str]]]:
+    """도메인의 청크 수와, 임베딩이 없거나 임베딩을 만든 뒤 본문이 바뀐 청크를 돌려준다."""
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT COUNT(*) AS count FROM corpus_chunks WHERE domain_id = %s", (domain_id,))
+        total = int((cursor.fetchone() or {}).get("count") or 0)
+        cursor.execute(
+            """
+            SELECT c.chunk_id, c.document_id, c.chunk_text, c.content_checksum
+            FROM corpus_chunks c
+            LEFT JOIN chunk_embeddings ce
+              ON ce.chunk_id = c.chunk_id
+             AND ce.embedding_model = %s
+            WHERE c.domain_id = %s
+              AND (ce.chunk_id IS NULL OR ce.metadata ->> 'content_checksum' <> c.content_checksum)
+            ORDER BY c.document_id, c.chunk_index_in_document
+            """,
+            (embedding_model, domain_id),
+        )
+        return total, [{key: str(value or "") for key, value in row.items()} for row in cursor.fetchall()]
+
+
+def run_domain_chunk_embedding(
+    *,
+    domain_id: str,
+    embedding_model: str,
+    batch_size: int,
+    db_host: str,
+    db_port: int,
+    db_name: str,
+    db_user: str,
+    db_password: str,
+) -> dict[str, Any]:
+    """한 도메인의 청크만 색인한다. 묶음마다 저장하므로 중간에 멈춰도 다시 실행하면 남은 것부터 이어 간다."""
+    if not embedding_model.strip():
+        raise ValueError("embedding_model is required")
+    retriever_config = build_retriever_config(
+        {
+            "retriever_mode": RETRIEVAL_MODE_DENSE_ONLY,
+            "dense_embedding_model": embedding_model,
+            "dense_embedding_required": True,
+            "dense_fallback_enabled": False,
+        }
+    )
+    with psycopg.connect(
+        host=db_host,
+        port=db_port,
+        dbname=db_name,
+        user=db_user,
+        password=db_password,
+        row_factory=dict_row,
+    ) as connection:
+        total_chunks, pending = _load_domain_chunks(connection, domain_id=domain_id, embedding_model=embedding_model)
+        connection.commit()
+        for start in range(0, len(pending), batch_size):
+            batch = pending[start : start + batch_size]
+            embeddings, _, fallback_used = encode_passages_with_retriever_config(
+                [row["chunk_text"] for row in batch],
+                retriever_config=retriever_config,
+                require_real_dense=True,
+            )
+            if fallback_used:
+                raise RuntimeError("chunk embedding must not fall back to hash-embedding-v1")
+            for row, embedding in zip(batch, embeddings, strict=True):
+                _upsert_chunk_embedding(
+                    connection,
+                    chunk_id=row["chunk_id"],
+                    embedding_model=embedding_model,
+                    embedding_values=embedding,
+                    metadata={
+                        "document_id": row["document_id"],
+                        "source_command": "embed-domain-chunks",
+                        "content_checksum": row["content_checksum"],
+                        "vector_store": "postgresql-pgvector",
+                    },
+                    domain_id=domain_id,
+                )
+            connection.commit()
+            LOGGER.info("[embed] chunks=%s/%s", min(start + batch_size, len(pending)), len(pending))
+        _, missing = _load_domain_chunks(connection, domain_id=domain_id, embedding_model=embedding_model)
+    return {
+        "domain_id": domain_id,
+        "embedding_model": embedding_model,
+        "batch_size": batch_size,
+        "total_chunks": total_chunks,
+        "embedded_chunks": len(pending),
+        "already_embedded_chunks": total_chunks - len(pending),
+        "missing_after": len(missing),
+    }
 
 
 def run_chunk_embedding_materialization_from_env(experiment: str) -> dict[str, Any]:
