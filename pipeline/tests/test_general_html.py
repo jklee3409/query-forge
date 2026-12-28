@@ -18,6 +18,7 @@ GENERAL = {"collection_profile": "general"}
 def raw_record(html: str, metadata: dict | None = None) -> dict:
     return {
         "document_id": "doc_sample",
+        "source_id": "sample",
         "source_url": "https://example.com/docs/a",
         "canonical_url": "https://example.com/docs/a",
         "product": "sample",

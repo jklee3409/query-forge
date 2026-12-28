@@ -13,8 +13,10 @@ from bs4 import BeautifulSoup, NavigableString, Tag
 
 try:
     from preprocess.general_html import extract_general_article
+    from preprocess.repeated_text import find_repeated_blocks, without_blocks
 except ModuleNotFoundError:
     from pipeline.preprocess.general_html import extract_general_article
+    from pipeline.preprocess.repeated_text import find_repeated_blocks, without_blocks
 
 
 LOGGER = logging.getLogger(__name__)
@@ -432,13 +434,40 @@ def normalize_document(raw_record: dict[str, Any]) -> list[dict[str, Any]]:
     return records
 
 
+def remove_repeated_text(sections: list[dict[str, Any]], repeated: dict[str, Any]) -> list[dict[str, Any]]:
+    kept: list[dict[str, Any]] = []
+    for section in sections:
+        blocks = without_blocks(section["structural_blocks"], repeated)
+        if len(blocks) == len(section["structural_blocks"]):
+            kept.append(section)
+            continue
+        raw_text, cleaned_text = blocks_to_text(blocks)
+        if cleaned_text:
+            kept.append(
+                {
+                    **section,
+                    "raw_text": raw_text,
+                    "cleaned_text": cleaned_text,
+                    "structural_blocks": blocks,
+                    "section_hash": hashlib.sha1(cleaned_text.encode("utf-8")).hexdigest(),
+                }
+            )
+    return kept
+
+
 def normalize_documents(
     input_path: Path,
     output_path: Path,
     limit: int | None = None,
     show_examples: bool = False,
+    repeated_min_pages: int = 20,
+    repeated_page_ratio: float = 0.8,
+    repeated_text_dir: Path | None = None,
 ) -> dict[str, Any]:
     output_path.parent.mkdir(parents=True, exist_ok=True)
+    # 등록한 사이트는 모든 페이지를 본 뒤에 공통 문구를 알 수 있어 마지막에 쓴다.
+    site_pages: dict[str, list[list[dict[str, Any]]]] = {}
+    repeated_text: dict[str, Any] = {}
 
     processed_sections = 0
     processed_documents = 0
@@ -466,6 +495,10 @@ def normalize_documents(
             if content_origin:
                 content_origins[content_origin] = content_origins.get(content_origin, 0) + 1
 
+            if (raw_record.get("metadata") or {}).get("collection_profile") == "general":
+                site_pages.setdefault(raw_record["source_id"], []).append(normalized_sections)
+                normalized_sections = []
+
             for section in normalized_sections:
                 sink.write(json.dumps(section, ensure_ascii=False) + "\n")
                 processed_sections += 1
@@ -476,6 +509,27 @@ def normalize_documents(
                 raw_record["document_id"],
                 len(normalized_sections),
                 processed_documents,
+            )
+
+        for source_id, pages in site_pages.items():
+            repeated = find_repeated_blocks(
+                pages,
+                source_id=source_id,
+                min_pages=repeated_min_pages,
+                page_ratio=repeated_page_ratio,
+                store_dir=repeated_text_dir,
+            )
+            repeated_text[source_id] = repeated
+            for sections in pages:
+                for section in remove_repeated_text(sections, repeated):
+                    sink.write(json.dumps(section, ensure_ascii=False) + "\n")
+                    processed_sections += 1
+                    example_processed = example_processed or section
+            LOGGER.info(
+                "[normalize] source=%s pages=%s repeated_blocks=%s",
+                source_id,
+                len(pages),
+                len(repeated["blocks"]),
             )
 
     if show_examples and example_raw and example_processed:
@@ -490,6 +544,7 @@ def normalize_documents(
         "documents_processed": processed_documents,
         "sections_written": processed_sections,
         "content_origins": content_origins,
+        "repeated_text": repeated_text,
         "elapsed_seconds": round(time.monotonic() - started_at, 2),
     }
 

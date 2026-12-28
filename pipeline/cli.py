@@ -79,6 +79,9 @@ def build_parser() -> argparse.ArgumentParser:
     preprocess.add_argument("--input", default="data/raw/spring_docs_raw.jsonl")
     preprocess.add_argument("--output", default="data/processed/spring_docs_sections.jsonl")
     preprocess.add_argument("--limit", type=int, default=None)
+    preprocess.add_argument("--repeated-min-pages", type=int, default=20)
+    preprocess.add_argument("--repeated-page-ratio", type=float, default=0.8)
+    preprocess.add_argument("--repeated-text-dir", type=Path, default=None)
     preprocess.add_argument("--show-examples", action="store_true")
     preprocess.add_argument("--log-level", default="INFO")
     preprocess.add_argument("--run-id", default=None)
@@ -208,6 +211,9 @@ def main() -> int:
             output_path=Path(args.output),
             limit=args.limit,
             show_examples=args.show_examples,
+            repeated_min_pages=args.repeated_min_pages,
+            repeated_page_ratio=args.repeated_page_ratio,
+            repeated_text_dir=args.repeated_text_dir,
         )
         if args.run_id:
             summary["run_id"] = args.run_id

@@ -136,6 +136,8 @@ class PipelineStepPlanFactory {
         command.add(artifacts.rawPath().toString());
         command.add("--output");
         command.add(artifacts.sectionsPath().toString());
+        command.add("--repeated-text-dir");
+        command.add(resolveRepoRelative(properties.registeredSourceDir()).toString());
         command.add("--run-id");
         command.add(runId.toString());
         if (scope.limit() != null) {
