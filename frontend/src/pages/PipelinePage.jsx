@@ -48,6 +48,8 @@ const MULTI_SOURCE_ANCHOR_RELATION_LABELS = {
 
 const MULTI_SOURCE_ANCHOR_ACTIVE_STATUSES = new Set(['running'])
 
+const EMPTY_QUICK_SOURCE = { url: '', denyUrlPatternsText: '', maxPages: 300, collectionPermitted: false }
+
 function formatInteger(value) {
   const numericValue = Number(value ?? 0)
   if (!Number.isFinite(numericValue)) return '-'
@@ -485,10 +487,12 @@ export function PipelinePage({ notify, domainId = null }) {
     allowPrefixesText: '',
     denyUrlPatternsText: '',
     enabled: true,
-    requestDelaySeconds: 0.75,
+    requestDelaySeconds: 1,
     maxDepth: 4,
+    maxPages: 300,
+    collectionPermitted: false,
   })
-  const [quickSourceUrl, setQuickSourceUrl] = useState('')
+  const [quickSource, setQuickSource] = useState(EMPTY_QUICK_SOURCE)
 
   const anchorDocumentOptions = useMemo(
     () =>
@@ -758,6 +762,8 @@ export function PipelinePage({ notify, domainId = null }) {
           enabled: sourceForm.enabled,
           requestDelaySeconds: Number(sourceForm.requestDelaySeconds),
           maxDepth: Number(sourceForm.maxDepth),
+          maxPages: Number(sourceForm.maxPages),
+          collectionPermitted: sourceForm.collectionPermitted,
           domainId,
         }),
       })
@@ -776,8 +782,10 @@ export function PipelinePage({ notify, domainId = null }) {
       allowPrefixesText: '',
       denyUrlPatternsText: '',
       enabled: true,
-      requestDelaySeconds: 0.75,
+      requestDelaySeconds: 1,
       maxDepth: 4,
+      maxPages: 300,
+      collectionPermitted: false,
     })
   }
 
@@ -787,9 +795,15 @@ export function PipelinePage({ notify, domainId = null }) {
       await requestJson('/api/admin/corpus/sources/auto-register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url: quickSourceUrl.trim(), domainId }),
+        body: JSON.stringify({
+          url: quickSource.url.trim(),
+          denyUrlPatterns: parseLines(quickSource.denyUrlPatternsText),
+          maxPages: Number(quickSource.maxPages),
+          collectionPermitted: quickSource.collectionPermitted,
+          domainId,
+        }),
       })
-      setQuickSourceUrl('')
+      setQuickSource(EMPTY_QUICK_SOURCE)
       await Promise.all([loadSources(), loadSummary()])
       notify('URL 기반 source 자동 등록이 완료되었습니다.')
     } catch (error) {
@@ -1111,17 +1125,36 @@ export function PipelinePage({ notify, domainId = null }) {
         <div className="table-header">
           <div className="table-title">Source Registration</div>
         </div>
-        <form className="filter-bar" onSubmit={autoRegisterSourceFromUrl}>
-          <label className="filter-field" style={{ flex: 1 }}>Quick URL Auto Register
-            <input
-              value={quickSourceUrl}
-              onChange={(event) => setQuickSourceUrl(event.target.value)}
-              placeholder="https://docs.spring.io/spring-framework/reference/integration/rest-clients.html"
-              required
-            />
-            <span className="field-hint">URL 한 개를 넣으면 sourceId/product/allowPrefix/denyPattern 기본값을 자동 추론해 등록합니다.</span>
-          </label>
-          <div className="filter-field filter-field--small">
+        <form className="filter-bar filter-bar--stack" onSubmit={autoRegisterSourceFromUrl}>
+          <div className="form-grid form-grid--2">
+            <label className="filter-field">Quick URL Auto Register
+              <input
+                value={quickSource.url}
+                onChange={(event) => setQuickSource((prev) => ({ ...prev, url: event.target.value }))}
+                placeholder="https://docs.example.com/guide/"
+                required
+              />
+              <span className="field-hint">주소 하나를 넣으면 이름과 허용 범위를 주소에서 정해 등록합니다. 내부망 주소는 등록할 수 없습니다.</span>
+            </label>
+            <label className="filter-field">maxPages
+              <input type="number" min="1" max="300" value={quickSource.maxPages} onChange={(event) => setQuickSource((prev) => ({ ...prev, maxPages: event.target.value }))} />
+              <span className="field-hint">받을 페이지 수의 상한입니다. 최대 300이고, 닿으면 수집을 멈추고 이유를 남깁니다.</span>
+            </label>
+            <label className="filter-field">denyUrlPatterns (line-separated)
+              <textarea rows={3} value={quickSource.denyUrlPatternsText} onChange={(event) => setQuickSource((prev) => ({ ...prev, denyUrlPatternsText: event.target.value }))} placeholder={'/ko/\n/release-notes/'} />
+              <span className="field-hint">받지 않을 경로입니다. 이 글자가 들어 있는 경로를 건너뜁니다. 번역본이나 변경 이력을 뺄 때 씁니다.</span>
+            </label>
+            <div className="filter-field">
+              <div className="checkbox-row">
+                <label>
+                  <input type="checkbox" checked={quickSource.collectionPermitted} onChange={(event) => setQuickSource((prev) => ({ ...prev, collectionPermitted: event.target.checked }))} required />
+                  이 문서의 사용 조건이 수집을 허용하는지 확인했습니다.
+                </label>
+              </div>
+              <span className="field-hint">robots.txt는 수집할 때 자동으로 확인하고, 금지된 경로는 받지 않습니다.</span>
+            </div>
+          </div>
+          <div className="form-actions">
             <button type="submit" className="button button--primary">Auto Register</button>
           </div>
         </form>
@@ -1136,8 +1169,8 @@ export function PipelinePage({ notify, domainId = null }) {
               <span className="field-hint">문서 군집명입니다. 문서/청크 조회와 통계에서 제품 이름으로 사용됩니다.</span>
             </label>
             <label className="filter-field">requestDelaySeconds
-              <input type="number" step="0.1" min="0" value={sourceForm.requestDelaySeconds} onChange={(event) => setSourceForm((prev) => ({ ...prev, requestDelaySeconds: event.target.value }))} />
-              <span className="field-hint">페이지 요청 사이 대기 시간(초)입니다. 차단 회피 및 서버 부하 제어에 사용됩니다.</span>
+              <input type="number" step="0.1" min="0.5" value={sourceForm.requestDelaySeconds} onChange={(event) => setSourceForm((prev) => ({ ...prev, requestDelaySeconds: event.target.value }))} />
+              <span className="field-hint">페이지 요청 사이 대기 시간(초)입니다. 상대 서버에 부담을 주지 않도록 0.5초 이상이어야 합니다.</span>
             </label>
             <label className="filter-field">maxDepth
               <input type="number" min="1" value={sourceForm.maxDepth} onChange={(event) => setSourceForm((prev) => ({ ...prev, maxDepth: event.target.value }))} />
@@ -1160,8 +1193,20 @@ export function PipelinePage({ notify, domainId = null }) {
             </label>
             <label className="filter-field">denyUrlPatterns (line-separated)
               <textarea rows={4} value={sourceForm.denyUrlPatternsText} onChange={(event) => setSourceForm((prev) => ({ ...prev, denyUrlPatternsText: event.target.value }))} />
-              <span className="field-hint">제외 URL 정규식 패턴입니다. 로그인/검색/태그/앵커 링크 등을 차단할 때 사용합니다.</span>
+              <span className="field-hint">받지 않을 경로입니다. 정규식이 아니라 `/ko/`처럼 경로에 들어 있는 글자로 적습니다.</span>
             </label>
+            <label className="filter-field">maxPages
+              <input type="number" min="1" max="300" value={sourceForm.maxPages} onChange={(event) => setSourceForm((prev) => ({ ...prev, maxPages: event.target.value }))} />
+              <span className="field-hint">받을 페이지 수의 상한입니다. 최대 300입니다.</span>
+            </label>
+            <div className="filter-field">
+              <div className="checkbox-row">
+                <label>
+                  <input type="checkbox" checked={sourceForm.collectionPermitted} onChange={(event) => setSourceForm((prev) => ({ ...prev, collectionPermitted: event.target.checked }))} required />
+                  이 문서의 사용 조건이 수집을 허용하는지 확인했습니다.
+                </label>
+              </div>
+            </div>
           </div>
           <div className="form-actions">
             <button type="submit" className="button button--primary">Save Source</button>

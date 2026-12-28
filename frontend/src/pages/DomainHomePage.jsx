@@ -374,17 +374,23 @@ export function DomainHomePage({ navigate, notify }) {
           <div className="domain-create-form__row">
             <label>
               <span>Query Lang</span>
-              <input
+              <select
                 value={form.primaryLanguage}
                 onChange={(event) => updateForm('primaryLanguage', event.target.value)}
-              />
+              >
+                <option value="ko">한국어</option>
+                <option value="en">영어</option>
+              </select>
             </label>
             <label>
               <span>Source Lang</span>
-              <input
+              <select
                 value={form.sourceLanguage}
                 onChange={(event) => updateForm('sourceLanguage', event.target.value)}
-              />
+              >
+                <option value="ko">한국어</option>
+                <option value="en">영어</option>
+              </select>
             </label>
           </div>
           <button type="submit" className="button button--primary" disabled={saving}>

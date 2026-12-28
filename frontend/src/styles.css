@@ -8609,6 +8609,7 @@ option {
 }
 
 .domain-create-form input,
+.domain-create-form select,
 .domain-create-form textarea,
 .prompt-editor__version input,
 .prompt-editor__textarea {
@@ -8620,6 +8621,7 @@ option {
 }
 
 .domain-create-form input,
+.domain-create-form select,
 .prompt-editor__version input {
   min-height: 38px;
   padding: 8px 10px;
