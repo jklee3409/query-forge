@@ -48,6 +48,7 @@ const MULTI_SOURCE_ANCHOR_RELATION_LABELS = {
 
 const MULTI_SOURCE_ANCHOR_ACTIVE_STATUSES = new Set(['running'])
 
+const RETRYABLE_RUN_STATUSES = ['failed', 'cancelled']
 const EMPTY_QUICK_SOURCE = { url: '', denyUrlPatternsText: '', maxPages: 300, collectionPermitted: false }
 
 function formatInteger(value) {
@@ -747,6 +748,20 @@ export function PipelinePage({ notify, domainId = null }) {
     }
   }
 
+  const retryRun = async (run) => {
+    setBusyRunType(run.runType)
+    try {
+      await requestJson(`/api/admin/pipeline/runs/${run.runId}/retry`, { method: 'POST' })
+      setRunPage(0)
+      await Promise.all([loadSummary(), loadRuns(0)])
+      notify('다시 실행합니다. 등록한 사이트는 받아 둔 페이지부터 이어서 수집합니다.')
+    } catch (error) {
+      notify(error.message, 'error')
+    } finally {
+      setBusyRunType('')
+    }
+  }
+
   const submitSourceForm = async (event) => {
     event.preventDefault()
     try {
@@ -1223,7 +1238,7 @@ export function PipelinePage({ notify, domainId = null }) {
         <div className="table-wrap">
           <table className="data-table">
             <thead>
-              <tr><th>실행 ID</th><th>실행 유형</th><th>시작</th><th>종료</th><th>상태</th><th>처리 건수</th><th>오류</th></tr>
+              <tr><th>실행 ID</th><th>실행 유형</th><th>시작</th><th>종료</th><th>상태</th><th>처리 건수</th><th>오류</th><th>작업</th></tr>
             </thead>
             <tbody>
               {runs.map((run) => {
@@ -1238,6 +1253,11 @@ export function PipelinePage({ notify, domainId = null }) {
                     <td><StatusBadge value={run.runStatus} /></td>
                     <td>{processed}</td>
                     <td>{run.errorMessage ? <StatusBadge value="failed" label="있음" /> : <StatusBadge value="success" label="없음" />}</td>
+                    <td>
+                      {RETRYABLE_RUN_STATUSES.includes(run.runStatus) && (
+                        <button type="button" className="button" disabled={Boolean(busyRunType)} onClick={() => retryRun(run)}>다시 시도</button>
+                      )}
+                    </td>
                   </tr>
                 )
               })}
