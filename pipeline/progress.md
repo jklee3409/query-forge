@@ -1,5 +1,13 @@
 # progress.md
 
+## [2026-12-28] 등록한 사이트의 색인, 이어받기, 반복 문구 제거
+
+- `embed-domain-chunks`는 한 도메인에서 색인되지 않았거나 내용이 바뀐 청크만 처리한다. 배치마다 저장해 끊겨도 남은 청크부터 이어 간다. `common/embedding_worker.py`는 질문 임베딩 요청을 계속 받는 프로세스다.
+- 등록한 사이트의 용어는 저장하지 않는다. 용어는 도메인을 구분하지 않고 저장돼, 이름이 같으면 기존 도메인의 용어가 새 사이트 것으로 바뀌었다. 테스트로 재현한 뒤 막았다. 용어를 도메인별로 나누려면 스키마를 바꿔야 한다.
+- 등록한 사이트에서 80% 이상의 페이지에 나오는 문구를 뺀다(20쪽 이상일 때). FastAPI 문서 153쪽에서 4개가 빠졌고, 안내문이 든 청크는 152개에서 0개가 됐다.
+- `collect-docs --resume-from`은 24시간 안에 받아 둔 페이지를 다시 요청하지 않는다. robots.txt의 주소, 응답, 규칙, `Content-Signal`을 실행 결과에 남기고 `ai-input=no`면 수집하지 않는다.
+- `test_document_collection` 30건, `test_repeated_text`와 `test_general_html` 11건, `test_domain_chunk_embedding`, `test_embedding_worker`, `test_corpus_import`를 통과했다. 기존 원본의 문서 ID, 섹션, 청크, 용어, 링크는 전과 같다.
+
 ## [2026-12-28] 등록한 문서 사이트의 수집과 본문 추출
 
 - 모든 수집에서 내부망 주소와 그쪽으로 가는 redirect를 막고 응답 크기와 시간을 제한한다. 화면에서 등록한 사이트에는 robots.txt, sitemap, 페이지 상한, 언어 확인과 일반 본문 추출을 적용한다. 저장소의 등록 정보는 주소 정리, 문서 ID, 추출, 용어 규칙이 그대로다.

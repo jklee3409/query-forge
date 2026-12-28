@@ -12,4 +12,7 @@ Focused Python unit tests for pipeline runtime helpers, evaluation logic, LLM cl
 - `test_eval_dataset_commands.py` checks that `build-eval-dataset` and `import-eval-jsonl` delete no evaluation samples. The import cases run against a PostgreSQL container.
 - `test_document_collection.py` runs the collector against a local HTTP site: blocked addresses, redirects, robots.txt, sitemap, page limit, and URL handling.
 - `test_general_html.py` covers main-content extraction for registered sites and checks that existing HTML shapes keep their sections and chunks.
+- `test_repeated_text.py` covers removal of site-wide repeated text and checks that existing sources are not touched.
+- `test_domain_chunk_embedding.py` covers embedding only missing or changed chunks of one domain and continuing after an interruption.
+- `test_embedding_worker.py` runs the query embedding process with a fake model: responses, errors, idle exit, and exit on closed stdin.
 - `test_answer_retrieval_context.py` covers exact run reuse, Java chunk ordering, missing and malformed artifacts, identity mismatches, and the answer CLI failure payload.

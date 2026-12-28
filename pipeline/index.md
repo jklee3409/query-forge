@@ -18,6 +18,9 @@ Python pipeline for data processing, synthetic query generation, quality gating,
 - `eval/retrieval_eval_compare.py`: Phase 8C/8D legacy vs Java-backed retrieval comparison runner, report contract, and Phase 9 readiness criteria
 - `common/*`: shared config, experiment run, llm, embedding, and utility modules
 - `cli.py`: pipeline command entrypoint
+- `common/embedding_worker.py`: long-running query embedding process started by the backend; exits when its stdin closes or after an idle period
+- `memory/materialize_chunk_embeddings.py`: chunk vectors for an experiment (`materialize-chunk-embeddings`) or for one domain (`embed-domain-chunks`)
+- `preprocess/repeated_text.py`: removes text repeated on most pages of a registered site
 - `collectors/guarded_fetch.py`: public-address check with pinned connections, redirect re-check, response limits, and robots.txt rules
 - `collectors/spring_docs_collector.py`: collects tracked source presets and sites registered in the Admin console. `collection_profile: general` turns on robots, sitemap, page limit, and language filtering
 - `preprocess/general_html.py`: main-content extraction for `general` sources. Tracked sources keep their existing extraction

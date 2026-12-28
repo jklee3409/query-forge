@@ -75,7 +75,9 @@ Base path: `/api/admin/corpus`
 | `maxPages` | 1–300, 기본 300 |
 | `requestDelaySeconds` | 0.5 이상, 기본 1.0 |
 
-등록 정보는 `data/sources/`에 저장한다(`QUERY_FORGE_REGISTERED_SOURCE_DIR`로 바꾼다). `configs/app/sources/`에 있는 ID는 쓸 수 없다. 이렇게 등록한 사이트는 수집할 때 robots.txt와 페이지 상한을 지키고, 상한에 닿으면 실행 결과의 `stopped_sources`에 남긴다.
+등록 정보는 `data/sources/`에 저장한다(`QUERY_FORGE_REGISTERED_SOURCE_DIR`로 바꾼다). `configs/app/sources/`에 있는 ID는 쓸 수 없다. 이렇게 등록한 사이트는 수집할 때 robots.txt와 페이지 상한을 지키고, 상한에 닿으면 실행 결과의 `stopped_sources`에 남긴다. 확인한 robots.txt의 주소, 응답 상태, 규칙, `Content-Signal`은 `sources[].robots`에 남고, `ai-input=no`면 `ai_input_disallowed`로 멈춘다.
+
+`POST /api/admin/pipeline/full-ingest`에 `domainId`를 주고 등록한 사이트를 실행하면 적재한 뒤 그 도메인의 청크를 색인하고, 채팅 설정이 없는 도메인이면 의미 검색을 켠다. 용어 추출은 하지 않는다. 실패하거나 취소된 실행은 `POST /api/admin/pipeline/runs/{runId}/retry`로 다시 시도한다. 24시간 안에 받아 둔 페이지는 다시 요청하지 않는다.
 
 - `PATCH /glossary/{termId}`: term 정책/설명 수정
 - `POST /glossary/{termId}/aliases`: alias 생성
