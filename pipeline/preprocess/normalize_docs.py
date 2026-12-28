@@ -11,6 +11,11 @@ from typing import Any
 
 from bs4 import BeautifulSoup, NavigableString, Tag
 
+try:
+    from preprocess.general_html import extract_general_article
+except ModuleNotFoundError:
+    from pipeline.preprocess.general_html import extract_general_article
+
 
 LOGGER = logging.getLogger(__name__)
 SECTION_CLASS_RE = re.compile(r"^sect[1-6]$")
@@ -326,7 +331,14 @@ def extract_article(html: str) -> Tag | None:
 
 
 def normalize_document(raw_record: dict[str, Any]) -> list[dict[str, Any]]:
-    article = extract_article(raw_record["html"])
+    metadata = raw_record.get("metadata") or {}
+    if metadata.get("collection_profile") == "general":
+        extracted = extract_general_article(raw_record["html"])
+        article = extracted[0] if extracted else None
+        if extracted:
+            raw_record["metadata"] = {**metadata, "content_origin": extracted[1]}
+    else:
+        article = extract_article(raw_record["html"])
     if article is None:
         LOGGER.warning("No parseable content container found for %s", raw_record["source_url"])
         return []
@@ -430,6 +442,7 @@ def normalize_documents(
 
     processed_sections = 0
     processed_documents = 0
+    content_origins: dict[str, int] = {}
     started_at = time.monotonic()
     example_raw: dict[str, Any] | None = None
     example_processed: dict[str, Any] | None = None
@@ -449,6 +462,9 @@ def normalize_documents(
             }
             normalized_sections = normalize_document(raw_record)
             processed_documents += 1
+            content_origin = (raw_record.get("metadata") or {}).get("content_origin")
+            if content_origin:
+                content_origins[content_origin] = content_origins.get(content_origin, 0) + 1
 
             for section in normalized_sections:
                 sink.write(json.dumps(section, ensure_ascii=False) + "\n")
@@ -473,6 +489,7 @@ def normalize_documents(
         "output_path": str(output_path),
         "documents_processed": processed_documents,
         "sections_written": processed_sections,
+        "content_origins": content_origins,
         "elapsed_seconds": round(time.monotonic() - started_at, 2),
     }
 

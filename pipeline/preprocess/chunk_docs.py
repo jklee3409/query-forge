@@ -1361,6 +1361,8 @@ def extract_glossary_terms(
             source_product = section.get("product")
             cleaned_text = str(section.get("cleaned_text", ""))
             structural_blocks = section.get("structural_blocks", [])
+            # 화면에서 등록한 사이트에는 Spring 제품명, 설정 키, Maven 좌표 규칙을 쓰지 않는다.
+            use_spring_rules = (section.get("metadata") or {}).get("collection_profile") != "general"
             search_spaces = [cleaned_text]
             search_spaces.extend(
                 str(block.get("text", ""))
@@ -1368,7 +1370,7 @@ def extract_glossary_terms(
                 if str(block.get("text", "")).strip()
             )
 
-            for product_term in settings.spring_products:
+            for product_term in settings.spring_products if use_spring_rules else ():
                 aliases = [product_term.canonical_form, *product_term.aliases]
                 if any(re.search(rf"\b{re.escape(alias)}\b", cleaned_text, re.IGNORECASE) for alias in aliases):
                     add_glossary_candidate(
@@ -1395,7 +1397,7 @@ def extract_glossary_terms(
                         keep_in_english=True,
                     )
 
-                for config_key in CONFIG_KEY_RE.findall(text):
+                for config_key in CONFIG_KEY_RE.findall(text) if use_spring_rules else ():
                     add_glossary_candidate(
                         candidates,
                         term_type="config_key",
@@ -1407,7 +1409,7 @@ def extract_glossary_terms(
                         keep_in_english=True,
                     )
 
-                for dependency in MAVEN_COORD_RE.findall(text):
+                for dependency in MAVEN_COORD_RE.findall(text) if use_spring_rules else ():
                     add_glossary_candidate(
                         candidates,
                         term_type="dependency_artifact",
@@ -1419,7 +1421,7 @@ def extract_glossary_terms(
                         keep_in_english=True,
                     )
 
-                for starter in STARTER_RE.findall(text):
+                for starter in STARTER_RE.findall(text) if use_spring_rules else ():
                     add_glossary_candidate(
                         candidates,
                         term_type="dependency_artifact",
