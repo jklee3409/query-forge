@@ -19,6 +19,10 @@ FIXTURE_DIR = Path(__file__).resolve().parent / "fixtures" / "corpus_small"
 MIGRATION_DIR = REPO_ROOT / "backend" / "src" / "main" / "resources" / "db" / "migration"
 
 
+def migration_version(path: Path) -> int:
+    return int(path.name[1:].split("__", 1)[0])
+
+
 class CorpusImportIntegrationTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -60,7 +64,7 @@ class CorpusImportIntegrationTest(unittest.TestCase):
             autocommit=True,
         ) as connection:
             with connection.cursor() as cursor:
-                for migration in sorted(MIGRATION_DIR.glob("V*.sql")):
+                for migration in sorted(MIGRATION_DIR.glob("V*.sql"), key=migration_version):
                     cursor.execute(migration.read_text(encoding="utf-8"))
 
     def setUp(self) -> None:
