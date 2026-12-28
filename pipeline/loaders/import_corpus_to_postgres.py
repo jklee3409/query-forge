@@ -55,7 +55,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--db-name", default=db_defaults["db_name"])
     parser.add_argument("--db-user", default=db_defaults["db_user"])
     parser.add_argument("--db-password", default=db_defaults["db_password"])
-    parser.add_argument("--source-config-dir", default="configs/app/sources")
+    parser.add_argument("--source-config-dir", action="append", default=None)
     parser.add_argument("--raw-input", default="data/raw/spring_docs_raw.jsonl")
     parser.add_argument("--sections-input", default="data/processed/spring_docs_sections.jsonl")
     parser.add_argument("--chunks-input", default="data/processed/chunks.jsonl")

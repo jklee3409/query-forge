@@ -6,8 +6,10 @@ import json
 import logging
 import re
 import time
-from collections import deque
-from dataclasses import dataclass
+import warnings
+from collections import Counter, deque
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable
@@ -15,9 +17,28 @@ from urllib.parse import urljoin, urlparse, urlunparse
 
 import requests
 import yaml
-from bs4 import BeautifulSoup
-from requests.adapters import HTTPAdapter
-from urllib3.util.retry import Retry
+from bs4 import BeautifulSoup, XMLParsedAsHTMLWarning
+from urllib3.exceptions import LocationParseError
+from urllib3.util import parse_url
+
+try:
+    from collectors.guarded_fetch import (
+        AddressCheck,
+        FetchedPage,
+        FetchRejectedError,
+        PageFetcher,
+        RobotsRules,
+        is_public_address,
+    )
+except ModuleNotFoundError:
+    from pipeline.collectors.guarded_fetch import (
+        AddressCheck,
+        FetchedPage,
+        FetchRejectedError,
+        PageFetcher,
+        RobotsRules,
+        is_public_address,
+    )
 
 
 LOGGER = logging.getLogger(__name__)
@@ -38,6 +59,32 @@ SKIP_SUFFIXES = (
     ".txt",
     ".xml",
 )
+GENERAL_SKIP_SUFFIXES = SKIP_SUFFIXES + (
+    ".gz",
+    ".tar",
+    ".tgz",
+    ".whl",
+    ".exe",
+    ".dmg",
+    ".json",
+    ".yaml",
+    ".yml",
+    ".csv",
+    ".webp",
+    ".avif",
+    ".mp3",
+    ".mp4",
+    ".webm",
+    ".woff",
+    ".woff2",
+    ".ttf",
+)
+GENERAL_PROFILE = "general"
+# 앞 폴더는 git이 추적하는 연구용 문서, 뒤 폴더는 화면에서 등록한 사이트다.
+DEFAULT_SOURCE_DIRS = ("configs/app/sources", "data/sources")
+DEFAULT_MAX_PAGES = 300
+MIN_REQUEST_DELAY_SECONDS = 0.5
+MAX_SITEMAP_FILES = 5
 VERSION_SEGMENT_RE = re.compile(r"^\d+(?:\.\d+)*(?:[-.][A-Za-z0-9]+)?$")
 
 
@@ -52,6 +99,31 @@ class SourceConfig:
     max_depth: int = 8
     enabled: bool = True
     metadata: dict[str, Any] | None = None
+    # general은 화면에서 등록한 사이트에 쓴다. 비어 있으면 기존 문서의 주소와 ID 규칙을 그대로 따른다.
+    collection_profile: str | None = None
+    max_pages: int | None = None
+    language: str | None = None
+
+    @property
+    def is_general(self) -> bool:
+        return self.collection_profile == GENERAL_PROFILE
+
+
+@dataclass(slots=True)
+class SourceProgress:
+    pages_requested: int = 0
+    records_written: int = 0
+    fetch_failures: int = 0
+    skipped: dict[str, set[str]] = field(default_factory=dict)
+    pages_left: set[str] = field(default_factory=set)
+    stopped_reason: str | None = None
+    robots: dict[str, RobotsRules] = field(default_factory=dict)
+
+    def skip(self, reason: str, url: str) -> None:
+        self.skipped.setdefault(reason, set()).add(url)
+
+    def skipped_counts(self) -> dict[str, int]:
+        return {reason: len(urls) for reason, urls in sorted(self.skipped.items())}
 
 
 def configure_logging(level: str) -> None:
@@ -59,30 +131,6 @@ def configure_logging(level: str) -> None:
         level=getattr(logging, level.upper(), logging.INFO),
         format="%(asctime)s %(levelname)s %(name)s - %(message)s",
     )
-
-
-def build_session() -> requests.Session:
-    retry = Retry(
-        total=3,
-        backoff_factor=0.5,
-        status_forcelist=(429, 500, 502, 503, 504),
-        allowed_methods=("GET", "HEAD"),
-        raise_on_status=False,
-    )
-    adapter = HTTPAdapter(max_retries=retry)
-
-    session = requests.Session()
-    session.headers.update(
-        {
-            "User-Agent": (
-                "QueryForgeCollector/0.1 "
-                "(research indexing for official Spring docs)"
-            )
-        }
-    )
-    session.mount("http://", adapter)
-    session.mount("https://", adapter)
-    return session
 
 
 def normalize_url(url: str, base_url: str | None = None) -> str:
@@ -93,6 +141,23 @@ def normalize_url(url: str, base_url: str | None = None) -> str:
         path = f"{path}index.html"
     normalized = parsed._replace(path=path, params="", query="", fragment="")
     return urlunparse(normalized)
+
+
+def normalize_page_url(url: str, base_url: str | None = None) -> str:
+    """서버가 준 주소를 그대로 쓰되 같은 페이지가 다른 주소로 보이지 않게 맞춘다."""
+    resolved = urljoin(base_url, url) if base_url else url
+    # 점을 %2e로 적어 허용 범위 밖으로 나가는 주소도 점으로 바꿔 함께 정리한다.
+    parsed = parse_url(re.sub(r"%2e", ".", resolved, flags=re.IGNORECASE))
+    scheme = (parsed.scheme or "").lower()
+    port = parsed.port
+    if (scheme, port) in {("http", 80), ("https", 443)}:
+        port = None
+    path = re.sub(r"/{2,}", "/", parsed.path or "/")
+    return parsed._replace(scheme=scheme, port=port, path=path, query=None, fragment=None).url
+
+
+def page_url(url: str, config: SourceConfig, base_url: str | None = None) -> str:
+    return normalize_page_url(url, base_url) if config.is_general else normalize_url(url, base_url)
 
 
 def normalize_prefix(url: str) -> str:
@@ -109,10 +174,21 @@ def stable_hash(value: str, prefix: str) -> str:
     return f"{prefix}_{digest[:16]}"
 
 
-def load_source_configs(config_dir: Path) -> list[SourceConfig]:
-    configs: list[SourceConfig] = []
+def source_directories(values: Sequence[str] | None) -> list[Path]:
+    return [Path(value) for value in values or DEFAULT_SOURCE_DIRS]
 
-    for path in sorted(config_dir.glob("*.yml")) + sorted(config_dir.glob("*.yaml")):
+
+def load_source_configs(config_dirs: Path | Sequence[Path]) -> list[SourceConfig]:
+    directories = [config_dirs] if isinstance(config_dirs, Path) else list(config_dirs)
+    configs: list[SourceConfig] = []
+    owners: dict[str, Path] = {}
+
+    paths = [
+        path
+        for directory in directories
+        for path in sorted(directory.glob("*.yml")) + sorted(directory.glob("*.yaml"))
+    ]
+    for path in paths:
         payload = yaml.safe_load(path.read_text(encoding="utf-8"))
         if not payload:
             continue
@@ -126,27 +202,47 @@ def load_source_configs(config_dir: Path) -> list[SourceConfig]:
             items = [payload]
 
         for item in items:
+            if owners.setdefault(item["source_id"], path.parent) != path.parent:
+                LOGGER.warning("먼저 읽은 폴더에 같은 source_id가 있어 건너뜁니다: %s (%s)", item["source_id"], path)
+                continue
+            profile = item.get("collection_profile")
+            if profile not in (None, GENERAL_PROFILE):
+                raise ValueError(f"Unknown collection_profile: {profile} ({path})")
+            is_general = profile == GENERAL_PROFILE
+            normalize = normalize_page_url if is_general else normalize_url
+            request_delay_seconds = float(item.get("request_delay_seconds", 0.2))
             config = SourceConfig(
                 source_id=item["source_id"],
                 product=item["product"],
-                start_urls=[normalize_url(url) for url in item["start_urls"]],
-                allow_prefixes=[normalize_prefix(url) for url in item["allow_prefixes"]],
+                start_urls=[normalize(url) for url in item["start_urls"]],
+                allow_prefixes=[
+                    normalize_prefix(normalize(url) if is_general else url)
+                    for url in item["allow_prefixes"]
+                ],
                 deny_url_patterns=item.get("deny_url_patterns", []),
-                request_delay_seconds=float(item.get("request_delay_seconds", 0.2)),
+                request_delay_seconds=(
+                    max(MIN_REQUEST_DELAY_SECONDS, request_delay_seconds) if is_general else request_delay_seconds
+                ),
                 max_depth=int(item.get("max_depth", 8)),
                 enabled=bool(item.get("enabled", True)),
                 metadata=item.get("metadata", {}),
+                collection_profile=profile,
+                max_pages=min(int(item.get("max_pages") or DEFAULT_MAX_PAGES), DEFAULT_MAX_PAGES) if is_general else None,
+                language=item.get("language"),
             )
             if config.enabled:
                 configs.append(config)
 
     if not configs:
-        raise FileNotFoundError(f"No source configs found under {config_dir}")
+        raise FileNotFoundError(f"No source configs found under {', '.join(map(str, directories))}")
 
     return configs
 
 
 def is_allowed_url(url: str, config: SourceConfig) -> bool:
+    if config.is_general:
+        return general_rejection_reason(url, config) is None
+
     lower_url = url.lower()
     if any(pattern.lower() in lower_url for pattern in config.deny_url_patterns):
         return False
@@ -176,7 +272,42 @@ def is_allowed_url(url: str, config: SourceConfig) -> bool:
     return True
 
 
-def extract_links(html: str, page_url: str, config: SourceConfig) -> list[str]:
+def general_rejection_reason(url: str, config: SourceConfig) -> str | None:
+    parsed = urlparse(url)
+    if parsed.scheme not in {"http", "https"}:
+        return "unsupported_scheme"
+    prefix = next(
+        (prefix for prefix in config.allow_prefixes if url.startswith(prefix) or f"{url}/" == prefix),
+        None,
+    )
+    if prefix is None:
+        return "out_of_scope"
+    path = parsed.path.lower()
+    if any(pattern.lower() in path for pattern in config.deny_url_patterns):
+        return "excluded_path"
+    if VERSION_SEGMENT_RE.match(url.removeprefix(prefix).split("/", 1)[0]):
+        return "other_version"
+    if path.endswith(GENERAL_SKIP_SUFFIXES):
+        return "unsupported_file"
+    return None
+
+
+def redirect_rejection_reason(url: str, config: SourceConfig) -> str | None:
+    if config.is_general:
+        try:
+            reason = general_rejection_reason(normalize_page_url(url), config)
+        except LocationParseError:
+            return "invalid_url"
+        return "redirect_out_of_scope" if reason == "out_of_scope" else reason
+    return None if is_allowed_url(normalize_url(url), config) else "redirect_out_of_scope"
+
+
+def extract_links(
+    html: str,
+    base_url: str,
+    config: SourceConfig,
+    progress: SourceProgress | None = None,
+) -> list[str]:
     soup = BeautifulSoup(html, "html.parser")
     links: set[str] = set()
 
@@ -185,9 +316,18 @@ def extract_links(html: str, page_url: str, config: SourceConfig) -> list[str]:
         if not href or href.startswith(("#", "mailto:", "javascript:")):
             continue
 
-        normalized = normalize_url(href, page_url)
+        try:
+            normalized = page_url(href, config, base_url)
+        except (LocationParseError, ValueError):
+            if not config.is_general:
+                raise
+            continue
         if is_allowed_url(normalized, config):
             links.add(normalized)
+        elif progress is not None and config.is_general:
+            reason = general_rejection_reason(normalized, config)
+            if reason in {"excluded_path", "other_version"}:
+                progress.skip(reason, normalized)
 
     return sorted(links)
 
@@ -208,11 +348,14 @@ def extract_page_metadata(
     generator_meta = soup.select_one('meta[name="generator"]')
     title_node = soup.select_one("h1.page") or soup.select_one("title")
 
-    canonical_url = normalize_url(
-        canonical_link["href"], response_url
-    ) if canonical_link and canonical_link.get("href") else normalize_url(response_url)
-    versioned_url = normalize_url(
-        versioned_meta["content"], response_url
+    canonical_url = page_url(
+        canonical_link["href"], config, response_url
+    ) if canonical_link and canonical_link.get("href") else page_url(response_url, config)
+    if config.is_general and not is_allowed_url(canonical_url, config):
+        # 다른 사이트나 허용 범위 밖을 대표 주소로 적은 페이지는 실제로 받은 주소를 쓴다.
+        canonical_url = page_url(response_url, config)
+    versioned_url = page_url(
+        versioned_meta["content"], config, response_url
     ) if versioned_meta and versioned_meta.get("content") else canonical_url
     title = title_node.get_text(" ", strip=True) if title_node else canonical_url
     version = version_meta["content"].strip() if version_meta and version_meta.get("content") else None
@@ -241,16 +384,120 @@ def extract_page_metadata(
             "discovered_from": parent_url,
             "response_url": response_url,
             **(config.metadata or {}),
+            **({"collection_profile": config.collection_profile} if config.is_general else {}),
         },
     }
 
 
+def origin_of(url: str) -> str:
+    parsed = urlparse(url)
+    return f"{parsed.scheme}://{parsed.netloc}"
+
+
+def leaves_host(url: str) -> Callable[[str], str | None]:
+    host = urlparse(url).hostname
+    return lambda target: None if urlparse(target).hostname == host else "redirect_out_of_scope"
+
+
+def load_robots(fetcher: PageFetcher, url: str, config: SourceConfig) -> RobotsRules | None:
+    """robots.txt가 없으면 모두 허용한다. 확인하지 못하면 None을 돌려주고 수집하지 않는다."""
+    robots_url = f"{origin_of(url)}/robots.txt"
+    try:
+        page = fetcher.fetch(
+            robots_url,
+            delay_seconds=config.request_delay_seconds,
+            allow_redirect=leaves_host(robots_url),
+            accept_types=("",),
+        )
+    except (requests.RequestException, FetchRejectedError) as exception:
+        LOGGER.warning("[collect] robots.txt를 확인하지 못했습니다: %s (%s)", robots_url, exception)
+        return None
+    if page.status in {401, 403, 429} or page.status >= 500:
+        LOGGER.warning("[collect] robots.txt를 확인하지 못했습니다: %s (HTTP %s)", robots_url, page.status)
+        return None
+    return RobotsRules.allow_all() if page.status >= 400 else RobotsRules.parse(page.text)
+
+
+def sitemap_urls(fetcher: PageFetcher, url: str, config: SourceConfig, robots: RobotsRules) -> list[str]:
+    host = urlparse(url).hostname
+    pending = deque(
+        [sitemap for sitemap in robots.sitemaps if urlparse(sitemap).hostname == host]
+        or [f"{origin_of(url)}/sitemap.xml"]
+    )
+    found: dict[str, None] = {}
+    seen: set[str] = set()
+    while pending and len(seen) < MAX_SITEMAP_FILES:
+        sitemap = pending.popleft()
+        if sitemap in seen:
+            continue
+        seen.add(sitemap)
+        try:
+            page = fetcher.fetch(
+                sitemap,
+                delay_seconds=request_delay(config, robots),
+                allow_redirect=leaves_host(sitemap),
+                accept_types=("xml", "text/plain"),
+            )
+        except (requests.RequestException, FetchRejectedError) as exception:
+            LOGGER.info("[collect] sitemap 없이 링크만 따라갑니다: %s (%s)", sitemap, exception)
+            continue
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", XMLParsedAsHTMLWarning)
+            locations = BeautifulSoup(page.text, "html.parser").find_all("loc")
+        for node in locations:
+            try:
+                target = normalize_page_url(node.get_text(strip=True))
+            except (LocationParseError, ValueError):
+                continue
+            if urlparse(target).path.lower().endswith(".xml"):
+                if urlparse(target).hostname == host:
+                    pending.append(target)
+            elif is_allowed_url(target, config):
+                found[target] = None
+    return list(found)
+
+
+def request_delay(config: SourceConfig, robots: RobotsRules) -> float:
+    return max(config.request_delay_seconds, robots.crawl_delay or 0.0)
+
+
+def is_other_language(html_language: str, config: SourceConfig) -> bool:
+    if not config.language or not html_language:
+        return False
+    return re.split(r"[-_]", html_language.strip().lower())[0] != config.language.lower()
+
+
+def fetch_page(
+    fetcher: PageFetcher,
+    url: str,
+    config: SourceConfig,
+    progress: SourceProgress,
+    delay_seconds: float,
+) -> FetchedPage:
+    def allow_redirect(target: str) -> str | None:
+        reason = redirect_rejection_reason(target, config)
+        if reason is None and config.is_general:
+            # 허용 범위가 여러 호스트일 수 있다. 확인한 robots.txt가 없는 호스트로는 옮겨 가지 않는다.
+            robots = progress.robots.get(origin_of(page_url(target, config)))
+            if robots is None:
+                return "robots_unchecked_redirect"
+            if not robots.allows(target):
+                return "robots_disallowed"
+        return reason
+
+    page = fetcher.fetch(url, delay_seconds=delay_seconds, allow_redirect=allow_redirect)
+    if page.status >= 400:
+        raise requests.HTTPError(f"HTTP {page.status} for url: {page.url}")
+    return page
+
+
 def collect_documents(
-    config_dir: Path,
+    config_dir: Path | Sequence[Path],
     output_path: Path,
     limit: int | None = None,
     source_ids: set[str] | None = None,
     show_examples: bool = False,
+    address_check: AddressCheck = is_public_address,
 ) -> dict[str, Any]:
     configs = load_source_configs(config_dir)
     if source_ids:
@@ -259,7 +506,8 @@ def collect_documents(
             raise ValueError(f"No matching source_ids found: {sorted(source_ids)}")
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    session = build_session()
+    fetcher = PageFetcher(address_check)
+    progress_by_source = {config.source_id: SourceProgress() for config in configs}
 
     queue: deque[tuple[SourceConfig, str, int, str | None]] = deque()
     for config in configs:
@@ -279,7 +527,39 @@ def collect_documents(
             config, url, depth, parent_url = queue.popleft()
             if url in visited_urls:
                 continue
+            progress = progress_by_source[config.source_id]
+            delay_seconds = config.request_delay_seconds
+
+            if config.is_general:
+                if progress.stopped_reason is None and progress.pages_requested >= config.max_pages:
+                    progress.stopped_reason = "max_pages"
+                    LOGGER.warning(
+                        "[collect] 페이지 상한에 닿아 멈춥니다: source=%s max_pages=%s",
+                        config.source_id,
+                        config.max_pages,
+                    )
+                if progress.stopped_reason is not None:
+                    progress.pages_left.add(url)
+                    continue
+                origin = origin_of(url)
+                if origin not in progress.robots:
+                    robots = load_robots(fetcher, url, config)
+                    if robots is None:
+                        progress.stopped_reason = "robots_unavailable"
+                        progress.pages_left.add(url)
+                        continue
+                    progress.robots[origin] = robots
+                    for target in sitemap_urls(fetcher, url, config, robots):
+                        queue.append((config, target, 1, f"{origin}/sitemap.xml"))
+                robots = progress.robots[origin]
+                if not robots.allows(url):
+                    visited_urls.add(url)
+                    progress.skip("robots_disallowed", url)
+                    LOGGER.info("[collect] robots.txt가 금지한 주소입니다: %s", url)
+                    continue
+                delay_seconds = request_delay(config, robots)
             visited_urls.add(url)
+            progress.pages_requested += 1
 
             LOGGER.info(
                 "[collect] source=%s depth=%s queued=%s visited=%s written=%s url=%s",
@@ -291,10 +571,20 @@ def collect_documents(
                 url,
             )
             try:
-                response = session.get(url, timeout=(10, 30))
-                response.raise_for_status()
+                page = fetch_page(fetcher, url, config, progress, delay_seconds)
+            except FetchRejectedError as exception:
+                progress.skip(exception.reason, url)
+                LOGGER.warning(
+                    "[collect] skipped source=%s reason=%s url=%s detail=%s",
+                    config.source_id,
+                    exception.reason,
+                    url,
+                    exception,
+                )
+                continue
             except requests.RequestException as exception:
                 fetch_failures += 1
+                progress.fetch_failures += 1
                 LOGGER.warning(
                     "[collect] skipping fetch failure source=%s depth=%s url=%s error=%s",
                     config.source_id,
@@ -302,45 +592,45 @@ def collect_documents(
                     url,
                     exception,
                 )
-                time.sleep(config.request_delay_seconds)
                 continue
 
-            content_type = response.headers.get("content-type", "")
-            if "html" not in content_type:
-                LOGGER.debug("Skipping non-HTML response %s (%s)", url, content_type)
-                continue
-
-            response.encoding = response.apparent_encoding or response.encoding or "utf-8"
-            html = response.text
+            html = page.text
+            if config.is_general:
+                visited_urls.add(page_url(page.url, config))
             record = extract_page_metadata(
                 html=html,
                 requested_url=url,
-                response_url=response.url,
+                response_url=page.url,
                 config=config,
                 depth=depth,
                 parent_url=parent_url,
             )
+            if config.is_general and is_other_language(record["language_code"], config):
+                progress.skip("other_language", url)
+                LOGGER.info("[collect] 등록한 언어와 다른 페이지입니다: %s (%s)", url, record["language_code"])
+                continue
 
-            links = extract_links(html, response.url, config)
+            links = extract_links(html, page.url, config, progress)
             if depth < config.max_depth:
                 for link in links:
                     if link not in visited_urls:
-                        queue.append((config, link, depth + 1, response.url))
+                        queue.append((config, link, depth + 1, page.url))
 
             if record["content_hash"] in seen_content_hashes:
                 LOGGER.debug("Skipping duplicate content for %s", url)
-                time.sleep(config.request_delay_seconds)
+                progress.skip("duplicate", url)
                 continue
 
             if record["document_id"] in seen_document_ids:
                 LOGGER.debug("Skipping duplicate document id for %s", url)
-                time.sleep(config.request_delay_seconds)
+                progress.skip("duplicate", url)
                 continue
 
             seen_content_hashes.add(record["content_hash"])
             seen_document_ids.add(record["document_id"])
             sink.write(json.dumps(record, ensure_ascii=False) + "\n")
             records_written += 1
+            progress.records_written += 1
             example_record = example_record or record
             elapsed_seconds = max(time.monotonic() - started_at, 1e-6)
             docs_per_minute = records_written / elapsed_seconds * 60.0
@@ -354,9 +644,10 @@ def collect_documents(
                 record.get("title") or "",
             )
 
-            time.sleep(config.request_delay_seconds)
-
     total_elapsed_seconds = max(time.monotonic() - started_at, 1e-6)
+    skipped: Counter[str] = Counter()
+    for progress in progress_by_source.values():
+        skipped.update(progress.skipped_counts())
     summary = {
         "output_path": str(output_path),
         "records_written": records_written,
@@ -365,6 +656,24 @@ def collect_documents(
         "source_count": len(configs),
         "elapsed_seconds": round(total_elapsed_seconds, 2),
         "records_per_minute": round(records_written / total_elapsed_seconds * 60.0, 2),
+        "skipped": dict(sorted(skipped.items())),
+        "sources": [
+            {
+                "source_id": source_id,
+                "pages_requested": progress.pages_requested,
+                "records_written": progress.records_written,
+                "fetch_failures": progress.fetch_failures,
+                "skipped": progress.skipped_counts(),
+                "stopped_reason": progress.stopped_reason,
+                "pages_left": len(progress.pages_left - visited_urls),
+            }
+            for source_id, progress in progress_by_source.items()
+        ],
+        "stopped_sources": sorted(
+            f"{source_id}:{progress.stopped_reason}"
+            for source_id, progress in progress_by_source.items()
+            if progress.stopped_reason
+        ),
     }
 
     if show_examples and example_record:
@@ -380,11 +689,12 @@ def collect_documents(
 
 
 def build_arg_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Collect official Spring reference HTML pages.")
+    parser = argparse.ArgumentParser(description="Collect documentation HTML pages.")
     parser.add_argument(
         "--config-dir",
-        default="configs/app/sources",
-        help="Directory containing source YAML files.",
+        action="append",
+        default=None,
+        help="Directory containing source YAML files. Can be passed multiple times.",
     )
     parser.add_argument(
         "--output",
@@ -422,7 +732,7 @@ def main(argv: list[str] | None = None) -> int:
     configure_logging(args.log_level)
 
     summary = collect_documents(
-        config_dir=Path(args.config_dir),
+        config_dir=source_directories(args.config_dir),
         output_path=Path(args.output),
         limit=args.limit,
         source_ids=set(args.source_id) if args.source_id else None,

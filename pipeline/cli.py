@@ -6,7 +6,7 @@ import logging
 import sys
 from pathlib import Path
 
-from collectors.spring_docs_collector import collect_documents
+from collectors.spring_docs_collector import collect_documents, source_directories
 from datasets.import_eval_jsonl import run_eval_jsonl_import
 from eval.answer_eval import run_answer_eval_from_env
 from eval.retrieval_context import RetrievalContextError
@@ -61,7 +61,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     collect = subparsers.add_parser("collect-docs")
     collect.add_argument("--experiment", default="scaffold")
-    collect.add_argument("--config-dir", default="configs/app/sources")
+    collect.add_argument("--config-dir", action="append", default=None)
     collect.add_argument("--output", default="data/raw/spring_docs_raw.jsonl")
     collect.add_argument("--limit", type=int, default=None)
     collect.add_argument("--source-id", action="append", default=None)
@@ -116,7 +116,7 @@ def build_parser() -> argparse.ArgumentParser:
     import_corpus.add_argument("--db-name", default="query_forge")
     import_corpus.add_argument("--db-user", default="query_forge")
     import_corpus.add_argument("--db-password", default="query_forge")
-    import_corpus.add_argument("--source-config-dir", default="configs/app/sources")
+    import_corpus.add_argument("--source-config-dir", action="append", default=None)
     import_corpus.add_argument("--raw-input", default="data/raw/spring_docs_raw.jsonl")
     import_corpus.add_argument("--sections-input", default="data/processed/spring_docs_sections.jsonl")
     import_corpus.add_argument("--chunks-input", default="data/processed/chunks.jsonl")
@@ -173,7 +173,7 @@ def main() -> int:
 
     if args.command == "collect-docs":
         summary = collect_documents(
-            config_dir=Path(args.config_dir),
+            config_dir=source_directories(args.config_dir),
             output_path=Path(args.output),
             limit=args.limit,
             source_ids=set(args.source_id) if args.source_id else None,

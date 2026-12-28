@@ -16,9 +16,9 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 try:
-    from collectors.spring_docs_collector import SourceConfig, load_source_configs
+    from collectors.spring_docs_collector import SourceConfig, load_source_configs, source_directories
 except ModuleNotFoundError:  # pragma: no cover - direct module execution fallback
-    from pipeline.collectors.spring_docs_collector import SourceConfig, load_source_configs
+    from pipeline.collectors.spring_docs_collector import SourceConfig, load_source_configs, source_directories
 
 
 LOGGER = logging.getLogger(__name__)
@@ -84,7 +84,7 @@ class ImportOptions:
     database: str
     user: str
     password: str
-    source_config_dir: Path
+    source_config_dir: Path | list[Path]
     raw_input_path: Path | None
     sections_input_path: Path
     chunks_input_path: Path
@@ -108,7 +108,7 @@ def build_options(args: Any) -> ImportOptions:
         database=args.db_name,
         user=args.db_user,
         password=args.db_password,
-        source_config_dir=Path(args.source_config_dir),
+        source_config_dir=source_directories(args.source_config_dir),
         raw_input_path=Path(args.raw_input) if args.raw_input else None,
         sections_input_path=Path(args.sections_input),
         chunks_input_path=Path(args.chunks_input),
@@ -176,7 +176,7 @@ def load_raw_documents(path: Path | None) -> dict[str, dict[str, Any]]:
     return {row["document_id"]: row for row in load_jsonl(path)}
 
 
-def load_sources(config_dir: Path, source_ids: set[str] | None = None) -> dict[str, SourceConfig]:
+def load_sources(config_dir: Path | list[Path], source_ids: set[str] | None = None) -> dict[str, SourceConfig]:
     configs = load_source_configs(config_dir)
     if source_ids:
         configs = [config for config in configs if config.source_id in source_ids]
@@ -218,7 +218,11 @@ def source_scope_json(options: ImportOptions) -> dict[str, Any]:
 def config_snapshot_json(options: ImportOptions) -> dict[str, Any]:
     return {
         "domain_id": options.domain_id,
-        "source_config_dir": str(options.source_config_dir),
+        "source_config_dir": (
+            str(options.source_config_dir)
+            if isinstance(options.source_config_dir, Path)
+            else [str(path) for path in options.source_config_dir]
+        ),
         "batch_size": options.batch_size,
         "dry_run": options.dry_run,
         "trigger_type": options.trigger_type,

@@ -61,6 +61,7 @@ temp/
 data/raw/*
 !data/raw/.gitkeep
 !data/raw/README.md
+data/sources/
 data/processed/*
 !data/processed/.gitkeep
 !data/processed/README.md
