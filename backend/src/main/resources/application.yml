@@ -71,6 +71,13 @@ query-forge:
   config-dir: ${QUERY_FORGE_CONFIG_DIR:../configs/app}
   prompt-root: ${PROMPT_ROOT:../configs/prompts}
   experiment-root: ${EXPERIMENT_ROOT:../configs/experiments}
+  embedding:
+    worker:
+      # false면 질문마다 Python을 새로 띄운다.
+      enabled: ${QUERY_FORGE_EMBEDDING_WORKER_ENABLED:true}
+      start-timeout: 120s
+      request-timeout: 30s
+      idle-timeout: ${QUERY_FORGE_EMBEDDING_WORKER_IDLE_TIMEOUT:10m}
   mcp:
     experiment-tools-enabled: ${QUERY_FORGE_MCP_EXPERIMENT_TOOLS_ENABLED:false}
   admin:

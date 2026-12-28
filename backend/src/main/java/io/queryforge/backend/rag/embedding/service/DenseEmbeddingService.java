@@ -59,17 +59,28 @@ public class DenseEmbeddingService {
     private final AdminPipelineProperties properties;
     private final ObjectMapper objectMapper;
     private final SpringAiEmbeddingGateway springAiEmbeddingGateway;
+    private final PythonEmbeddingWorker pythonEmbeddingWorker;
     private final Map<String, List<Double>> queryCache = new ConcurrentHashMap<>();
 
     @Autowired
     public DenseEmbeddingService(
             AdminPipelineProperties properties,
             ObjectMapper objectMapper,
-            SpringAiEmbeddingGateway springAiEmbeddingGateway
+            SpringAiEmbeddingGateway springAiEmbeddingGateway,
+            PythonEmbeddingWorker pythonEmbeddingWorker
     ) {
         this.properties = properties;
         this.objectMapper = objectMapper;
         this.springAiEmbeddingGateway = springAiEmbeddingGateway;
+        this.pythonEmbeddingWorker = pythonEmbeddingWorker;
+    }
+
+    public DenseEmbeddingService(
+            AdminPipelineProperties properties,
+            ObjectMapper objectMapper,
+            SpringAiEmbeddingGateway springAiEmbeddingGateway
+    ) {
+        this(properties, objectMapper, springAiEmbeddingGateway, null);
     }
 
     public DenseEmbeddingService(AdminPipelineProperties properties, ObjectMapper objectMapper) {
@@ -105,17 +116,17 @@ public class DenseEmbeddingService {
     }
 
     private List<Double> runPythonEmbedding(String query, String retrieverMode, String denseEmbeddingModel) {
-        Path repoRoot = resolveRepoRoot();
+        if (pythonEmbeddingWorker != null && pythonEmbeddingWorker.enabled()) {
+            return askPythonWorker(query, retrieverMode, denseEmbeddingModel);
+        }
         String encodedQuery = Base64.getEncoder().encodeToString(query.getBytes(StandardCharsets.UTF_8));
-        ProcessBuilder processBuilder = new ProcessBuilder(
-                properties.pythonCommand(),
+        ProcessBuilder processBuilder = pythonProcess(List.of(
                 "-c",
                 PYTHON_SCRIPT,
                 encodedQuery,
                 retrieverMode,
                 denseEmbeddingModel
-        ).directory(repoRoot.toFile()).redirectErrorStream(true);
-        applyDotEnvForProcess(processBuilder, repoRoot);
+        )).redirectErrorStream(true);
         try {
             Process process = processBuilder.start();
             CompletableFuture<String> outputFuture = CompletableFuture.supplyAsync(() -> readOutput(process));
@@ -139,6 +150,30 @@ public class DenseEmbeddingService {
         }
     }
 
+    private List<Double> askPythonWorker(String query, String retrieverMode, String denseEmbeddingModel) {
+        try {
+            return readEmbedding(
+                    pythonEmbeddingWorker.embed(query, retrieverMode, denseEmbeddingModel, this::pythonProcess),
+                    denseEmbeddingModel
+            );
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("dense query embedding interrupted", exception);
+        } catch (IOException exception) {
+            throw new IllegalStateException("failed to run dense query embedding", exception);
+        }
+    }
+
+    private ProcessBuilder pythonProcess(List<String> arguments) {
+        Path repoRoot = resolveRepoRoot();
+        List<String> command = new ArrayList<>();
+        command.add(properties.pythonCommand());
+        command.addAll(arguments);
+        ProcessBuilder processBuilder = new ProcessBuilder(command).directory(repoRoot.toFile());
+        applyDotEnvForProcess(processBuilder, repoRoot);
+        return processBuilder;
+    }
+
     private String readOutput(Process process) {
         try {
             return new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
@@ -148,8 +183,10 @@ public class DenseEmbeddingService {
     }
 
     private List<Double> parseEmbedding(String stdout, String expectedModel) throws IOException {
-        String payload = extractJson(stdout);
-        JsonNode root = objectMapper.readTree(payload);
+        return readEmbedding(objectMapper.readTree(extractJson(stdout)), expectedModel);
+    }
+
+    private List<Double> readEmbedding(JsonNode root, String expectedModel) {
         if (root.path("fallback").asBoolean(false)) {
             throw new IllegalStateException("dense query embedding fell back to hash embeddings");
         }
