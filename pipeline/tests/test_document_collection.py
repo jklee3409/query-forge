@@ -223,6 +223,39 @@ class GeneralCollectionTest(CollectionTestCase):
         self.assertEqual(1, summary["skipped"]["robots_disallowed"])
         self.assertGreater(max(self.waits), 1.5)
 
+    def test_records_what_robots_said(self) -> None:
+        self.site.text(
+            "/robots.txt",
+            "User-agent: *\nContent-Signal: search=yes, ai-train=no\nAllow: /\nDisallow: /docs/private\nCrawl-delay: 2",
+        )
+        self.site.html("/docs/", page("Home"))
+
+        summary, records = self.collect()
+
+        self.assertEqual(1, len(records))
+        (check,) = summary["sources"][0]["robots"]
+        self.assertTrue(check.pop("checked_at"))
+        self.assertEqual(
+            {
+                "url": f"{self.site.base}/robots.txt",
+                "status": 200,
+                "rules": ["allow: /", "disallow: /docs/private"],
+                "crawl_delay": 2.0,
+                "content_signals": {"search": "yes", "ai-train": "no"},
+            },
+            check,
+        )
+
+    def test_does_not_collect_when_ai_input_is_disallowed(self) -> None:
+        self.site.text("/robots.txt", "User-agent: *\nContent-Signal: search=yes, ai-input=no\nAllow: /")
+        self.site.html("/docs/", page("Home"))
+
+        summary, records = self.collect()
+
+        self.assertEqual([], records)
+        self.assertEqual(["/robots.txt"], self.site.requested)
+        self.assertEqual(["sample-docs:ai_input_disallowed"], summary["stopped_sources"])
+
     def test_does_not_collect_when_robots_cannot_be_checked(self) -> None:
         self.site.routes["/robots.txt"] = (403, {"Content-Type": "text/plain"}, b"")
         self.site.html("/docs/", page("Home"))
@@ -405,6 +438,11 @@ class RobotsRulesTest(unittest.TestCase):
         }
         self.assertEqual(allowed, {url: robots.allows(url) for url in allowed})
         self.assertEqual(["https://example.com/map.xml"], robots.sitemaps)
+
+    def test_content_signal_belongs_to_the_group_that_applies(self) -> None:
+        text = "User-agent: other\nContent-Signal: ai-input=no\n\nUser-agent: *\nAllow: /"
+        self.assertFalse(RobotsRules.parse(text).forbids_ai_input)
+        self.assertTrue(RobotsRules.parse("User-agent: *\nContent-Signal: /docs ai-input=no").forbids_ai_input)
 
     def test_comment_only_file_allows_everything(self) -> None:
         self.assertTrue(RobotsRules.parse("# signals\n# nothing else\n").allows("https://example.com/docs/"))

@@ -120,6 +120,8 @@ class SourceProgress:
     pages_left: set[str] = field(default_factory=set)
     stopped_reason: str | None = None
     robots: dict[str, RobotsRules] = field(default_factory=dict)
+    # 언제 어떤 robots.txt를 보고 수집했는지 실행 기록에 남긴다.
+    robots_checks: list[dict[str, Any]] = field(default_factory=list)
 
     def skip(self, reason: str, url: str) -> None:
         self.skipped.setdefault(reason, set()).add(url)
@@ -401,9 +403,16 @@ def leaves_host(url: str) -> Callable[[str], str | None]:
     return lambda target: None if urlparse(target).hostname == host else "redirect_out_of_scope"
 
 
-def load_robots(fetcher: PageFetcher, url: str, config: SourceConfig) -> RobotsRules | None:
+def load_robots(
+    fetcher: PageFetcher,
+    url: str,
+    config: SourceConfig,
+    progress: SourceProgress,
+) -> RobotsRules | None:
     """robots.txt가 없으면 모두 허용한다. 확인하지 못하면 None을 돌려주고 수집하지 않는다."""
     robots_url = f"{origin_of(url)}/robots.txt"
+    check: dict[str, Any] = {"url": robots_url, "checked_at": datetime.now(timezone.utc).isoformat()}
+    progress.robots_checks.append(check)
     try:
         page = fetcher.fetch(
             robots_url,
@@ -413,11 +422,17 @@ def load_robots(fetcher: PageFetcher, url: str, config: SourceConfig) -> RobotsR
         )
     except (requests.RequestException, FetchRejectedError) as exception:
         LOGGER.warning("[collect] robots.txt를 확인하지 못했습니다: %s (%s)", robots_url, exception)
+        check["error"] = type(exception).__name__
         return None
+    check["status"] = page.status
     if page.status in {401, 403, 429} or page.status >= 500:
         LOGGER.warning("[collect] robots.txt를 확인하지 못했습니다: %s (HTTP %s)", robots_url, page.status)
         return None
-    return RobotsRules.allow_all() if page.status >= 400 else RobotsRules.parse(page.text)
+    robots = RobotsRules.allow_all() if page.status >= 400 else RobotsRules.parse(page.text)
+    check["rules"] = [f"{'allow' if allow else 'disallow'}: {pattern}" for allow, pattern in robots.rules]
+    check["crawl_delay"] = robots.crawl_delay
+    check["content_signals"] = robots.content_signals
+    return robots
 
 
 def sitemap_urls(fetcher: PageFetcher, url: str, config: SourceConfig, robots: RobotsRules) -> list[str]:
@@ -579,9 +594,9 @@ def collect_documents(
                     continue
                 origin = origin_of(url)
                 if origin not in progress.robots:
-                    robots = load_robots(fetcher, url, config)
-                    if robots is None:
-                        progress.stopped_reason = "robots_unavailable"
+                    robots = load_robots(fetcher, url, config, progress)
+                    if robots is None or robots.forbids_ai_input:
+                        progress.stopped_reason = "robots_unavailable" if robots is None else "ai_input_disallowed"
                         progress.pages_left.add(url)
                         continue
                     progress.robots[origin] = robots
@@ -712,6 +727,7 @@ def collect_documents(
                 "skipped": progress.skipped_counts(),
                 "stopped_reason": progress.stopped_reason,
                 "pages_left": len(progress.pages_left - visited_urls),
+                "robots": progress.robots_checks,
             }
             for source_id, progress in progress_by_source.items()
         ],

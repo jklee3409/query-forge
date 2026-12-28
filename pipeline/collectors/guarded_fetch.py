@@ -11,7 +11,7 @@ import re
 import socket
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from urllib.parse import unquote, urljoin, urlparse
 
 import requests
@@ -263,14 +263,21 @@ class RobotsRules:
     rules: list[tuple[bool, str]]
     crawl_delay: float | None
     sitemaps: list[str]
+    # Content-Signal에 적힌 사용 조건. 적지 않은 항목은 허용도 금지도 아니다.
+    content_signals: dict[str, str] = field(default_factory=dict)
 
     @classmethod
     def allow_all(cls) -> RobotsRules:
         return cls([], None, [])
 
+    @property
+    def forbids_ai_input(self) -> bool:
+        """검색한 문서를 AI 답변의 근거로 쓰는 것을 금지했는지 확인한다."""
+        return self.content_signals.get("ai-input") == "no"
+
     @classmethod
     def parse(cls, text: str, agent: str = COLLECTOR_NAME) -> RobotsRules:
-        groups: dict[str, tuple[list[tuple[bool, str]], list[float]]] = {}
+        groups: dict[str, tuple[list[tuple[bool, str]], list[float], dict[str, str]]] = {}
         sitemaps: list[str] = []
         current: list[str] = []
         reading_agents = False
@@ -284,7 +291,7 @@ class RobotsRules:
                     current = []
                 reading_agents = True
                 current.append(value.split("/", 1)[0].lower())
-                groups.setdefault(current[-1], ([], []))
+                groups.setdefault(current[-1], ([], [], {}))
                 continue
             if key == "sitemap":
                 sitemaps.append(value)
@@ -298,8 +305,15 @@ class RobotsRules:
                         groups[name][1].append(float(value))
                     except ValueError:
                         pass
-        rules, delays = groups.get(agent.lower()) or groups.get("*") or ([], [])
-        return cls(rules, max(delays, default=None), sitemaps)
+                elif key == "content-signal":
+                    for signal in value.split(","):
+                        name_part, _, answer = signal.partition("=")
+                        # 경로를 앞에 적어 일부만 금지한 경우도 사이트 전체의 뜻으로 읽는다.
+                        signal_name = (name_part.split() or [""])[-1].lower()
+                        if signal_name and groups[name][2].get(signal_name) != "no":
+                            groups[name][2][signal_name] = answer.strip().lower()
+        rules, delays, signals = groups.get(agent.lower()) or groups.get("*") or ([], [], {})
+        return cls(rules, max(delays, default=None), sitemaps, signals)
 
     def allows(self, url: str) -> bool:
         parsed = urlparse(url)
