@@ -40,6 +40,22 @@ public class DomainMethodPolicyRepository {
         return jdbcTemplate.query(sql, Map.of("domainId", domainId), this::mapMethodPolicy);
     }
 
+    @Transactional
+    public void registerMethods(UUID domainId, Map<String, String> queryLanguageByMethod) {
+        String sql = """
+                INSERT INTO tech_doc_domain_method_policy (
+                    domain_id, method_code, enabled, default_query_language, metadata_json
+                )
+                VALUES (:domainId, :methodCode, TRUE, :queryLanguage, '{"origin": "domain-created"}'::jsonb)
+                ON CONFLICT (domain_id, method_code) DO NOTHING
+                """;
+        queryLanguageByMethod.forEach((methodCode, queryLanguage) -> jdbcTemplate.update(sql, Map.of(
+                "domainId", domainId,
+                "methodCode", methodCode,
+                "queryLanguage", queryLanguage
+        )));
+    }
+
     private DomainMethodPolicy mapMethodPolicy(ResultSet rs, int rowNum) throws SQLException {
         Timestamp createdAt = rs.getTimestamp("created_at");
         return new DomainMethodPolicy(

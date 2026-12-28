@@ -11,10 +11,17 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
 public class DomainWorkspaceService {
+
+    // 문서 언어별 생성 방식과 그 방식이 만드는 질문의 언어. 영어 문서는 A-E, 한국어 문서는 F와 G를 쓴다.
+    private static final Map<String, Map<String, String>> QUERY_LANGUAGE_BY_METHOD = Map.of(
+            "en", Map.of("A", "ko", "B", "ko", "C", "ko", "D", "ko", "E", "en"),
+            "ko", Map.of("F", "en", "G", "ko")
+    );
 
     private final DomainIdentityService identityService;
     private final DomainSourceService sourceService;
@@ -35,7 +42,15 @@ public class DomainWorkspaceService {
 
     @Transactional
     public DomainDetail createDomain(DomainIdentityDtos.DomainCreateRequest request) {
-        return getDomain(identityService.createDomain(request).toString());
+        DomainIdentityDtos.DomainSummary domain =
+                identityService.resolveDomain(identityService.createDomain(request).toString());
+        if (domain.sourceLanguage() != null) {
+            policyRepository.registerMethods(
+                    domain.domainId(),
+                    QUERY_LANGUAGE_BY_METHOD.getOrDefault(domain.sourceLanguage(), Map.of())
+            );
+        }
+        return getDomain(domain.domainId().toString());
     }
 
     @Transactional

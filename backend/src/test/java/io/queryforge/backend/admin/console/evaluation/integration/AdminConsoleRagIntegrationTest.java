@@ -808,10 +808,6 @@ class AdminConsoleRagIntegrationTest {
                 .at("/domain/domainId").asText());
         var params = new MapSqlParameterSource().addValue("domainId", domainId).addValue("datasetId", datasetId);
         jdbcTemplate.update("UPDATE eval_dataset SET domain_id = :domainId WHERE dataset_id = :datasetId", params);
-        jdbcTemplate.update("""
-                INSERT INTO tech_doc_domain_method_policy (domain_id, method_code, default_query_language)
-                VALUES (:domainId, 'A', 'ko')
-                """, params);
 
         mockMvc.perform(put("/api/admin/chat/config")
                         .contentType(APPLICATION_JSON)
@@ -894,10 +890,6 @@ class AdminConsoleRagIntegrationTest {
                 UPDATE quality_gating_batch SET domain_id = :domainId WHERE gating_batch_id = :batchId
                 RETURNING source_gating_run_id
                 """, params, UUID.class);
-        jdbcTemplate.update("""
-                INSERT INTO tech_doc_domain_method_policy (domain_id, method_code, default_query_language)
-                VALUES (:domainId, 'A', 'ko')
-                """, params);
         mockMvc.perform(put("/api/admin/chat/config")
                         .contentType(APPLICATION_JSON)
                         .content("""

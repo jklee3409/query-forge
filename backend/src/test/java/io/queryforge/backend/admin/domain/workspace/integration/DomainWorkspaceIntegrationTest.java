@@ -11,6 +11,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.ResultActions;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -19,6 +20,7 @@ import org.testcontainers.utility.DockerImageName;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasItem;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -70,10 +72,6 @@ class DomainWorkspaceIntegrationTest {
                 .andReturn();
         String domainId = objectMapper.readTree(domain.getResponse().getContentAsString())
                 .at("/domain/domainId").asText();
-        jdbcTemplate.update("""
-                INSERT INTO tech_doc_domain_method_policy (domain_id, method_code, default_query_language)
-                VALUES (?, 'A', 'ko')
-                """, UUID.fromString(domainId));
         var catalog = mockMvc.perform(get("/api/admin/console/runtime/options"))
                 .andExpect(status().isOk())
                 .andReturn();
@@ -118,7 +116,8 @@ class DomainWorkspaceIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.domain.domainKey").value(domainKey))
                 .andExpect(jsonPath("$.sources").isEmpty())
-                .andExpect(jsonPath("$.methodPolicies").isEmpty())
+                .andExpect(jsonPath("$.methodPolicies[*].methodCode", contains("A", "B", "C", "D", "E")))
+                .andExpect(jsonPath("$.methodPolicies[*].defaultQueryLanguage", contains("ko", "ko", "ko", "ko", "en")))
                 .andReturn();
         UUID domainId = UUID.fromString(objectMapper.readTree(result.getResponse().getContentAsString())
                 .at("/domain/domainId").asText());
@@ -127,11 +126,6 @@ class DomainWorkspaceIntegrationTest {
                 INSERT INTO corpus_sources (source_id, source_type, product_name, source_name, base_url)
                 VALUES (?, 'html', 'Workspace Contract', 'Workspace Source', 'https://example.com/docs')
                 """, sourceId);
-        jdbcTemplate.update("""
-                INSERT INTO tech_doc_domain_method_policy
-                    (domain_id, method_code, default_query_language, metadata_json)
-                VALUES (?, 'A', 'ko', '{"origin":"workspace-test"}'::jsonb)
-                """, domainId);
 
         mockMvc.perform(get("/api/admin/domains"))
                 .andExpect(status().isOk())
@@ -145,7 +139,7 @@ class DomainWorkspaceIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.domain.displayName").value("Updated Workspace"))
                 .andExpect(jsonPath("$.domain.metadata.category").value("technical"))
-                .andExpect(jsonPath("$.methodPolicies[0].metadata.origin").value("workspace-test"));
+                .andExpect(jsonPath("$.methodPolicies[0].metadata.origin").value("domain-created"));
 
         mockMvc.perform(post("/api/admin/domains/{domainRef}/sources", domainId)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -176,6 +170,29 @@ class DomainWorkspaceIntegrationTest {
                 .andExpect(jsonPath("$.sources").isEmpty())
                 .andExpect(jsonPath("$.methodPolicies[0].methodCode").value("A"));
         assertThat(sourceDomain(sourceId)).isNull();
+    }
+
+    @Test
+    void koreanDocumentsGetTheMethodsForKoreanSources() throws Exception {
+        createDomain("korean-docs", "ko")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.methodPolicies[*].methodCode", contains("F", "G")))
+                .andExpect(jsonPath("$.methodPolicies[*].defaultQueryLanguage", contains("en", "ko")));
+    }
+
+    @Test
+    void rejectsDocumentLanguagesWithoutAGenerationMethod() throws Exception {
+        createDomain("french-docs", "fr").andExpect(status().isBadRequest());
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM tech_doc_domain WHERE domain_key = 'french-docs'", Integer.class)).isZero();
+    }
+
+    private ResultActions createDomain(String domainKey, String sourceLanguage) throws Exception {
+        return mockMvc.perform(post("/api/admin/domains")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"domainKey":"%s", "displayName":"Language", "primaryLanguage":"ko", "sourceLanguage":"%s"}
+                        """.formatted(domainKey, sourceLanguage)));
     }
 
     private UUID sourceDomain(String sourceId) {

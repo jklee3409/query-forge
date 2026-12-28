@@ -8,12 +8,16 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
 @Service
 @RequiredArgsConstructor
 public class DomainIdentityService {
+
+    /** 합성 질의 생성 방식이 있는 언어. 문서와 질문 언어 모두 이 안에서 고른다. */
+    public static final Set<String> SUPPORTED_LANGUAGES = Set.of("en", "ko");
 
     private static final Pattern DOMAIN_KEY_PATTERN = Pattern.compile("^[a-z0-9][a-z0-9-]{1,62}$");
     private final DomainIdentityRepository repository;
@@ -62,6 +66,15 @@ public class DomainIdentityService {
         }
         if (request.displayName() == null || request.displayName().isBlank()) {
             throw new IllegalArgumentException("displayName is required");
+        }
+        requireSupportedLanguage("primaryLanguage", request.primaryLanguage());
+        requireSupportedLanguage("sourceLanguage", request.sourceLanguage());
+    }
+
+    private void requireSupportedLanguage(String field, String language) {
+        String normalized = normalizeLanguage(language);
+        if (normalized != null && !SUPPORTED_LANGUAGES.contains(normalized)) {
+            throw new IllegalArgumentException(field + "는 en 또는 ko여야 합니다: " + language);
         }
     }
 
