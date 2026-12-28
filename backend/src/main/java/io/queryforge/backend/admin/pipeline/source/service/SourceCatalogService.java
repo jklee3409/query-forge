@@ -103,6 +103,20 @@ public class SourceCatalogService {
         syncSourcesFromConfig();
     }
 
+    /** 모두 화면에서 등록한 사이트인지 확인한다. 연구용 문서가 하나라도 섞이면 false다. */
+    public boolean areRegisteredSites(List<String> sourceIds) {
+        Set<String> registered = new HashSet<>();
+        for (Map<String, Object> entry : readSourceEntries(registeredSourceDir())) {
+            if ("general".equals(entry.get("collection_profile"))) {
+                registered.add(String.valueOf(entry.get("source_id")));
+            }
+        }
+        for (Map<String, Object> entry : readSourceEntries(trackedSourceDir())) {
+            registered.remove(String.valueOf(entry.get("source_id")));
+        }
+        return !sourceIds.isEmpty() && registered.containsAll(sourceIds);
+    }
+
     public Path repoRoot() {
         Path current = repoRoot;
         if (current == null) {

@@ -51,6 +51,15 @@ public class ChatRuntimeConfigRepository {
         ));
     }
 
+    /** 저장한 설정이 있는지 확인한다. {@link #findConfig}는 저장한 설정이 없어도 기본값을 돌려준다. */
+    public boolean hasSavedConfig(UUID domainId) {
+        return Boolean.TRUE.equals(jdbcTemplate.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM chat_runtime_config WHERE domain_id = :domainId)",
+                new MapSqlParameterSource("domainId", domainId),
+                Boolean.class
+        ));
+    }
+
     public Optional<ChatConfigDtos.ChatRuntimeConfigResponse> findConfig(
             UUID domainId,
             Supplier<RagExecutionSettings> defaultSettings

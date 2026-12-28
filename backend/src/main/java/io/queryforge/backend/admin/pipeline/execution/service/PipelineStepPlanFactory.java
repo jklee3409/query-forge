@@ -1,5 +1,6 @@
 package io.queryforge.backend.admin.pipeline.execution.service;
 
+import io.queryforge.backend.admin.console.runtime.service.AdminRuntimeOptionsService;
 import io.queryforge.backend.admin.pipeline.configuration.AdminPipelineProperties;
 import io.queryforge.backend.admin.pipeline.execution.service.PipelineAdminService.ArtifactContext;
 import io.queryforge.backend.admin.pipeline.execution.service.PipelineAdminService.Scope;
@@ -22,8 +23,10 @@ class PipelineStepPlanFactory {
     private final AdminPipelineProperties properties;
     private final DataSourceProperties dataSourceProperties;
     private final SourceCatalogService sourceCatalogService;
+    private final AdminRuntimeOptionsService runtimeOptionsService;
 
     List<StepPlan> buildPlans(UUID runId, String runType, Scope scope, ArtifactContext artifacts) {
+        boolean registeredSites = sourceCatalogService.areRegisteredSites(scope.sourceIds());
         List<StepPlan> steps = new ArrayList<>();
         if ("collect".equals(runType) || "full_ingest".equals(runType)) {
             steps.add(new StepPlan(
@@ -55,7 +58,8 @@ class PipelineStepPlanFactory {
                     artifacts.chunksPath().toString()
             ));
         }
-        if ("glossary".equals(runType) || "full_ingest".equals(runType)) {
+        // 등록한 사이트의 용어는 저장하지 않으므로 용어 단계를 두지 않는다.
+        if ("glossary".equals(runType) || ("full_ingest".equals(runType) && !registeredSites)) {
             steps.add(new StepPlan(
                     UUID.randomUUID(),
                     "glossary",
@@ -74,8 +78,31 @@ class PipelineStepPlanFactory {
                     artifacts.sectionsPath().toString(),
                     "postgresql://corpus"
             ));
+            // 연구용 문서는 색인 시점을 실험하는 사람이 정한다. 등록한 사이트만 이어서 색인한다.
+            if (registeredSites && scope.domainId() != null && !scope.dryRun()) {
+                steps.add(new StepPlan(
+                        UUID.randomUUID(),
+                        "embed",
+                        steps.size() + 1,
+                        buildEmbedCommand(runId, scope),
+                        "postgresql://corpus_chunks",
+                        "postgresql://chunk_embeddings"
+                ));
+            }
         }
         return steps;
+    }
+
+    private List<String> buildEmbedCommand(UUID runId, Scope scope) {
+        List<String> command = baseCommand("embed-domain-chunks");
+        addDatabaseOptions(command);
+        command.add("--domain-id");
+        command.add(scope.domainId().toString());
+        command.add("--embedding-model");
+        command.add(runtimeOptionsService.getRuntimeOptions().defaultDenseEmbeddingModel());
+        command.add("--run-id");
+        command.add(runId.toString());
+        return command;
     }
 
     private List<String> buildCollectCommand(UUID runId, Scope scope, ArtifactContext artifacts) {
@@ -159,18 +186,8 @@ class PipelineStepPlanFactory {
     }
 
     private List<String> buildImportCommand(UUID runId, Scope scope, String runType, ArtifactContext artifacts) {
-        DatabaseTarget databaseTarget = resolveDatabaseTarget();
         List<String> command = baseCommand("import-corpus");
-        command.add("--db-host");
-        command.add(databaseTarget.host());
-        command.add("--db-port");
-        command.add(String.valueOf(databaseTarget.port()));
-        command.add("--db-name");
-        command.add(databaseTarget.database());
-        command.add("--db-user");
-        command.add(Objects.requireNonNullElse(dataSourceProperties.getUsername(), ""));
-        command.add("--db-password");
-        command.add(Objects.requireNonNullElse(dataSourceProperties.getPassword(), ""));
+        addDatabaseOptions(command);
         addSourceDirectories(command, "--source-config-dir");
         command.add("--raw-input");
         command.add(artifacts.rawPath().toString());
@@ -198,6 +215,20 @@ class PipelineStepPlanFactory {
             command.add("--dry-run");
         }
         return command;
+    }
+
+    private void addDatabaseOptions(List<String> command) {
+        DatabaseTarget databaseTarget = resolveDatabaseTarget();
+        command.add("--db-host");
+        command.add(databaseTarget.host());
+        command.add("--db-port");
+        command.add(String.valueOf(databaseTarget.port()));
+        command.add("--db-name");
+        command.add(databaseTarget.database());
+        command.add("--db-user");
+        command.add(Objects.requireNonNullElse(dataSourceProperties.getUsername(), ""));
+        command.add("--db-password");
+        command.add(Objects.requireNonNullElse(dataSourceProperties.getPassword(), ""));
     }
 
     private List<String> baseCommand(String subCommand) {

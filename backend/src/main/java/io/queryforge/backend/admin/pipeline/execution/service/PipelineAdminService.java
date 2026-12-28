@@ -12,6 +12,7 @@ import io.queryforge.backend.admin.pipeline.configuration.AdminPipelinePropertie
 import io.queryforge.backend.admin.pipeline.execution.dto.PipelineExecutionDtos;
 import io.queryforge.backend.admin.pipeline.execution.repository.PipelineAdminRepository;
 import io.queryforge.backend.admin.pipeline.source.service.SourceCatalogService;
+import io.queryforge.backend.rag.runtime.configuration.service.ChatRuntimeConfigService;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -49,6 +50,7 @@ public class PipelineAdminService {
     private final SourceCatalogService sourceCatalogService;
     private final DocumentArtifactStoreService artifactStoreService;
     private final PipelineCommandRunner commandRunner;
+    private final ChatRuntimeConfigService chatRuntimeConfigService;
     private final ExecutorService adminPipelineExecutor;
     private final PlatformTransactionManager transactionManager;
     private final ObjectMapper objectMapper;
@@ -348,6 +350,13 @@ public class PipelineAdminService {
                 if ("import".equals(step.stepName()) && scope.domainId() != null) {
                     repository.propagateImportedRunDomain(context.runId, scope.domainId());
                 }
+                if ("embed".equals(step.stepName()) && intMetric(metrics, "total_chunks") > 0) {
+                    chatRuntimeConfigService.enableDenseSearchIfNotConfigured(
+                            scope.domainId(),
+                            String.valueOf(metrics.get("embedding_model")),
+                            scope.createdBy()
+                    );
+                }
                 metrics.put("documents_discovered", persistResult.discoveredDocumentCount());
                 metrics.put("documents_persisted", persistResult.persistedDocumentCount());
                 metrics.put("document_ids", persistResult.documentIds());
@@ -499,7 +508,8 @@ public class PipelineAdminService {
     }
 
     private boolean shouldSkipStep(String stepName, List<String> currentDocumentIds) {
-        if ("collect".equals(stepName)) {
+        // 색인은 바뀐 문서가 없어도 실행한다. 지난번에 끝내지 못한 청크가 남아 있을 수 있다.
+        if ("collect".equals(stepName) || "embed".equals(stepName)) {
             return false;
         }
         if (currentDocumentIds.isEmpty()) {

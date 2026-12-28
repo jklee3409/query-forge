@@ -75,6 +75,26 @@ public class ChatRuntimeConfigService {
         return repository.findProvenance(domainId, limit);
     }
 
+    /**
+     * 색인을 마친 새 도메인이 색인한 모델로 검색하게 한다. 사용자가 저장한 설정이 있으면 바꾸지 않는다.
+     *
+     * <p>메모리가 아직 없으므로 질문을 재작성하지 않고 그대로 검색한다.
+     */
+    @Transactional
+    public void enableDenseSearchIfNotConfigured(UUID domainId, String denseEmbeddingModel, String updatedBy) {
+        if (repository.hasSavedConfig(domainId)) {
+            return;
+        }
+        ObjectNode request = objectMapper.createObjectNode()
+                .put("domainId", domainId.toString())
+                .put("mode", "raw_only")
+                .put("retrievalBackend", "db_ann")
+                .put("retrieverMode", "hybrid")
+                .put("denseEmbeddingModel", denseEmbeddingModel)
+                .put("updatedBy", updatedBy);
+        updateConfig(objectMapper.convertValue(request, ChatConfigDtos.ChatRuntimeConfigRequest.class));
+    }
+
     @Transactional
     public ChatConfigDtos.ChatRuntimeConfigResponse updateConfig(ChatConfigDtos.ChatRuntimeConfigRequest request) {
         return updateConfig(request, "manual", null, objectMapper.createObjectNode());
