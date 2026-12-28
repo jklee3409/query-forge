@@ -5,6 +5,7 @@
 
 ## Structure
 - `README.md`: 데이터 디렉터리 운영 원칙
+- `sources/`: Admin 화면에서 등록한 사이트의 수집 설정. git에서 제외
 - `raw/`: 수집 원본 데이터
 - `processed/`: 전처리된 section/chunk/glossary 산출물
 - `synthetic/`: 합성 질의와 memory 관련 산출물

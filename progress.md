@@ -1,5 +1,9 @@
 # progress.md
 
+## [2026-12-28] 문서 사이트 등록과 수집
+
+- 사용자가 등록한 문서 사이트를 안전하게 수집한다. 내부망 주소를 막고 robots.txt와 페이지 상한을 지키며, 확장자 없는 주소와 일반적인 본문 구조를 처리한다. FastAPI 문서 153쪽으로 임시 DB에서 등록부터 검색까지 확인했다. 기존 문서의 수집 결과는 바뀌지 않았다. [backend 기록](backend/progress.md), [pipeline 기록](pipeline/progress.md)
+
 ## [2026-12-27] 평가 문항 삭제 차단
 
 - 실험 결과가 참조하는 평가 문항의 삭제를 DB가 거부한다. 문항을 모두 지우던 명령 두 개를 정리하고, 실행 당시 질문이 다른 문항은 실험 비교에서 뺀다. MCP 기본 목록은 문서 도구 2개다. 대상 Java 68건, Python 10건 통과. [backend 기록](backend/progress.md), [pipeline 기록](pipeline/progress.md)

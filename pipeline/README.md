@@ -8,7 +8,7 @@ Pipeline은 AGENTS에 정의된 고정 순서를 지켜야 합니다. 기본 흐
 
 | 명령 | 역할 |
 | --- | --- |
-| `collect-docs` | `configs/app/sources`의 source preset을 읽어 HTML JSONL을 `data/raw/`에 저장합니다. |
+| `collect-docs` | `configs/app/sources`의 source preset과 `data/sources`에 등록된 사이트를 읽어 HTML JSONL을 `data/raw/`에 저장합니다. |
 | `preprocess` | raw HTML을 section JSONL로 정제하고 본문 구조를 보존합니다. |
 | `chunk-docs` | section을 retrieval chunk, glossary, neighbor relation SQL, visualization으로 변환합니다. |
 | `glossary-docs` | section 입력에서 glossary만 다시 추출합니다. |
@@ -28,7 +28,7 @@ Pipeline은 AGENTS에 정의된 고정 순서를 지켜야 합니다. 기본 흐
 ## 소스 구조
 
 ```text
-collectors/     source preset 기반 HTML collector
+collectors/     HTML collector와 주소 검사, robots 확인
 preprocess/     normalize, chunking, glossary, anchor candidate extraction
 loaders/        corpus document/section/chunk/glossary/relation import
 common/         experiment config, prompt assets, LLM client, retriever, embedding, anchor utilities

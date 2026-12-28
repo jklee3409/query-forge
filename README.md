@@ -180,6 +180,8 @@ Anchor는 이 과정의 핵심 분석 단위입니다. Query-Forge는 user query
 
 다만 source preset이 곧 모든 synthetic generation 경로에서 허용된다는 뜻은 아닙니다. 현재 backend guard는 unscoped Admin synthetic generation에서 A/B/C/D/E를 다섯 개 Spring reference source로 제한하고, F/G를 `docs-python-org-ko-3-14`로 제한합니다. `arahansa-github-io-docs-spring`은 source config는 존재하지만 synthetic generation에서는 명시적으로 거부됩니다. Domain workspace를 사용할 때는 domain source membership과 source language 정책에 따라 허용 source와 method가 결정됩니다.
 
+Admin 화면에서 등록한 사이트는 이 폴더가 아니라 git에서 제외한 `data/sources/`에 저장됩니다. 등록할 때 내부망 주소를 거부하고, 수집할 때 robots.txt와 페이지 상한을 지킵니다.
+
 PostgreSQL/PostGIS와 Kubernetes는 corpus/eval artifact와 source preset이 준비되어 있으며, PostgreSQL domain 실험 산출물도 `data/reports/`와 DB run 기록에 남아 있습니다. 로컬 DB에 실제로 import된 문서 수와 active snapshot은 환경마다 달라질 수 있으므로 README는 고정 row count를 진실로 주장하지 않습니다.
 
 ---
@@ -235,7 +237,7 @@ Backend runtime은 Spring Data JPA가 아니라 Spring Web/JDBC/Flyway 중심입
 | Runtime Options | `/api/admin/console/runtime/options`가 `model_catalog.yml` 기반 provider/model/retriever/retrieval backend/rewrite profile/default range를 반환하고, backend가 out-of-catalog 값을 거부합니다. |
 | DB ANN | `chunk_embeddings` materialization/status API, `halfvec(384)` + HNSW index 기반 chunk retrieval, memory ANN lookup, hybrid lexical/technical candidate union을 지원합니다. |
 | Online RAG API | `/api/chat/ask`, `/api/rewrite/preview`, `/api/queries/{id}/trace`, eval report 조회, admin reindex/experiment command endpoint가 있습니다. |
-| MCP 도구 | 기술 문서를 검색하고 본문을 읽는 읽기 전용 도구 2개를 제공합니다. 저장된 실험을 비교하는 도구 4개는 설정으로 추가합니다. 기본값은 꺼짐입니다. [MCP 도구 문서](docs/api/mcp_tools.md) |
+| MCP 도구 | 등록된 도메인을 찾고 기술 문서를 검색해 본문을 읽는 읽기 전용 도구 3개를 제공합니다. 저장된 실험을 비교하는 도구 4개는 설정으로 추가합니다. 기본값은 꺼짐입니다. [MCP 도구 문서](docs/api/mcp_tools.md) |
 | Frontend Admin | React 19 + Vite 기반 backoffice로, RAG compare dock, query-by-query detail modal, ETA component, dark/light theme, domain-scoped pages, runtime-driven retriever defaults를 제공합니다. |
 
 ---

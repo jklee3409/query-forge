@@ -63,6 +63,20 @@ Base path: `/api/admin/corpus`
 - `PATCH /sources/{sourceId}`: source enabled 상태 수정
 - `POST /sources`: source upsert
 - `POST /sources/auto-register`: source 자동 등록
+
+두 등록 API는 다음 값을 검사하고, 벗어나면 고쳐 쓰지 않고 400으로 거부한다.
+
+| 필드 | 규칙 |
+| --- | --- |
+| `collectionPermitted` | 필수. 문서의 사용 조건이 수집을 허용하는지 확인했다는 표시로 `true`여야 한다. |
+| 주소 | `http`, `https`만 허용한다. 사용자 이름이나 비밀번호가 있거나 내부망을 가리키는 주소는 거부한다. |
+| `allowPrefixes` | 수집할 주소의 시작 부분. 시작 주소와 같은 사이트여야 한다. |
+| `denyUrlPatterns` | 건너뛸 경로. 정규식이 아니라 `/ko/`처럼 경로에 들어 있는 글자다. |
+| `maxPages` | 1–300, 기본 300 |
+| `requestDelaySeconds` | 0.5 이상, 기본 1.0 |
+
+등록 정보는 `data/sources/`에 저장한다(`QUERY_FORGE_REGISTERED_SOURCE_DIR`로 바꾼다). `configs/app/sources/`에 있는 ID는 쓸 수 없다. 이렇게 등록한 사이트는 수집할 때 robots.txt와 페이지 상한을 지키고, 상한에 닿으면 실행 결과의 `stopped_sources`에 남긴다.
+
 - `PATCH /glossary/{termId}`: term 정책/설명 수정
 - `POST /glossary/{termId}/aliases`: alias 생성
 - `DELETE /glossary/aliases/{aliasId}`: alias 삭제

@@ -8,7 +8,7 @@
 
 ### Source and run metadata
 
-- `corpus_sources`: source definitions imported from `configs/app/sources/*.yml`
+- `corpus_sources`: source definitions imported from `configs/app/sources/` and from sites registered in the Admin console under `data/sources/`
 - `corpus_runs`: end-to-end ingest/import execution history
 - `corpus_run_steps`: step-level status, metrics, and failure details
 
@@ -27,7 +27,7 @@
 
 ## Import flow
 
-1. Read source configs from `configs/app/sources`.
+1. Read source configs from `configs/app/sources` and `data/sources`.
 2. Read raw collector JSONL to recover `source_id`, `canonical_url`, and `collected_at`.
 3. Read normalized sections JSONL and upsert `corpus_documents` + `corpus_sections`.
 4. Read `chunks.jsonl` and upsert `corpus_chunks`.

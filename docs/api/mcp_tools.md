@@ -9,7 +9,7 @@ MCP 클라이언트에서 기술 문서를 찾는 읽기 전용 도구입니다.
 - 주소: `http://localhost:8080/mcp`
 - 전송 방식: Streamable HTTP. 세션을 유지하지 않는 stateless 서버입니다.
 
-기본 목록은 문서 도구 `search_documents`와 `get_chunk` 2개입니다. `QUERY_FORGE_MCP_EXPERIMENT_TOOLS_ENABLED=true`를 함께 지정하면 실험 조회 도구 4개를 더해 6개가 됩니다.
+기본 목록은 문서 도구 `list_domains`, `search_documents`, `get_chunk` 3개입니다. `QUERY_FORGE_MCP_EXPERIMENT_TOOLS_ENABLED=true`를 함께 지정하면 실험 조회 도구 4개를 더해 7개가 됩니다.
 
 MCP Inspector에서는 전송 방식으로 Streamable HTTP를 고르고 같은 주소를 넣습니다. 인증이 없으므로 `localhost`, `127.0.0.1`, `[::1]`로 온 요청만 받습니다. 다른 Host는 421, 다른 웹페이지의 Origin은 403으로 거부합니다. `SERVER_ADDRESS`를 바꿔도 이 제한은 그대로입니다. 브라우저가 아닌 프로그램은 Host를 꾸밀 수 있으므로, 서버를 외부에 공개하려면 인증을 먼저 추가해야 합니다.
 
@@ -19,10 +19,11 @@ MCP Inspector에서는 전송 방식으로 Streamable HTTP를 고르고 같은 �
 
 | 이름 | 입력 | 출력 |
 | --- | --- | --- |
+| `list_domains` | `limit`(기본 20, 최대 50, 생략 가능) | 등록된 문서 도메인의 ID, 이름, 문서 언어와 질문 언어, 문서와 청크 수 |
 | `search_documents` | `domainId`, `query`(최대 1,000자), `topK`(기본 5, 최대 10) | 청크 ID, 문서 ID, 점수, 본문 앞 300자, 사용한 검색 방식 |
 | `get_chunk` | `chunkId` | 본문(최대 4,000자), 문서 안의 위치, 앞뒤 청크 ID |
 
-`domainId`는 `GET /api/admin/domains`의 응답에서 확인합니다. 실험 조회 도구를 켰다면 `list_experiments`의 결과에도 있습니다.
+`domainId`는 `list_domains`에서 확인합니다.
 
 설정으로 추가하는 실험 조회 도구:
 
