@@ -67,6 +67,31 @@ def filter_glossary_rows(
     return filtered
 
 
+def drop_registered_site_terms(
+    rows: list[dict[str, Any]],
+    raw_documents: dict[str, dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """화면에서 등록한 사이트의 용어는 저장하지 않는다.
+
+    용어 한 행을 모든 도메인이 같이 쓰므로, 저장하면 같은 이름의 기존 용어가 새 사이트의 것으로 바뀐다.
+    """
+    site_document_ids = {
+        document_id
+        for document_id, document in raw_documents.items()
+        if (document.get("metadata") or {}).get("collection_profile") == "general"
+    }
+    if not site_document_ids:
+        return rows
+    kept: list[dict[str, Any]] = []
+    for row in rows:
+        metadata = row.get("metadata", {})
+        document_ids = [str(value) for value in metadata.get("document_ids", [])]
+        remaining = [value for value in document_ids if value not in site_document_ids]
+        if remaining or not document_ids:
+            kept.append({**row, "metadata": {**metadata, "document_ids": remaining}} if document_ids else row)
+    return kept
+
+
 def alias_type(alias: str, canonical: str) -> str:
     if alias.lower() == canonical.lower():
         return "same_case"
@@ -290,6 +315,7 @@ def import_glossary(
         options=options,
         raw_documents=raw_documents,
     )
+    glossary_rows = drop_registered_site_terms(glossary_rows, raw_documents)
     _chunk_rows, chunk_rows_by_document = build_chunk_index(options, raw_documents)
     term_rows, alias_rows, evidence_rows = build_glossary_payloads(
         glossary_rows,

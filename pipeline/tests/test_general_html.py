@@ -129,6 +129,10 @@ class GlossaryRuleTest(unittest.TestCase):
         self.assertEqual({"spring_product", "config_key", "dependency_artifact"}, set(existing.values()) - set(general.values()))
         self.assertEqual("annotation", general["@app.get"])
 
+    def test_terms_are_not_extracted_from_registered_sites(self) -> None:
+        documents = {"existing": [{"metadata": {}}], "site": [{"metadata": GENERAL}]}
+        self.assertEqual(["existing"], list(chunk_docs.without_registered_sites(documents)))
+
 
 class ExistingDocumentTest(unittest.TestCase):
     """기존 문서의 HTML은 등록 기능을 넣기 전과 같은 섹션과 청크로 바뀌어야 한다."""

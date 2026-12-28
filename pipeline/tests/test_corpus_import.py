@@ -4,6 +4,7 @@ import json
 import shutil
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 
 import psycopg
@@ -158,6 +159,54 @@ class CorpusImportIntegrationTest(unittest.TestCase):
         self.assertEqual(self._table_count("corpus_documents"), 3)
         self.assertEqual(self._table_count("corpus_chunks"), 4)
         self.assertEqual(self._table_count("corpus_glossary_aliases"), 2)
+
+    def test_registered_site_does_not_take_over_existing_terms(self) -> None:
+        with self._connect(autocommit=True) as connection:
+            existing_domain, site_domain = (
+                str(
+                    connection.execute(
+                        "INSERT INTO tech_doc_domain (domain_key, display_name) VALUES (%s, %s) RETURNING domain_id",
+                        (key, key),
+                    ).fetchone()[0]
+                )
+                for key in ("glossary-existing", "glossary-site")
+            )
+        run_import(replace(self._options(), domain_id=existing_domain))
+        before = self._glossary_rows()
+
+        self._rewrite_fixture_as_registered_site()
+        summary = run_import(replace(self._options(), domain_id=site_domain))
+
+        self.assertEqual(summary["docs_inserted"], 3)
+        self.assertEqual(before, self._glossary_rows())
+
+    def _glossary_rows(self) -> list[tuple]:
+        with self._connect() as connection:
+            return [
+                row
+                for table in ("corpus_glossary_terms", "corpus_glossary_aliases", "corpus_glossary_evidence")
+                for row in connection.execute(f"SELECT to_jsonb(t)::text FROM {table} t ORDER BY 1").fetchall()
+            ]
+
+    def _rewrite_fixture_as_registered_site(self) -> None:
+        """같은 용어가 나오는 다른 사이트를 화면에서 등록한 것처럼 바꾼다."""
+        for path in self.work_dir.iterdir():
+            text = path.read_text(encoding="utf-8")
+            for old, new in (
+                ("doc_test_", "doc_site_"),
+                ("sec_test_", "sec_site_"),
+                ("chk_test_", "chk_site_"),
+                ("spring-framework-reference", "sample-docs"),
+                ("docs.spring.io", "docs.example.com"),
+            ):
+                text = text.replace(old, new)
+            path.write_text(text, encoding="utf-8")
+        raw_path = self.work_dir / "raw.jsonl"
+        rows = [json.loads(line) for line in raw_path.read_text(encoding="utf-8").splitlines() if line.strip()]
+        for row in rows:
+            row["title"] = f"Sample {row['title']}"
+            row["metadata"]["collection_profile"] = "general"
+        raw_path.write_text("\n".join(json.dumps(row) for row in rows) + "\n", encoding="utf-8")
 
     def test_changed_rows_only_update_targeted_document_and_chunk(self) -> None:
         run_import(self._options())

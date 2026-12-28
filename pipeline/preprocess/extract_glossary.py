@@ -10,6 +10,7 @@ from preprocess.chunk_docs import (
     extract_glossary_terms,
     load_settings,
     read_sections_by_document,
+    without_registered_sites,
     write_jsonl,
 )
 
@@ -39,7 +40,7 @@ def build_glossary_only(
         limit_documents=limit_documents,
     )
     LOGGER.info("[glossary] documents=%s sections=%s", len(documents), sections_read)
-    glossary_terms = extract_glossary_terms(documents, settings.glossary)
+    glossary_terms = extract_glossary_terms(without_registered_sites(documents), settings.glossary)
     write_jsonl(output_glossary_path, glossary_terms)
     LOGGER.info("[glossary] glossary_terms=%s output=%s", len(glossary_terms), output_glossary_path)
 

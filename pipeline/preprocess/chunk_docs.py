@@ -1600,6 +1600,15 @@ def render_visualization_markdown(
     output_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+def without_registered_sites(documents: dict[str, list[dict[str, Any]]]) -> dict[str, list[dict[str, Any]]]:
+    """화면에서 등록한 사이트의 용어는 아직 저장하지 않으므로 뽑지 않는다(import_glossary 참고)."""
+    return {
+        document_id: sections
+        for document_id, sections in documents.items()
+        if not any((section.get("metadata") or {}).get("collection_profile") == "general" for section in sections)
+    }
+
+
 def build_chunks_and_glossary(
     *,
     input_path: Path,
@@ -1639,7 +1648,7 @@ def build_chunks_and_glossary(
         LOGGER.info("[glossary] skipped because QUERY_FORGE_SKIP_GLOSSARY is enabled")
         glossary_terms = []
     else:
-        glossary_terms = extract_glossary_terms(documents, settings.glossary)
+        glossary_terms = extract_glossary_terms(without_registered_sites(documents), settings.glossary)
 
     write_jsonl(output_chunks_path, chunk_records)
     write_jsonl(output_glossary_path, glossary_terms)
