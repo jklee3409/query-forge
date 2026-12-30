@@ -148,22 +148,25 @@ public class SpringAiChatClient {
     }
 
     private ChatOptions.Builder<?> openAiOptions(ChatCompletionRequest request) {
-        return OpenAiChatOptions.builder()
+        OpenAiChatOptions.Builder options = OpenAiChatOptions.builder()
                 .model(request.model())
                 .temperature(request.temperature())
                 .maxTokens(request.maxOutputTokens())
                 .responseFormat(OpenAiChatModel.ResponseFormat.builder()
                         .type(OpenAiChatModel.ResponseFormat.Type.JSON_OBJECT)
                         .build());
+        return request.responseSchema() == null ? options : options.outputSchema(request.responseSchema());
     }
 
     private ChatOptions.Builder<?> geminiOptions(ChatCompletionRequest request, Double topP) {
-        return GoogleGenAiChatOptions.builder()
+        GoogleGenAiChatOptions.Builder options = GoogleGenAiChatOptions.builder()
                 .model(request.model())
                 .temperature(request.temperature())
                 .topP(topP)
                 .maxOutputTokens(request.maxOutputTokens())
                 .responseMimeType("application/json");
+        // Setting a null schema would also reset the MIME type.
+        return request.responseSchema() == null ? options : options.outputSchema(request.responseSchema());
     }
 
     private ChatCompletionResult result(ChatResponse response, boolean openAi) {

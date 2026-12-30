@@ -1,9 +1,11 @@
 package io.queryforge.backend.rag.provider.chat.gateway;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.google.genai.types.Schema;
 import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionRequest;
 import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionResult;
 import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionResult.Failure;
@@ -60,7 +62,14 @@ public class HttpChatClient {
         payload.put("model", request.model());
         payload.put("temperature", request.temperature());
         payload.put("max_tokens", request.maxOutputTokens());
-        payload.putObject("response_format").put("type", "json_object");
+        ObjectNode responseFormat = payload.putObject("response_format");
+        if (request.responseSchema() == null) {
+            responseFormat.put("type", "json_object");
+        } else {
+            responseFormat.put("type", "json_schema");
+            responseFormat.putObject("json_schema").put("name", "json_schema").put("strict", true)
+                    .set("schema", json(request.responseSchema()));
+        }
         ArrayNode messages = payload.putArray("messages");
         messages.addObject().put("role", "system").put("content", request.systemPrompt());
         messages.addObject().put("role", "user").put("content", request.userPrompt());
@@ -90,6 +99,10 @@ public class HttpChatClient {
                 .put("text", request.userPrompt());
         ObjectNode generationConfig = payload.putObject("generationConfig");
         generationConfig.put("responseMimeType", "application/json");
+        if (request.responseSchema() != null) {
+            // Spring AI also reads the schema into this type, which leaves out keywords such as additionalProperties.
+            generationConfig.set("responseJsonSchema", json(Schema.fromJson(request.responseSchema()).toJson()));
+        }
         generationConfig.put("temperature", request.temperature());
         generationConfig.put("maxOutputTokens", request.maxOutputTokens());
 
@@ -101,6 +114,14 @@ public class HttpChatClient {
         HttpRequest.Builder builder = jsonPost(URI.create(endpoint), payload, request.timeout());
         return builder.uri(URI.create(endpoint + "?key=" + URLEncoder.encode(request.apiKey(), StandardCharsets.UTF_8)))
                 .build();
+    }
+
+    private JsonNode json(String schema) {
+        try {
+            return objectMapper.readTree(schema);
+        } catch (JsonProcessingException exception) {
+            throw new IllegalArgumentException("response schema is not valid JSON", exception);
+        }
     }
 
     private HttpRequest.Builder jsonPost(URI uri, ObjectNode payload, Duration timeout) {

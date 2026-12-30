@@ -30,6 +30,10 @@ public final class PlannerResponseParser {
 
     private final ObjectMapper objectMapper;
 
+    public static String jsonSchema() {
+        return CONVERTER.getJsonSchema();
+    }
+
     /** Empty when the text does not have the requested shape. What the subqueries say is checked separately. */
     public Optional<PlannerResponse> parse(String text) {
         try {

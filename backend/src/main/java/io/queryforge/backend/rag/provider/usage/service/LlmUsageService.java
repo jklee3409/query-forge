@@ -75,7 +75,8 @@ public class LlmUsageService {
                         "모델 " + request.model() + "의 단가가 없어 부르지 않았습니다. "
                                 + LlmUsagePolicy.FILE + "에 단가를 추가하세요.");
             }
-            long inputTokens = estimateTokens(request.systemPrompt()) + estimateTokens(request.userPrompt());
+            long inputTokens = estimateTokens(request.systemPrompt()) + estimateTokens(request.userPrompt())
+                    + estimateTokens(request.responseSchema());
             BigDecimal cost = price.cost(inputTokens, request.maxOutputTokens());
             UUID usageId = transaction.execute(status -> {
                 repository.lock();

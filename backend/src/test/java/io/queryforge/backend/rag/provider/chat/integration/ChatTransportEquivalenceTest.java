@@ -170,6 +170,23 @@ class ChatTransportEquivalenceTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"openai", "gemini"})
+    void plannerSendsTheSameSchemaToAListedModel(String provider) throws Exception {
+        values.put("QUERY_FORGE_LLM_STRUCTURED_OUTPUT_MODELS", "other-model, planner-model");
+        reply = success(provider, Feature.PLANNER.content);
+
+        Outcome http = run(Feature.PLANNER, provider, HTTP);
+        Outcome springAi = run(Feature.PLANNER, provider, SPRING_AI);
+
+        assertThat(springAi.result()).isEqualTo(http.result());
+        assertSameRequest(provider, http, springAi);
+        JsonNode body = mapper.readTree(http.requests().getFirst().body());
+        JsonNode schema = "openai".equals(provider)
+                ? body.at("/response_format/json_schema/schema") : body.at("/generationConfig/responseJsonSchema");
+        assertThat(schema.at("/properties/subqueries/items/required").toString()).isEqualTo("[\"query\",\"intent\"]");
+    }
+
+    @ParameterizedTest
     @CsvSource({"gemini, openai, gpt-eval", "openai, gemini, gemini-eval"})
     void explicitRewriteModelOverridesServerProvider(String serverProvider, String provider, String model) throws Exception {
         reply = success(provider, Feature.REWRITE.content);

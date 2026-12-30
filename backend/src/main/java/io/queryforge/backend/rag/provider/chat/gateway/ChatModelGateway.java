@@ -11,6 +11,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -22,6 +23,7 @@ import java.util.function.Supplier;
 public class ChatModelGateway {
 
     private static final String COMMON_CLIENT_KEY = "QUERY_FORGE_LLM_CLIENT";
+    private static final String SCHEMA_MODELS_KEY = "QUERY_FORGE_LLM_STRUCTURED_OUTPUT_MODELS";
     private static final String GEMINI_TOP_P_KEY = "QUERY_FORGE_LLM_GEMINI_VERIFIED_TOP_P";
     // Read from GET /v1beta/models/gemini-2.5-flash-lite on 2026-12-27.
     private static final String DEFAULT_GEMINI_TOP_P = "gemini-2.5-flash-lite=0.95";
@@ -31,7 +33,9 @@ public class ChatModelGateway {
     private final LlmUsageService llmUsageService;
 
     /** Throws {@code LlmCallBlockedException} instead of calling the model when the daily cost limit does not allow it. */
-    public ChatCompletionResult complete(ChatCompletionRequest request) {
+    public ChatCompletionResult complete(ChatCompletionRequest original) {
+        ChatCompletionRequest request = original.responseSchema() == null || acceptsSchema(original.model())
+                ? original : original.withoutResponseSchema();
         Supplier<ChatCompletionResult> call = route(request);
         ChatCompletionResult result;
         if (request.apiKey() == null || request.apiKey().isBlank()) {
@@ -46,6 +50,12 @@ public class ChatModelGateway {
             logFailure(request, result);
         }
         return result;
+    }
+
+    /** Providers reject a schema for models that do not support it. The other models get the plain JSON mode. */
+    private boolean acceptsSchema(String model) {
+        return Arrays.stream(runtimeEnvService.getOrDefault(SCHEMA_MODELS_KEY, "").split(","))
+                .anyMatch(listed -> listed.trim().equals(model));
     }
 
     private void logFailure(ChatCompletionRequest request, ChatCompletionResult result) {

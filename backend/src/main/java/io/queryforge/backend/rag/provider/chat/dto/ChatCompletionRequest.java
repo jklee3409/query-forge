@@ -5,6 +5,7 @@ import io.queryforge.backend.rag.provider.environment.model.ChatModelSettings.St
 
 import java.time.Duration;
 
+/** {@code responseSchema} is a JSON schema for the reply. It is null when the caller only needs some JSON object. */
 public record ChatCompletionRequest(
         Stage stage,
         String provider,
@@ -15,8 +16,21 @@ public record ChatCompletionRequest(
         String userPrompt,
         double temperature,
         int maxOutputTokens,
-        Duration timeout
+        Duration timeout,
+        String responseSchema
 ) {
+
+    public ChatCompletionRequest(
+            Stage stage, String provider, String model, String baseUrl, String apiKey, String systemPrompt,
+            String userPrompt, double temperature, int maxOutputTokens, Duration timeout
+    ) {
+        this(stage, provider, model, baseUrl, apiKey, systemPrompt, userPrompt, temperature, maxOutputTokens, timeout, null);
+    }
+
+    public ChatCompletionRequest withoutResponseSchema() {
+        return new ChatCompletionRequest(stage, provider, model, baseUrl, apiKey, systemPrompt, userPrompt,
+                temperature, maxOutputTokens, timeout);
+    }
 
     public boolean openAi() {
         return provider.startsWith("openai");

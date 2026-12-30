@@ -10,6 +10,7 @@ import io.queryforge.backend.rag.provider.usage.exception.LlmCallBlockedExceptio
 import io.queryforge.backend.rag.provider.usage.service.LlmUsageService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -164,6 +165,25 @@ class ChatModelGatewayTest {
                 .hasMessageStartingWith(TOP_P_KEY + " has an invalid entry '")
                 .hasMessageEndingWith("'; use model=value,model=value");
         verifyNoInteractions(httpChatClient, springAiChatClient);
+    }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "-", value = {"-, false", "other-model, false", "'other-model, test-model', true"})
+    void sendsTheSchemaOnlyToListedModels(String listed, boolean sent) {
+        if (listed != null) {
+            values.put("QUERY_FORGE_LLM_STRUCTURED_OUTPUT_MODELS", listed);
+        }
+        ChatCompletionRequest plain = request(Stage.PLANNER, "openai");
+        ChatCompletionRequest withSchema = new ChatCompletionRequest(plain.stage(), plain.provider(), plain.model(),
+                plain.baseUrl(), plain.apiKey(), plain.systemPrompt(), plain.userPrompt(), plain.temperature(),
+                plain.maxOutputTokens(), plain.timeout(), "{\"type\": \"object\"}");
+
+        gateway.complete(withSchema);
+
+        ChatCompletionRequest expected = sent ? withSchema : plain;
+        verify(springAiChatClient).complete(expected, null);
+        // The daily limit counts the schema tokens that are really sent.
+        verify(llmUsageService).reserve(expected);
     }
 
     @Test

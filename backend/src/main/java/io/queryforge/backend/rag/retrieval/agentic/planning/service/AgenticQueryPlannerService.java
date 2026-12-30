@@ -74,7 +74,8 @@ public class AgenticQueryPlannerService {
                 prompt.userPrompt(rawQuery, config, domainContext, memoryHints, limitedMax),
                 0.1d,
                 settings.maxOutputTokens(),
-                REQUEST_TIMEOUT
+                REQUEST_TIMEOUT,
+                PlannerResponseParser.jsonSchema()
         ));
         if (!result.succeeded()) {
             fallbackMetadata.put("failure_type", result.failure().type().name());
