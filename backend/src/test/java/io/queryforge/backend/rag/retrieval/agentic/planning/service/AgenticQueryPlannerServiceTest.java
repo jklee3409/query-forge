@@ -12,6 +12,9 @@ import io.queryforge.backend.rag.provider.chat.gateway.SpringAiChatClient;
 import io.queryforge.backend.rag.provider.environment.service.RuntimeEnvService;
 import io.queryforge.backend.rag.provider.usage.service.LlmUsageService;
 import io.queryforge.backend.rag.retrieval.agentic.planning.dto.AgenticPlanningDtos;
+import io.queryforge.backend.rag.retrieval.agentic.planning.prompt.PlannerPrompt;
+import io.queryforge.backend.rag.retrieval.agentic.planning.prompt.PlannerResponse;
+import io.queryforge.backend.rag.retrieval.agentic.planning.prompt.PlannerResponseParser;
 import io.queryforge.backend.rag.runtime.configuration.dto.ChatConfigDtos;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -22,6 +25,8 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
 import java.time.Instant;
 import java.util.List;
@@ -124,6 +129,7 @@ class AgenticQueryPlannerServiceTest {
 
         assertThat(plan.fallbackApplied()).isFalse();
         assertThat(plan.fallbackReason()).isNull();
+        assertThat(plan.metadata().path("planner_prompt_hash").asText()).hasSize(32);
         assertThat(plan.subqueries()).extracting(row -> row.index() + " " + row.query() + " / " + row.intent())
                 .isEqualTo(expected);
     }
@@ -145,38 +151,50 @@ class AgenticQueryPlannerServiceTest {
                         planned),
                 Arguments.of("duplicates and more than the maximum",
                         "{\"subqueries\": [{\"query\": \"a\"}, {\"query\": \"A\"}, {\"query\": \"b\"}, {\"query\": \"c\"}, {\"query\": \"d\"}]}",
-                        List.of("1 a / subquery_1", "2 b / subquery_2", "3 c / subquery_3")),
-                Arguments.of("text items", "{\"subqueries\": [\"filter order\"]}",
-                        List.of("1 filter order / subquery_1")),
-                Arguments.of("another field name", "{\"queries\": [{\"query\": \"filter order\", \"intent\": \"order\"}]}",
-                        planned)
+                        List.of("1 a / subquery_1", "2 b / subquery_2", "3 c / subquery_3"))
         );
     }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("unusableReplies")
-    void searchesTheOriginalQueryWithoutAUsablePlan(String name, ChatCompletionResult reply) {
+    @ExtendWith(OutputCaptureExtension.class)
+    void searchesTheOriginalQueryWithoutAUsablePlan(
+            String name, String failureType, ChatCompletionResult reply, CapturedOutput output
+    ) {
         AgenticPlanningDtos.AgenticQueryPlan plan = planFrom(reply);
 
         assertThat(plan.fallbackApplied()).isTrue();
         assertThat(plan.plannerModel()).isEqualTo("fallback-original-query");
         assertThat(plan.subqueries()).extracting(AgenticPlanningDtos.AgenticSubquery::query).containsExactly("필터 순서는?");
+        assertThat(plan.metadata().path("failure_type").asText()).isEqualTo(failureType);
+        if (reply.succeeded()) {
+            assertThat(output).contains("type=" + failureType, "replyLength=" + reply.text().length())
+                    .doesNotContain("필터 순서는?", "filter");
+        }
     }
 
     private static Stream<Arguments> unusableReplies() {
         return Stream.of(
-                Arguments.of("broken JSON", reply("{\"subqueries\": [{\"query\": \"filter")),
-                Arguments.of("no JSON", reply("I cannot split this query.")),
-                Arguments.of("blank text", reply(" ")),
-                Arguments.of("missing field", reply("{\"plan\": []}")),
-                Arguments.of("wrong type", reply("{\"subqueries\": \"filter order\"}")),
-                Arguments.of("empty list", reply("{\"subqueries\": []}")),
-                Arguments.of("only blank queries", reply("{\"subqueries\": [{\"query\": \"\"}, {\"intent\": \"order\"}]}")),
-                Arguments.of("provider error", new ChatCompletionResult(null, null, ChatTransport.SPRING_AI, 1,
+                Arguments.of("broken JSON", "INVALID_FORMAT", reply("{\"subqueries\": [{\"query\": \"filter")),
+                Arguments.of("no JSON", "INVALID_FORMAT", reply("I cannot split this query.")),
+                Arguments.of("blank text", "INVALID_FORMAT", reply(" ")),
+                Arguments.of("missing field", "INVALID_FORMAT", reply("{\"plan\": []}")),
+                Arguments.of("wrong type", "INVALID_FORMAT", reply("{\"subqueries\": \"filter order\"}")),
+                Arguments.of("text items", "INVALID_FORMAT", reply("{\"subqueries\": [\"filter order\"]}")),
+                Arguments.of("another field name", "INVALID_FORMAT", reply("{\"queries\": [{\"query\": \"filter order\"}]}")),
+                Arguments.of("empty list", "NO_USABLE_SUBQUERY", reply("{\"subqueries\": []}")),
+                Arguments.of("only blank queries", "NO_USABLE_SUBQUERY", reply("{\"subqueries\": [{\"query\": \"\"}, {\"intent\": \"order\"}]}")),
+                Arguments.of("provider error", "HTTP_STATUS", new ChatCompletionResult(null, null, ChatTransport.SPRING_AI, 1,
                         new Failure(FailureType.HTTP_STATUS, 503, null))),
-                Arguments.of("empty response", new ChatCompletionResult(null, null, ChatTransport.SPRING_AI, 1,
+                Arguments.of("empty response", "EMPTY_CONTENT", new ChatCompletionResult(null, null, ChatTransport.SPRING_AI, 1,
                         new Failure(FailureType.EMPTY_CONTENT, null, null)))
         );
+    }
+
+    @Test
+    void thePromptShowsTheShapeThatIsRead() {
+        assertThat(new PlannerResponseParser(objectMapper).parse(PlannerPrompt.SYSTEM_PROMPT)).contains(
+                new PlannerResponse(List.of(new PlannerResponse.Subquery("retrieval query", "short intent label"))));
     }
 
     private static ChatCompletionResult reply(String text) {

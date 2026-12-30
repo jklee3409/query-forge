@@ -11,19 +11,27 @@ import io.queryforge.backend.rag.provider.environment.model.ChatModelSettings.St
 import io.queryforge.backend.rag.provider.environment.service.RuntimeEnvService;
 import io.queryforge.backend.rag.retrieval.agentic.planning.dto.AgenticPlanningDtos;
 import io.queryforge.backend.rag.retrieval.agentic.planning.prompt.PlannerPrompt;
+import io.queryforge.backend.rag.retrieval.agentic.planning.prompt.PlannerResponse;
 import io.queryforge.backend.rag.retrieval.agentic.planning.prompt.PlannerResponseParser;
 import io.queryforge.backend.rag.retrieval.memory.model.MemoryCandidate;
 import io.queryforge.backend.rag.runtime.configuration.dto.ChatConfigDtos;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
+import org.springframework.util.DigestUtils;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 
+@Slf4j
 @Component
 public class AgenticQueryPlannerService {
 
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(45);
+    /** Stored with each plan to tell which prompt made it. */
+    private static final String PROMPT_HASH = DigestUtils.md5DigestAsHex(
+            PlannerPrompt.SYSTEM_PROMPT.getBytes(StandardCharsets.UTF_8));
     private final ObjectMapper objectMapper;
     private final RuntimeEnvService runtimeEnvService;
     private final ChatModelGateway chatModelGateway;
@@ -52,23 +60,43 @@ public class AgenticQueryPlannerService {
         int limitedMax = Math.max(1, Math.min(maxSubqueries, 4));
         ObjectNode fallbackMetadata = objectMapper.createObjectNode();
         fallbackMetadata.put("source", "fallback-original-query");
-        Optional<PlannerPayload> payload = requestPlan(
-                rawQuery, config, domainContext, memoryHints, limitedMax, fallbackMetadata
-        );
-        if (payload.isEmpty()) {
+        fallbackMetadata.put("planner_prompt_hash", PROMPT_HASH);
+        String provider = ChatModelSettings.provider(runtimeEnvService);
+        boolean openAi = provider.startsWith("openai");
+        ChatModelSettings settings = ChatModelSettings.direct(runtimeEnvService, Stage.PLANNER, openAi);
+        ChatCompletionResult result = chatModelGateway.complete(new ChatCompletionRequest(
+                Stage.PLANNER,
+                provider,
+                settings.model(),
+                settings.baseUrl(),
+                ChatModelSettings.apiKey(runtimeEnvService, openAi),
+                PlannerPrompt.SYSTEM_PROMPT,
+                prompt.userPrompt(rawQuery, config, domainContext, memoryHints, limitedMax),
+                0.1d,
+                settings.maxOutputTokens(),
+                REQUEST_TIMEOUT
+        ));
+        if (!result.succeeded()) {
+            fallbackMetadata.put("failure_type", result.failure().type().name());
+            fallbackMetadata.put("failure_status_code", result.failure().statusCode());
             return fallbackPlan(rawQuery, config, limitedMax, "planner unavailable or returned no valid subquery",
                     fallbackMetadata);
         }
-        List<AgenticPlanningDtos.AgenticSubquery> subqueries = responseParser.normalizeSubqueries(
-                rawQuery,
-                payload.get().subqueries(),
-                limitedMax
-        );
+        Optional<PlannerResponse> response = responseParser.parse(result.text());
+        if (response.isEmpty()) {
+            reportUnusableReply("INVALID_FORMAT", provider, settings.model(), result.text(), fallbackMetadata);
+            return fallbackPlan(rawQuery, config, limitedMax, "planner unavailable or returned no valid subquery",
+                    fallbackMetadata);
+        }
+        List<AgenticPlanningDtos.AgenticSubquery> subqueries =
+                responseParser.usableSubqueries(rawQuery, response.get(), limitedMax);
         if (subqueries.isEmpty()) {
+            reportUnusableReply("NO_USABLE_SUBQUERY", provider, settings.model(), result.text(), fallbackMetadata);
             return fallbackPlan(rawQuery, config, limitedMax, "planner returned empty subqueries", fallbackMetadata);
         }
         ObjectNode metadata = objectMapper.createObjectNode();
-        metadata.put("planner_provider", payload.get().provider());
+        metadata.put("planner_provider", openAi ? "openai" : "gemini");
+        metadata.put("planner_prompt_hash", PROMPT_HASH);
         metadata.put("source", "llm-planner");
         return new AgenticPlanningDtos.AgenticQueryPlan(
                 safeTrim(rawQuery),
@@ -77,7 +105,7 @@ public class AgenticQueryPlannerService {
                 safeTrim(config.displayName()),
                 limitedMax,
                 subqueries,
-                payload.get().model(),
+                settings.model(),
                 false,
                 null,
                 metadata
@@ -112,46 +140,16 @@ public class AgenticQueryPlannerService {
         );
     }
 
-    private Optional<PlannerPayload> requestPlan(
-            String rawQuery,
-            ChatConfigDtos.ChatRuntimeConfigResponse config,
-            JsonNode domainContext,
-            List<MemoryCandidate> memoryHints,
-            int maxSubqueries,
-            ObjectNode fallbackMetadata
+    /** The gateway only logs failed calls. The reply can repeat the user's question, so its text is not logged. */
+    private void reportUnusableReply(
+            String failureType, String provider, String model, String reply, ObjectNode fallbackMetadata
     ) {
-        String provider = ChatModelSettings.provider(runtimeEnvService);
-        boolean openAi = provider.startsWith("openai");
-        ChatModelSettings settings = ChatModelSettings.direct(runtimeEnvService, Stage.PLANNER, openAi);
-        ChatCompletionResult result = chatModelGateway.complete(new ChatCompletionRequest(
-                Stage.PLANNER,
-                provider,
-                settings.model(),
-                settings.baseUrl(),
-                ChatModelSettings.apiKey(runtimeEnvService, openAi),
-                PlannerPrompt.SYSTEM_PROMPT,
-                prompt.userPrompt(rawQuery, config, domainContext, memoryHints, maxSubqueries),
-                0.1d,
-                settings.maxOutputTokens(),
-                REQUEST_TIMEOUT
-        ));
-        if (!result.succeeded()) {
-            fallbackMetadata.put("failure_type", result.failure().type().name());
-            fallbackMetadata.put("failure_status_code", result.failure().statusCode());
-            return Optional.empty();
-        }
-        return responseParser.parse(result.text())
-                .map(subqueries -> new PlannerPayload(openAi ? "openai" : "gemini", settings.model(), subqueries));
+        fallbackMetadata.put("failure_type", failureType);
+        log.warn("Planner reply could not be used, searching with the original query. "
+                + "type={}, provider={}, model={}, replyLength={}", failureType, provider, model, reply.length());
     }
 
     private String safeTrim(String value) {
         return value == null ? "" : value.trim();
-    }
-
-    private record PlannerPayload(
-            String provider,
-            String model,
-            List<JsonNode> subqueries
-    ) {
     }
 }

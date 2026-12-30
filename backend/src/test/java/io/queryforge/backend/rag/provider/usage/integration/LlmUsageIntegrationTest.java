@@ -1,11 +1,15 @@
 package io.queryforge.backend.rag.provider.usage.integration;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionRequest;
 import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionResult;
 import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionResult.Failure;
 import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionResult.FailureType;
 import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionResult.Usage;
 import io.queryforge.backend.rag.provider.chat.dto.ChatTransport;
+import io.queryforge.backend.rag.provider.chat.gateway.ChatModelGateway;
+import io.queryforge.backend.rag.provider.chat.gateway.HttpChatClient;
+import io.queryforge.backend.rag.provider.chat.gateway.SpringAiChatClient;
 import io.queryforge.backend.rag.provider.environment.model.ChatModelSettings.Stage;
 import io.queryforge.backend.rag.provider.environment.service.RuntimeEnvService;
 import io.queryforge.backend.rag.provider.usage.exception.LlmCallBlockedException;
@@ -13,6 +17,8 @@ import io.queryforge.backend.rag.provider.usage.exception.LlmCallBlockedExceptio
 import io.queryforge.backend.rag.provider.usage.model.LlmUsagePolicy;
 import io.queryforge.backend.rag.provider.usage.repository.LlmUsageRepository;
 import io.queryforge.backend.rag.provider.usage.service.LlmUsageService;
+import io.queryforge.backend.rag.retrieval.agentic.planning.service.AgenticQueryPlannerService;
+import io.queryforge.backend.rag.runtime.configuration.dto.ChatConfigDtos.ChatRuntimeConfigResponse;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -43,6 +49,7 @@ import java.util.concurrent.Future;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -231,6 +238,26 @@ class LlmUsageIntegrationTest {
         assertThatThrownBy(() -> service.reserve(request))
                 .isInstanceOfSatisfying(LlmCallBlockedException.class,
                         exception -> assertThat(exception.getReason()).isEqualTo(reason));
+    }
+
+    @Test
+    void recordsOnePlannerCallWhenItsReplyCannotBeUsed() {
+        when(environment.getOrDefault(anyString(), anyString())).thenAnswer(call -> call.getArgument(1));
+        when(environment.getOrDefault("QUERY_FORGE_LLM_PROVIDER", "gemini")).thenReturn("openai");
+        when(environment.getOrDefault("QUERY_FORGE_LLM_CLIENT", "")).thenReturn("http");
+        when(environment.getOrDefault("OPENAI_API_KEY", "")).thenReturn("fixture-key");
+        when(environment.getOrDefault("QUERY_FORGE_LLM_PLANNER_MODEL", "gpt-4o-mini")).thenReturn("priced-model");
+        HttpChatClient client = mock(HttpChatClient.class);
+        when(client.complete(any())).thenReturn(new ChatCompletionResult(
+                "not JSON", "model", ChatTransport.HTTP, 1, null, new Usage(1_000, 5_000)));
+        var planner = new AgenticQueryPlannerService(new ObjectMapper(), environment,
+                new ChatModelGateway(environment, client, mock(SpringAiChatClient.class), service));
+
+        var plan = planner.plan("query", mock(ChatRuntimeConfigResponse.class), null, List.of(), 2);
+
+        assertThat(plan.fallbackApplied()).isTrue();
+        assertThat(row()).containsEntry("purpose", "planner").containsEntry("status", "succeeded")
+                .containsEntry("cost_usd", new BigDecimal("0.00200000"));
     }
 
     private Map<String, Object> row() {
