@@ -1,5 +1,9 @@
 # progress.md
 
+## [2026-12-30] 계획기 응답의 형식 검사와 불필요한 재작성 호출 제거
+
+- Agentic 계획기의 응답을 정해진 형식으로 읽고, 쓰지 못한 응답의 원인을 남긴다. 결정에 쓰지 않는 채팅 모드에서는 재작성 LLM을 부르지 않는다. [backend 기록](backend/progress.md)
+
 ## [2026-12-30] 온라인 채팅의 처리 단계를 클래스로 분리
 
 - `RagService.ask`에는 처리 순서만 남기고 요청 준비, 라우팅, 재작성, 기록 저장을 나눴다. 동작은 바꾸지 않았고 분리 전후의 응답과 저장된 행이 같은 것을 확인했다. [backend 기록](backend/progress.md), [기능 경계](docs/architecture/backend_feature_boundaries.md)

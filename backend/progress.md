@@ -1,5 +1,12 @@
 # progress.md
 
+## [2026-12-30] 계획기 응답을 record로 읽고 실패 원인 기록
+
+- Agentic 계획기의 응답을 `BeanOutputConverter`로 `PlannerResponse`에 담는다. 코드 블록이나 앞뒤의 글은 전처럼 무시한다. 프롬프트에 없던 `queries` 필드와 문자열 항목은 더는 받지 않는다. 읽지 못하면 다시 부르지 않고 원 질문으로 검색한다.
+- 읽지 못한 원인을 `INVALID_FORMAT`과 `NO_USABLE_SUBQUERY`로 나눠 로그와 계획의 `failure_type`에 남긴다. 전에는 흔적이 없었다. 계획에는 시스템 프롬프트의 식별값 `planner_prompt_hash`도 저장한다. 스키마 변경은 없다.
+- `QUERY_FORGE_LLM_STRUCTURED_OUTPUT_MODELS`에 적은 모델에는 응답의 JSON 스키마를 함께 보낸다. 기본값은 비어 있어 모델에 보내는 요청은 전과 같다. 실제 모델에서 스키마를 받는지는 확인하지 않았다.
+- 관련 단위 테스트와 통합 테스트를 통과했다. HTTP와 Spring AI가 같은 본문을 보내는 것을 가짜 서버로 확인했다. 전체 테스트는 돌리지 않았다.
+
 ## [2026-12-30] 결정에 쓰지 않는 재작성 후보를 만들지 않음
 
 - 채팅 모드가 `raw_only`(라우터 꺼짐)나 `memory_only_*`이면 재작성 LLM을 부르지 않는다. 전에는 후보를 만들고 검색해 저장한 뒤 결정에는 쓰지 않았다. 이 모드의 응답과 `rewrite_candidates`, `rewrite_candidate_log`에는 이제 후보가 없다. Agentic 하위 질의도 같다.

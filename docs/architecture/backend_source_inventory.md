@@ -993,7 +993,7 @@
 
 | Type | Named nested types | Backend type references |
 | --- | --- | --- |
-| [ChatCompletionRequest](../../backend/src/main/java/io/queryforge/backend/rag/provider/chat/dto/ChatCompletionRequest.java#L7) | — | `ChatModelSettings` |
+| [ChatCompletionRequest](../../backend/src/main/java/io/queryforge/backend/rag/provider/chat/dto/ChatCompletionRequest.java#L9) | — | `ChatModelSettings` |
 | [ChatCompletionResult](../../backend/src/main/java/io/queryforge/backend/rag/provider/chat/dto/ChatCompletionResult.java#L3) | `Failure`, `FailureType` | `ChatTransport` |
 | [ChatTransport](../../backend/src/main/java/io/queryforge/backend/rag/provider/chat/dto/ChatTransport.java#L5) | — | — |
 
@@ -1035,13 +1035,14 @@
 | Type | Named nested types | Backend type references |
 | --- | --- | --- |
 | [PlannerPrompt](../../backend/src/main/java/io/queryforge/backend/rag/retrieval/agentic/planning/prompt/PlannerPrompt.java#L14) | — | `ChatConfigDtos`, `MemoryCandidate` |
-| [PlannerResponseParser](../../backend/src/main/java/io/queryforge/backend/rag/retrieval/agentic/planning/prompt/PlannerResponseParser.java#L16) | — | `AgenticPlanningDtos` |
+| [PlannerResponse](../../backend/src/main/java/io/queryforge/backend/rag/retrieval/agentic/planning/prompt/PlannerResponse.java#L8) | `Subquery` | `PlannerPrompt` |
+| [PlannerResponseParser](../../backend/src/main/java/io/queryforge/backend/rag/retrieval/agentic/planning/prompt/PlannerResponseParser.java#L20) | — | `AgenticPlanningDtos`, `PlannerResponse` |
 
 ### `rag.retrieval.agentic.planning.service`
 
 | Type | Named nested types | Backend type references |
 | --- | --- | --- |
-| [AgenticQueryPlannerService](../../backend/src/main/java/io/queryforge/backend/rag/retrieval/agentic/planning/service/AgenticQueryPlannerService.java#L24) | `PlannerPayload` | `AgenticPlanningDtos`, `ChatCompletionRequest`, `ChatCompletionResult`, `ChatConfigDtos`, `ChatModelGateway`, `ChatModelSettings`, `MemoryCandidate`, `PlannerPrompt`, `PlannerResponseParser`, `RuntimeEnvService` |
+| [AgenticQueryPlannerService](../../backend/src/main/java/io/queryforge/backend/rag/retrieval/agentic/planning/service/AgenticQueryPlannerService.java#L29) | — | `AgenticPlanningDtos`, `ChatCompletionRequest`, `ChatCompletionResult`, `ChatConfigDtos`, `ChatModelGateway`, `ChatModelSettings`, `MemoryCandidate`, `PlannerPrompt`, `PlannerResponse`, `PlannerResponseParser`, `RuntimeEnvService` |
 
 ### `rag.retrieval.agentic.service`
 
@@ -1440,7 +1441,7 @@
 
 | Type | Named nested types | Backend type references |
 | --- | --- | --- |
-| [AgenticQueryPlannerServiceTest](../../backend/src/test/java/io/queryforge/backend/rag/retrieval/agentic/planning/service/AgenticQueryPlannerServiceTest.java#L25) | — | `AgenticPlanningDtos`, `AgenticQueryPlannerService`, `ChatConfigDtos`, `RuntimeEnvService`, `ChatCompletionRequest`, `ChatCompletionResult`, `ChatModelGateway`, `ChatTransport`, `HttpChatClient` |
+| [AgenticQueryPlannerServiceTest](../../backend/src/test/java/io/queryforge/backend/rag/retrieval/agentic/planning/service/AgenticQueryPlannerServiceTest.java#L46) | — | `AgenticPlanningDtos`, `AgenticQueryPlannerService`, `ChatCompletionRequest`, `ChatCompletionResult`, `ChatConfigDtos`, `ChatModelGateway`, `ChatTransport`, `HttpChatClient`, `LlmUsageService`, `PlannerPrompt`, `PlannerResponse`, `PlannerResponseParser`, `RuntimeEnvService`, `SpringAiChatClient` |
 
 ### `rag.retrieval.agentic.service`
 
