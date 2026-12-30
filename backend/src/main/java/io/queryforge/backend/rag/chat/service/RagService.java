@@ -44,8 +44,16 @@ public class RagService {
         long stepStarted = System.nanoTime();
         UUID onlineQueryId = traces.start(chat, route);
         timings.record("createOnlineQueryMs", stepStarted);
+        try {
+            return answer(onlineQueryId, chat, route, timings);
+        } catch (RuntimeException exception) {
+            traces.failed(onlineQueryId, exception);
+            throw exception;
+        }
+    }
 
-        stepStarted = System.nanoTime();
+    private ChatDtos.AskResponse answer(UUID onlineQueryId, PreparedChat chat, ChatRoute route, ChatTimings timings) {
+        long stepStarted = System.nanoTime();
         String embedding = domainScopedRetrievalService.embeddingLiteral(chat.rawQuery(), chat.retrievalRuntime());
         List<MemoryCandidate> memories = route.rawOnly() ? List.of() : findMemories(chat, embedding);
         timings.record("memoryLookupMs", stepStarted);

@@ -101,8 +101,13 @@ public class ChatAnswerService {
                     ? "chat answer generation returned no choices" : "chat answer generation returned empty content";
             case EMPTY_CONTENT -> "chat answer generation returned empty content";
         };
-        return failure.type() == FailureType.CONFIGURATION
-                ? new IllegalStateException(message, failure.cause())
-                : new AnswerGenerationException(message, failure.cause());
+        if (failure.type() == FailureType.CONFIGURATION) {
+            return new IllegalStateException(message, failure.cause());
+        }
+        // The stack trace is logged, and an error from the provider can repeat the API key or the prompt.
+        // ChatModelGateway has already logged a cleaned version of it.
+        return failure.type() == FailureType.IO
+                ? new AnswerGenerationException(message, failure.cause())
+                : new AnswerGenerationException(message);
     }
 }

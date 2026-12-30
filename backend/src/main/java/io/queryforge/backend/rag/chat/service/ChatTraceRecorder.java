@@ -61,6 +61,16 @@ class ChatTraceRecorder {
         );
     }
 
+    /** Only the type is stored. The message can hold details of the server and is in the log under the trace ID. */
+    void failed(UUID onlineQueryId, RuntimeException failure) {
+        try {
+            traceRepository.mergeOnlineQueryMetadata(onlineQueryId,
+                    objectMapper.createObjectNode().put("failure_type", failure.getClass().getSimpleName()));
+        } catch (RuntimeException exception) {
+            failure.addSuppressed(exception);
+        }
+    }
+
     void rawRetrieval(UUID onlineQueryId, PreparedChat chat, ChatRoute route, RetrievalMaterial raw) {
         if (rawOnlyRun(chat, route)) {
             persistRawOnlyTrace(onlineQueryId, chat, raw, chat.rawQuery(), raw.rerankedDocs(), null,

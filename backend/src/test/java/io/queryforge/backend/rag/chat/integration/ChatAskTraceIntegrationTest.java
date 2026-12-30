@@ -1,6 +1,7 @@
 package io.queryforge.backend.rag.chat.integration;
 
 import io.queryforge.backend.common.security.AdminMockMvc;
+import io.queryforge.backend.rag.chat.answer.exception.AnswerGenerationException;
 import io.queryforge.backend.rag.embedding.service.HashEmbeddingService;
 import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionRequest;
 import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionResult;
@@ -62,6 +63,7 @@ class ChatAskTraceIntegrationTest {
 
     private static final String QUERY = "인증 필터 알려줘";
     private static final String MULTI_INTENT_QUERY = "인증 순서와 필터 흐름의 차이 그리고 단계 비교해줘";
+    private static final String API_KEY = "fixture-api-key";
     private static final String CHUNK_TEXT = "FilterChainProxy delegates to SecurityFilterChain in order.";
 
     @Container
@@ -258,6 +260,24 @@ class ChatAskTraceIntegrationTest {
         assertThat(output.getOut().substring(start)).doesNotContain(MULTI_INTENT_QUERY).doesNotContain(QUERY);
     }
 
+    @Test
+    void aFailureIsLoggedOnceAndItsTypeIsStored(CapturedOutput output) throws Exception {
+        saveConfig("raw_only", false);
+        modelResults.put(Stage.ANSWER, failure());
+
+        int start = output.getOut().length();
+        String traceId = traceId(ask(QUERY).andExpect(status().isBadGateway()));
+
+        String log = output.getOut().substring(start);
+        assertThat(log.lines().filter(line -> line.startsWith(AnswerGenerationException.class.getName())))
+                .hasSize(1);
+        assertThat(log.lines().filter(line -> line.contains(" ERROR "))).singleElement()
+                .asString().contains(traceId);
+        assertThat(jdbc.queryForObject("SELECT metadata ->> 'failure_type' FROM online_queries WHERE domain_id = ?",
+                String.class, domainId)).isEqualTo("AnswerGenerationException");
+        assertThat(log).doesNotContain(QUERY).doesNotContain(API_KEY);
+    }
+
     private String traceId(ResultActions result) {
         return result.andReturn().getResponse().getHeader("X-Trace-Id");
     }
@@ -332,6 +352,6 @@ class ChatAskTraceIntegrationTest {
 
     private static ChatCompletionResult failure() {
         return new ChatCompletionResult(null, null, ChatTransport.SPRING_AI, 1,
-                new Failure(FailureType.HTTP_STATUS, 401, null, "API_KEY_INVALID"));
+                new Failure(FailureType.HTTP_STATUS, 401, new IllegalStateException("401: wrong key " + API_KEY), "API_KEY_INVALID"));
     }
 }
