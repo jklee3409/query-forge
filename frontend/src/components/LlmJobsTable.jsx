@@ -11,7 +11,7 @@ function resolveEtaUnit(jobType) {
 }
 
 function failureReason(job) {
-  const label = failureLabel(job.resultJson?.failure_category)
+  const label = failureLabel(job.resultJson?.failure_category, job.errorMessage)
   if (label) return label
   // A pipeline error is a Python traceback, which names the cause on its last line.
   return String(job.errorMessage || '').trim().split('\n').pop().slice(0, 200)

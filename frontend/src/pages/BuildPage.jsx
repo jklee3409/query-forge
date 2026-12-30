@@ -154,7 +154,7 @@ function BuildResult({ build, navigate, domainBase }) {
     return (
       <div className="build-notice" data-tone="danger" role="alert">
         <strong>{STEPS.find((step) => step.name === build.failedStep)?.label || '시작'} 단계에서 멈췄습니다.</strong>
-        <span>{failureLabel(build.errorCode) || build.errorMessage}</span>
+        <span>{failureLabel(build.errorCode, build.errorMessage) || build.errorMessage}</span>
       </div>
     )
   }
@@ -324,7 +324,7 @@ function BuildHistory({ builds }) {
                 <td>{build.approval ? count(build.approval.chunkCount) : '-'}</td>
                 <td>{usd(build.costUsd)}</td>
                 <td>{build.approval?.decidedBy || '-'}</td>
-                <td>{failureLabel(build.errorCode) || build.errorMessage || '-'}</td>
+                <td>{failureLabel(build.errorCode, build.errorMessage) || build.errorMessage || '-'}</td>
               </tr>
             ))}
           </tbody>

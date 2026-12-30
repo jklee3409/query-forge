@@ -16,6 +16,7 @@ try:
         _parse_json_text,
         _to_gemini_schema,
         _validate_against_schema,
+        accepts_thinking_budget,
     )
 except ModuleNotFoundError:  # pragma: no cover - direct module execution fallback
     from pipeline.common.llm_client import (
@@ -24,6 +25,7 @@ except ModuleNotFoundError:  # pragma: no cover - direct module execution fallba
         _parse_json_text,
         _to_gemini_schema,
         _validate_against_schema,
+        accepts_thinking_budget,
     )
 
 
@@ -114,7 +116,7 @@ def build_gemini_generate_content_request(
             }
         ),
     }
-    if config.thinking_budget is not None:
+    if config.thinking_budget is not None and accepts_thinking_budget(config.model):
         generation_config["thinkingConfig"] = {"thinkingBudget": config.thinking_budget}
     return {
         "systemInstruction": {"parts": [{"text": system_prompt}]},

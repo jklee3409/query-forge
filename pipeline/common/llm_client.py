@@ -31,7 +31,14 @@ except ModuleNotFoundError:  # pragma: no cover - direct module execution fallba
 
 
 JSON_BLOCK_PATTERN = re.compile(r"\{.*\}", re.DOTALL)
-RETRY_IN_SECONDS_PATTERN = re.compile(r"try again in\s*([0-9]+(?:\.[0-9]+)?)s", re.IGNORECASE)
+# OpenAI-compatible: "try again in 3.2s". Gemini: "Please retry in 37.2s" and "retryDelay": "37s".
+RETRY_IN_SECONDS_PATTERN = re.compile(
+    r"(?:try again in|retry in|\"retryDelay\"\s*:\s*\")\s*([0-9]+(?:\.[0-9]+)?)s", re.IGNORECASE
+)
+# Waiting does not help within a run when a daily quota is used up.
+DAILY_QUOTA_PATTERN = re.compile(r"PerDay|per[ _]day|quota_exceeded", re.IGNORECASE)
+MAX_PROVIDER_WAIT_SECONDS = 300.0
+ERROR_REASON_PATTERN = re.compile(r"\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b")
 CODE_BLOCK_JSON_PATTERN = re.compile(r"```(?:json)?\s*(.*?)\s*```", re.IGNORECASE | re.DOTALL)
 
 LOGGER = logging.getLogger(__name__)
@@ -40,6 +47,7 @@ SUPPORTED_PROVIDERS = {"gemini-native", "gemini", "groq", "openai", "mock"}
 _WARNED_COMPAT_MODELS: set[str] = set()
 FAILURE_CATEGORY_REQUEST_FAILED = "request_failed"
 FAILURE_CATEGORY_REQUEST_REJECTED = "llm_request_rejected"
+FAILURE_CATEGORY_PROVIDER_QUOTA_REACHED = "llm_provider_quota_reached"
 FAILURE_CATEGORY_RESPONSE_EMPTY = "response_empty"
 FAILURE_CATEGORY_RESPONSE_BLOCKED = "response_blocked"
 FAILURE_CATEGORY_INVALID_JSON = "invalid_json"
@@ -175,16 +183,41 @@ class _RetryableLlmError(RuntimeError):
 class LlmRequestRejectedError(requests.HTTPError):
     """The provider refused the request itself, such as for a wrong key or no credit. Sending it again cannot help."""
 
+    category = FAILURE_CATEGORY_REQUEST_REJECTED
+    summary = "The LLM provider rejected the request."
+
     def __init__(self, response: requests.Response) -> None:
+        reason = _rejection_reason(response)
         super().__init__(
-            "The LLM provider rejected the request. "
-            f"[category={FAILURE_CATEGORY_REQUEST_REJECTED} status={response.status_code}]",
+            f"{self.summary} [category={self.category} status={response.status_code}"
+            f"{f' reason={reason}' if reason else ''}]",
             response=response,
         )
 
     @staticmethod
     def applies_to(status_code: int) -> bool:
         return 400 <= status_code < 500 and status_code != 429
+
+
+class LlmProviderQuotaReachedError(LlmRequestRejectedError):
+    """The daily quota of the provider is used up, or it asks for a longer wait than a run can take."""
+
+    category = FAILURE_CATEGORY_PROVIDER_QUOTA_REACHED
+    summary = "The request quota of the LLM provider is used up."
+
+
+def _rejection_reason(response: requests.Response) -> str | None:
+    """The provider's error code, such as API_KEY_INVALID. The message itself is left out because it may hold a key."""
+    error = _safe_json_body(response).get("error")
+    if not isinstance(error, dict):
+        return None
+    details = error.get("details")
+    candidates = [detail.get("reason") for detail in details if isinstance(detail, dict)] if isinstance(details, list) else []
+    for candidate in (*candidates, error.get("code"), error.get("message"), error.get("status")):
+        matched = ERROR_REASON_PATTERN.search(candidate) if isinstance(candidate, str) else None
+        if matched:
+            return matched.group(0)[:80]
+    return None
 
 
 class _SchemaValidationError(RuntimeError):
@@ -393,6 +426,11 @@ class OpenAICompatibleClient(LLMClient):
         return response, text, False
 
 
+def accepts_thinking_budget(model: str) -> bool:
+    """Gemini 3 and later take a thinking level instead. Without one they use the model's default level."""
+    return not re.match(r"(?:models/)?gemini-(?:[3-9]|\d{2,})", model.strip().lower())
+
+
 class GeminiNativeClient(LLMClient):
     def __init__(self, config: LlmStageConfig, purpose: str) -> None:
         self._config = config
@@ -425,7 +463,7 @@ class GeminiNativeClient(LLMClient):
                 }
             ),
         }
-        if self._config.thinking_budget is not None:
+        if self._config.thinking_budget is not None and accepts_thinking_budget(self._config.model):
             generation_config["thinkingConfig"] = {"thinkingBudget": self._config.thinking_budget}
         payload: dict[str, Any] = {
             "systemInstruction": {"parts": [{"text": system_prompt}]},
@@ -567,7 +605,7 @@ class LlmClient:
                 raise
             except requests.HTTPError as exc:
                 status = exc.response.status_code if exc.response is not None else None
-                if status is not None and 400 <= status < 500 and status != 429:
+                if isinstance(exc, LlmRequestRejectedError):
                     LOGGER.error(
                         "llm_client_error_no_retry status=%s purpose=%s trace_id=%s provider=%s provider_type=%s model=%s",
                         status,
@@ -839,6 +877,8 @@ class LlmClient:
                 continue
 
             status_code = int(response.status_code)
+            if status_code == 429 and _is_quota_used_up(response):
+                raise LlmProviderQuotaReachedError(response)
             if status_code in RETRYABLE_HTTP_STATUS:
                 retryable_failure = requests.HTTPError(
                     f"Retryable HTTP status {status_code}",
@@ -1417,6 +1457,13 @@ def _parse_retry_after(*, response: requests.Response) -> float:
         except ValueError:
             retry_after = 0.0
     return max(retry_after, _extract_retry_after_from_body(response.text))
+
+
+def _is_quota_used_up(response: requests.Response) -> bool:
+    return (
+        DAILY_QUOTA_PATTERN.search(response.text or "") is not None
+        or _parse_retry_after(response=response) > MAX_PROVIDER_WAIT_SECONDS
+    )
 
 
 def _resolve_rate_limiter(config: LlmStageConfig) -> _SharedRateLimiter:

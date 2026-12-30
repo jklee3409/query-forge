@@ -287,6 +287,7 @@ class LlmJobFinalizationIntegrationTest {
     @ParameterizedTest
     @CsvSource({
             "llm_request_rejected, LlmRequestRejectedError: rejected [category=llm_request_rejected status=402]",
+            "llm_provider_quota_reached, LlmProviderQuotaReachedError: used up [category=llm_provider_quota_reached status=429]",
             "llm_daily_limit_reached, LlmCallBlockedError: limit [category=llm_daily_limit_reached]",
             "llm_job_call_limit_reached, LlmCallBlockedError: approved [category=llm_job_call_limit_reached]",
             "llm_price_not_configured, 'JavaRetrievalClientError: llm_price_not_configured: no price'",

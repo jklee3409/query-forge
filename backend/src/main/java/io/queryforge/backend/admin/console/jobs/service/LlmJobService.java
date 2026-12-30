@@ -63,10 +63,10 @@ public class LlmJobService {
 
     /**
      * Written by the pipeline and LlmCallBlockedException. The next attempt would fail the same way until someone fixes
-     * the key, the payment, the price or the limit.
+     * the key, the payment, the price or the limit, or until the quota of the provider is reset.
      */
     private static final Pattern NOT_RETRIED_CATEGORY_PATTERN = Pattern.compile(
-            "\\b(llm_request_rejected|llm_daily_limit_reached|llm_daily_limit_not_configured|llm_price_not_configured"
+            "\\b(llm_request_rejected|llm_provider_quota_reached|llm_daily_limit_reached|llm_daily_limit_not_configured|llm_price_not_configured"
                     + "|llm_job_call_limit_reached)\\b"
     );
 

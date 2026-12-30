@@ -142,6 +142,88 @@ class LlmClientTest(unittest.TestCase):
                 self.assertEqual(mock_post.call_count, 1)
 
     @patch("pipeline.common.llm_client.requests.post")
+    def test_rejected_request_names_the_reason_without_the_provider_message(self, mock_post) -> None:
+        bodies = {
+            "FREE_TIER_VERIFICATION_REQUIRED": {
+                "code": 403,
+                "status": "PERMISSION_DENIED",
+                "message": "FREE_TIER_VERIFICATION_REQUIRED: Project 1 must be verified. key=AIzaFakeKey",
+            },
+            "API_KEY_INVALID": {
+                "code": 400,
+                "status": "INVALID_ARGUMENT",
+                "message": "API key not valid: AIzaFakeKey",
+                "details": [{"reason": "API_KEY_INVALID", "domain": "googleapis.com"}],
+            },
+            "PERMISSION_DENIED": {"code": 403, "status": "PERMISSION_DENIED", "message": "no access for AIzaFakeKey"},
+        }
+        for reason, error in bodies.items():
+            with self.subTest(reason=reason):
+                mock_post.return_value = _FakeResponse(status_code=error["code"], body={"error": error})
+
+                with self.assertRaises(llm_client.LlmRequestRejectedError) as raised:
+                    llm_client.LlmClient(_config()).chat_json(system_prompt="s", user_prompt="u")
+
+                self.assertIn(f"status={error['code']} reason={reason}]", str(raised.exception))
+                self.assertNotIn("AIza", str(raised.exception))
+
+    @patch("pipeline.common.llm_client.time.sleep", return_value=None)
+    @patch("pipeline.common.llm_client.requests.post")
+    def test_waits_as_long_as_gemini_asks_when_the_minute_quota_is_used_up(self, mock_post, mock_sleep) -> None:
+        error = {
+            "code": 429,
+            "status": "RESOURCE_EXHAUSTED",
+            "message": "You exceeded your current quota. Please retry in 37.4s.",
+            "details": [
+                {"violations": [{"quotaId": "GenerateRequestsPerMinutePerProjectPerModel-FreeTier"}]},
+                {"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "37s"},
+            ],
+        }
+        for limited in ({"error": error}, {"error": {**error, "message": "quota"}}):
+            with self.subTest(message=limited["error"]["message"]):
+                mock_sleep.reset_mock()
+                mock_post.side_effect = [_FakeResponse(status_code=429, body=limited), _openai_success({"ok": True})]
+
+                llm_client.LlmClient(_config(max_retries=1)).chat_json(system_prompt="s", user_prompt="u")
+
+                self.assertGreaterEqual(mock_sleep.call_args.args[0], 37.0)
+
+    @patch("pipeline.common.llm_client.time.sleep", return_value=None)
+    @patch("pipeline.common.llm_client.requests.post")
+    def test_stops_when_the_daily_quota_is_used_up_or_the_wait_is_too_long(self, mock_post, mock_sleep) -> None:
+        responses = (
+            {"details": [{"violations": [{"quotaId": "GenerateRequestsPerDayPerProjectPerModel-FreeTier"}]}]},
+            {"details": [{"retryDelay": "3600s"}]},
+        )
+        for error in responses:
+            with self.subTest(error=error):
+                mock_post.reset_mock()
+                body = {"error": {"code": 429, "status": "RESOURCE_EXHAUSTED", "message": "quota", **error}}
+                mock_post.return_value = _FakeResponse(status_code=429, body=body)
+                client = llm_client.LlmClient(_config(max_retries=4, fallback_models=("gpt-4.1-mini",)))
+
+                with self.assertRaisesRegex(
+                    llm_client.LlmProviderQuotaReachedError, r"\[category=llm_provider_quota_reached status=429"
+                ):
+                    client.chat_json(system_prompt="s", user_prompt="u")
+
+                self.assertEqual(mock_post.call_count, 1)
+                mock_sleep.assert_not_called()
+
+    @patch("pipeline.common.llm_client.requests.post")
+    def test_thinking_budget_is_only_sent_to_gemini_2_models(self, mock_post) -> None:
+        for model, expected in (("gemini-2.5-flash-lite", {"thinkingBudget": 0}), ("gemini-3.5-flash-lite", None)):
+            with self.subTest(model=model):
+                mock_post.return_value = _gemini_success({"ok": True})
+
+                llm_client.LlmClient(_config(provider="gemini-native", model=model)).chat_json(
+                    system_prompt="s", user_prompt="u"
+                )
+
+                config = mock_post.call_args.kwargs["json"]["generationConfig"]
+                self.assertEqual(config.get("thinkingConfig"), expected)
+
+    @patch("pipeline.common.llm_client.requests.post")
     def test_normal_json_response(self, mock_post) -> None:
         mock_post.return_value = _openai_success({"query_ko": "빈 생성 테스트는 어떻게 하나요?"})
         client = llm_client.LlmClient(_config())
