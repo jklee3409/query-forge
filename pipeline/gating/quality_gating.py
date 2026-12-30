@@ -437,7 +437,24 @@ def _load_existing_gating_state(
     return state
 
 
-def _load_chunk_items(connection: psycopg.Connection[Any]) -> tuple[list[ChunkItem], dict[str, ChunkItem]]:
+def _utility_domain_id(raw_config: dict[str, Any]) -> str | None:
+    """The domain whose chunks compete in the utility stage. None ranks the chunks of all domains, the default."""
+    scope = str(raw_config.get("utility_chunk_scope") or "all").strip().lower()
+    if scope == "all":
+        return None
+    if scope != "domain":
+        raise ValueError("utility_chunk_scope must be one of: all, domain")
+    domain_id = str(raw_config.get("domain_id") or "").strip()
+    if not domain_id:
+        raise ValueError("utility_chunk_scope=domain requires domain_id")
+    return domain_id
+
+
+def _load_chunk_items(
+    connection: psycopg.Connection[Any],
+    *,
+    domain_id: str | None = None,
+) -> tuple[list[ChunkItem], dict[str, ChunkItem]]:
     with connection.cursor() as cursor:
         cursor.execute(
             """
@@ -447,8 +464,10 @@ def _load_chunk_items(connection: psycopg.Connection[Any]) -> tuple[list[ChunkIt
                    d.title
             FROM corpus_chunks c
             JOIN corpus_documents d ON d.document_id = c.document_id
+            WHERE (%(domain_id)s::uuid IS NULL OR c.domain_id = %(domain_id)s::uuid)
             ORDER BY c.document_id, c.chunk_index_in_document
-            """
+            """,
+            {"domain_id": domain_id},
         )
         rows = cursor.fetchall()
     chunks = [
@@ -794,7 +813,7 @@ def run_quality_gating(
             last_processed_query_id=existing_state["last_processed_query_id"],
         )
 
-        chunks, chunk_index = _load_chunk_items(connection)
+        chunks, chunk_index = _load_chunk_items(connection, domain_id=_utility_domain_id(config.raw))
 
         accepted_by_chunk: dict[str, list[list[float]]] = defaultdict(list)
         accepted_by_doc: dict[str, list[list[float]]] = defaultdict(list)

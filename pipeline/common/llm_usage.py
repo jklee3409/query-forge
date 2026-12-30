@@ -26,6 +26,7 @@ BLOCK_DAILY_LIMIT_REACHED = "llm_daily_limit_reached"
 BLOCK_LIMIT_NOT_CONFIGURED = "llm_daily_limit_not_configured"
 BLOCK_PRICE_NOT_CONFIGURED = "llm_price_not_configured"
 BLOCK_USAGE_STORE_UNAVAILABLE = "llm_usage_store_unavailable"
+BLOCK_JOB_CALL_LIMIT_REACHED = "llm_job_call_limit_reached"
 BYTES_PER_TOKEN = 3
 
 
@@ -139,6 +140,13 @@ class LlmUsageLedger:
             with self._connect() as connection, connection.cursor() as cursor:
                 # Held until the transaction ends. The backend takes the same lock before it adds up today's cost.
                 cursor.execute("SELECT pg_advisory_xact_lock(hashtext('llm_usage'))")
+                max_calls = self._exhausted_job_limit(cursor, call["job_id"], call_count)
+                if max_calls is not None:
+                    raise self._block(
+                        call,
+                        BLOCK_JOB_CALL_LIMIT_REACHED,
+                        f"The job used the {max_calls} LLM calls that were approved for it.",
+                    )
                 cursor.execute(
                     """
                     INSERT INTO llm_usage (purpose, provider, model, status, call_count, input_tokens, output_tokens,
@@ -210,6 +218,25 @@ class LlmUsageLedger:
         except psycopg.Error as exc:
             # The reserved row stays and counts with its highest possible cost.
             LOGGER.warning("Failed to record LLM usage. usage_id=%s cause=%s", reservation.usage_id, type(exc).__name__)
+
+    @staticmethod
+    def _exhausted_job_limit(cursor: Any, job_id: str | None, call_count: int) -> int | None:
+        """The approved number of calls when this one would go over it. Calls of earlier attempts of the job count."""
+        if job_id is None:
+            return None
+        cursor.execute(
+            """
+            SELECT (command_args ->> 'max_llm_calls')::integer AS max_calls,
+                   (SELECT COALESCE(SUM(call_count), 0) FROM llm_usage WHERE llm_job_id = job_id) AS used_calls
+            FROM llm_job
+            WHERE job_id = %(job_id)s::uuid
+            """,
+            {"job_id": job_id},
+        )
+        row = cursor.fetchone()
+        if row is None or row["max_calls"] is None or row["used_calls"] + call_count <= row["max_calls"]:
+            return None
+        return row["max_calls"]
 
     def _block(self, call: dict[str, Any], category: str, message: str) -> LlmCallBlockedError:
         with self._connect() as connection, connection.cursor() as cursor:

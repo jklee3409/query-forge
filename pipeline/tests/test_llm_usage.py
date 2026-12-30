@@ -8,6 +8,7 @@ from unittest.mock import MagicMock, patch
 import psycopg
 
 from pipeline.common.llm_usage import (
+    JOB_ID_ENV,
     LIMIT_ENV,
     LlmCallBlockedError,
     LlmUsage,
@@ -106,6 +107,19 @@ class LlmUsageTest(unittest.TestCase):
                 self.assertEqual(raised.exception.category, category)
                 self.assertIn(f"[category={category}]", str(raised.exception))
                 self.assertEqual(self.cursor.execute.call_args.args[1]["category"], category)
+
+    def test_blocks_a_job_that_used_its_approved_calls(self) -> None:
+        usage = {"llm_usage_id": "usage-1"}
+        with patch.dict(os.environ, {JOB_ID_ENV: "job-1"}):
+            for job in ({"max_calls": 5, "used_calls": 4}, {"max_calls": None, "used_calls": 9}, None):
+                self.cursor.fetchone.side_effect = [job, usage]
+                self.assertEqual(self._reserve(self._ledger()).usage_id, "usage-1")
+
+            self.cursor.fetchone.side_effect = [{"max_calls": 5, "used_calls": 5}]
+            with self.assertRaises(LlmCallBlockedError) as raised:
+                self._reserve(self._ledger())
+        self.assertEqual(raised.exception.category, "llm_job_call_limit_reached")
+        self.assertEqual(self.cursor.execute.call_args.args[1]["category"], "llm_job_call_limit_reached")
 
     def test_blocks_when_the_usage_cannot_be_stored(self) -> None:
         ledger = LlmUsageLedger(connect=MagicMock(side_effect=psycopg.OperationalError("down")))

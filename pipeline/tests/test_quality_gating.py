@@ -4,10 +4,12 @@ import unittest
 
 from pipeline.gating.quality_gating import (
     RawQueryRow,
+    _load_chunk_items,
     _load_raw_queries,
     _pending_raw_queries,
     _resolve_generation_batch_ids,
     _resolve_generation_run_ids,
+    _utility_domain_id,
 )
 
 
@@ -120,6 +122,20 @@ class QualityGatingConfigTests(unittest.TestCase):
         self.assertIn("generation_batch_id = ANY", connection.cursor_instance.sql)
         self.assertNotIn("experiment_run_id = ANY", connection.cursor_instance.sql)
         self.assertEqual(connection.cursor_instance.parameters, [["B"], ["batch-a"]])
+
+    def test_utility_ranks_all_domains_unless_the_run_asks_for_its_own(self) -> None:
+        self.assertIsNone(_utility_domain_id({"domain_id": "domain-1"}))
+        self.assertEqual(
+            _utility_domain_id({"utility_chunk_scope": "domain", "domain_id": "domain-1"}), "domain-1"
+        )
+        for raw_config in ({"utility_chunk_scope": "domain"}, {"utility_chunk_scope": "other", "domain_id": "d"}):
+            with self.assertRaises(ValueError):
+                _utility_domain_id(raw_config)
+
+        connection = _FakeConnection()
+        _load_chunk_items(connection, domain_id="domain-1")
+        self.assertIn("c.domain_id = %(domain_id)s", connection.cursor_instance.sql)
+        self.assertEqual(connection.cursor_instance.parameters, {"domain_id": "domain-1"})
 
     def test_raw_query_loading_uses_run_identity_without_batch_identity(self) -> None:
         connection = _FakeConnection()

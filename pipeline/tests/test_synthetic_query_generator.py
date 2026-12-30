@@ -34,7 +34,9 @@ from pipeline.generation.synthetic_query_generator import _bounded_query_evidenc
 from pipeline.generation.synthetic_query_generator import _compact_ko_evidence_summary
 from pipeline.generation.synthetic_query_generator import _execute_gemini_batch_json_requests
 from pipeline.generation.synthetic_query_generator import _llm_execution_mode
+from pipeline.generation.synthetic_query_generator import _load_chunks
 from pipeline.generation.synthetic_query_generator import _primary_chunk_text
+from pipeline.generation.synthetic_query_generator import _query_count_for_chunk
 from pipeline.generation.synthetic_query_generator import _query_response_schema_for_strategy
 from pipeline.generation.synthetic_query_generator import _requires_en_summary_asset
 from pipeline.generation.synthetic_query_generator import _resolve_or_create_translated_chunk
@@ -787,6 +789,23 @@ class SyntheticQueryGeneratorSchemaTests(unittest.TestCase):
             attach_cached.call_args.kwargs["generation_asset_ids"],
             ["translation-asset", "summary-asset"],
         )
+
+    def test_a_plan_fixes_the_chunks_and_the_queries_per_chunk(self) -> None:
+        config = _experiment_config_for_b()
+        rng = MagicMock()
+        rng.uniform.return_value = 0.6
+        self.assertEqual(_query_count_for_chunk(config, rng), 2)
+        config.raw["queries_per_chunk"] = 3
+        self.assertEqual(_query_count_for_chunk(config, rng), 3)
+        rng.uniform.assert_called_once()
+
+        connection = MagicMock()
+        cursor = connection.cursor.return_value.__enter__.return_value
+        cursor.fetchall.return_value = []
+        _load_chunks(connection, limit=None, source_ids=["site"], chunk_ids=["chunk-1", "chunk-2"])
+        statement, parameters = cursor.execute.call_args.args
+        self.assertIn("c.chunk_id = ANY(%s)", statement)
+        self.assertEqual(parameters, [["site"], ["chunk-1", "chunk-2"]])
 
     def test_b_batch_skips_when_batch_already_reached_target(self) -> None:
         chunk = _chunk()

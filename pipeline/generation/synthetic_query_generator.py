@@ -323,6 +323,7 @@ def _load_chunks(
     source_document_id: str | None = None,
     source_id: str | None = None,
     source_ids: list[str] | None = None,
+    chunk_ids: list[str] | None = None,
     random_chunk_sampling: bool = False,
     random_seed: int | None = None,
 ) -> list[ChunkRow]:
@@ -349,6 +350,9 @@ def _load_chunks(
     if source_ids:
         where_clauses.append("d.source_id = ANY(%s)")
         parameters.append(source_ids)
+    if chunk_ids:
+        where_clauses.append("c.chunk_id = ANY(%s)")
+        parameters.append(chunk_ids)
     where_clause = ""
     if where_clauses:
         where_clause = " WHERE " + " AND ".join(where_clauses) + " "
@@ -2336,6 +2340,14 @@ def _related_chunks_ko_payload(
     return related_chunks
 
 
+def _query_count_for_chunk(config: ExperimentConfig, rng: random.Random) -> int:
+    """An approved plan sets queries_per_chunk so that the number of LLM calls is known beforehand."""
+    fixed = config.raw.get("queries_per_chunk")
+    if fixed is not None:
+        return max(1, int(fixed))
+    return max(1, int(round(config.avg_queries_per_chunk + rng.uniform(-0.9, 0.9))))
+
+
 def _plan_query_items(
     *,
     chunks: list[ChunkRow],
@@ -2353,7 +2365,7 @@ def _plan_query_items(
         if max_total_queries is not None and len(planned) >= max_total_queries:
             break
         chunk_glossary_terms = glossary_by_doc.get(chunk.document_id, [])[:12]
-        base_count = max(1, int(round(config.avg_queries_per_chunk + rng.uniform(-0.9, 0.9))))
+        base_count = _query_count_for_chunk(config, rng)
         source_fingerprint = _source_fingerprint(chunk)
         for query_index in range(base_count):
             if max_total_queries is not None and len(planned) >= max_total_queries:
@@ -3292,6 +3304,8 @@ def run_generation(
                 "source_id": config.raw.get("source_id"),
                 "source_ids": config.raw.get("source_ids"),
                 "source_document_id": config.raw.get("source_document_id"),
+                "chunk_ids": config.raw.get("chunk_ids"),
+                "queries_per_chunk": config.raw.get("queries_per_chunk"),
                 "random_chunk_sampling": bool(config.raw.get("random_chunk_sampling", False)),
                 "llm_execution_mode": llm_execution_mode,
                 "gemini_batch_input_mode": (
@@ -3330,6 +3344,7 @@ def run_generation(
         source_document_id = str(config.raw.get("source_document_id") or "").strip() or None
         source_id = str(config.raw.get("source_id") or "").strip() or None
         source_ids = _normalize_source_ids(config.raw.get("source_ids"))
+        chunk_ids = _normalize_source_ids(config.raw.get("chunk_ids"))
         random_chunk_sampling = bool(config.raw.get("random_chunk_sampling", False))
         chunks = _load_chunks(
             connection,
@@ -3337,9 +3352,15 @@ def run_generation(
             source_document_id=source_document_id,
             source_id=source_id,
             source_ids=source_ids,
+            chunk_ids=chunk_ids,
             random_chunk_sampling=random_chunk_sampling,
             random_seed=config.random_seed if random_chunk_sampling else None,
         )
+        if chunk_ids and len(chunks) != len(chunk_ids):
+            raise ValueError(
+                f"chunk_ids: only {len(chunks)} of {len(chunk_ids)} chunks exist in the given scope. "
+                "The documents changed after the chunks were chosen."
+            )
         if not chunks:
             LOGGER.warning(
                 "No chunks found for source_document_id=%s source_id=%s source_ids=%s limit_chunks=%s",
@@ -3483,7 +3504,7 @@ def run_generation(
                 break
             chunk_glossary_terms = glossary_by_doc.get(chunk.document_id, [])[:12]
             chunk_glossary_term_candidates = glossary_term_candidates_by_doc.get(chunk.document_id, [])
-            base_count = max(1, int(round(config.avg_queries_per_chunk + rng.uniform(-0.9, 0.9))))
+            base_count = _query_count_for_chunk(config, rng)
             source_fingerprint = _source_fingerprint(chunk)
             for query_index in range(base_count):
                 if max_total_queries is not None and generated_count >= max_total_queries:
