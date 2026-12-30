@@ -216,12 +216,13 @@ class LlmClientTest(unittest.TestCase):
             with self.subTest(model=model):
                 mock_post.return_value = _gemini_success({"ok": True})
 
-                llm_client.LlmClient(_config(provider="gemini-native", model=model)).chat_json(
+                answer = llm_client.LlmClient(_config(provider="gemini-native", model=model)).chat_json(
                     system_prompt="s", user_prompt="u"
                 )
 
                 config = mock_post.call_args.kwargs["json"]["generationConfig"]
                 self.assertEqual(config.get("thinkingConfig"), expected)
+                self.assertEqual(answer["_llm_meta"]["thinking_budget"], 0 if expected else None)
 
     @patch("pipeline.common.llm_client.requests.post")
     def test_normal_json_response(self, mock_post) -> None:

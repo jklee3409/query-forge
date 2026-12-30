@@ -442,7 +442,7 @@ class GeminiNativeClient(LLMClient):
 
     @property
     def capability(self) -> ModelCapability:
-        return GEMINI_NATIVE_CAPABILITY
+        return replace(GEMINI_NATIVE_CAPABILITY, supportsThinkingBudget=accepts_thinking_budget(self._config.model))
 
     def invoke_json(
         self,
@@ -463,7 +463,7 @@ class GeminiNativeClient(LLMClient):
                 }
             ),
         }
-        if self._config.thinking_budget is not None and accepts_thinking_budget(self._config.model):
+        if self._config.thinking_budget is not None and self.capability.supportsThinkingBudget:
             generation_config["thinkingConfig"] = {"thinkingBudget": self._config.thinking_budget}
         payload: dict[str, Any] = {
             "systemInstruction": {"parts": [{"text": system_prompt}]},
