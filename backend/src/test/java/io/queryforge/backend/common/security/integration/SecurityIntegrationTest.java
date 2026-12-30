@@ -68,7 +68,7 @@ class SecurityIntegrationTest {
     private final HttpClient http = HttpClient.newBuilder().cookieHandler(cookies).build();
 
     @ParameterizedTest
-    @ValueSource(strings = {"/", "/admin", "/admin/pipeline", "/react/index.html", "/actuator/health"})
+    @ValueSource(strings = {"/", "/admin", "/admin/pipeline", "/admin/domains/fastapi/build", "/react/index.html", "/actuator/health"})
     void opensTheScreensWithoutLogin(String path) throws Exception {
         assertThat(get(path).statusCode()).isEqualTo(200);
     }

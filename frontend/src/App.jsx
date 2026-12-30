@@ -1,4 +1,5 @@
 import { Fragment, startTransition, useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react'
+import { BuildPage } from './pages/BuildPage.jsx'
 import { ChatPage } from './pages/ChatPage.jsx'
 import { ChatSettingsPage } from './pages/ChatSettingsPage.jsx'
 import { DomainHomePage } from './pages/DomainHomePage.jsx'
@@ -55,6 +56,12 @@ export const ADMIN_PAGE_META = {
     subtitle: '수집부터 코퍼스 적재까지 ingest pipeline 상태와 실행 흐름을 관제합니다.',
     path: '/admin/pipeline',
     icon: 'PL',
+  },
+  build: {
+    title: 'Domain Build',
+    subtitle: '문서 수집부터 합성 질의 메모리까지 한 번에 만듭니다. 비용이 드는 단계는 승인한 뒤에만 진행합니다.',
+    path: '/admin',
+    icon: 'BD',
   },
   synthetic: {
     title: 'Synthetic Query Studio',
@@ -231,6 +238,7 @@ function AdminApp({ path, navigate, notify, theme, onToggleTheme, onLogout }) {
           : pageKey
   const meta = ADMIN_PAGE_META[metaKey] || ADMIN_PAGE_META.pipeline
   const domainNavItems = [
+    { key: 'build', label: 'Domain Build', meta: '수집부터 메모리까지', path: `${route.domainBase || '/admin'}/build`, icon: ADMIN_PAGE_META.build.icon },
     { key: 'pipeline', label: 'Pipeline Monitor', meta: '코퍼스 ingest', path: `${route.domainBase || '/admin'}/pipeline`, icon: ADMIN_PAGE_META.pipeline.icon },
     { key: 'synthetic-queries', label: 'Synthetic Query Studio', meta: 'A~G 전략 배치', path: `${route.domainBase || '/admin'}/synthetic-queries`, icon: ADMIN_PAGE_META.synthetic.icon },
     { key: 'quality-gating', label: 'Quality Gate', meta: '스냅샷 제어', path: `${route.domainBase || '/admin'}/quality-gating`, icon: ADMIN_PAGE_META.gating.icon },
@@ -368,6 +376,7 @@ function AdminApp({ path, navigate, notify, theme, onToggleTheme, onLogout }) {
               <h2>도메인 컨텍스트 로딩 중</h2>
             </section>
           )}
+          {!workspacePending && pageKey === 'build' && domainId && <BuildPage key={pageInstanceKey} notify={notify} navigate={navigate} domainId={domainId} domainBase={route.domainBase} />}
           {!workspacePending && pageKey === 'pipeline' && <PipelinePage key={pageInstanceKey} notify={notify} domainKey={route.domainKey} domainId={domainId} />}
           {!workspacePending && pageKey === 'synthetic-queries' && <SyntheticPage key={pageInstanceKey} notify={notify} domainKey={route.domainKey} domainId={domainId} />}
           {!workspacePending && pageKey === 'quality-gating' && <GatingPage key={pageInstanceKey} notify={notify} domainKey={route.domainKey} domainId={domainId} />}

@@ -29,7 +29,10 @@ public class ReactUiController {
             "/admin/pipeline",
             "/admin/synthetic-queries",
             "/admin/quality-gating",
-            "/admin/rag-tests"
+            "/admin/rag-tests",
+            "/admin/prompts",
+            "/admin/chat-settings",
+            "/admin/domains/{*path}"
     })
     public String reactApp() {
         return "forward:/react/index.html";
