@@ -1,6 +1,7 @@
 package io.queryforge.backend.rag.retrieval.memory.repository;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.queryforge.backend.rag.persistence.support.TextSearchSql;
 import io.queryforge.backend.rag.retrieval.memory.model.MemoryCandidate;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.RowMapper;
@@ -21,6 +22,9 @@ import static io.queryforge.backend.rag.persistence.support.RagJdbc.readUuid;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class RagMemoryRepository {
+
+    private static final String MEMORY_SEARCH_TEXT =
+            "concat_ws(' ', m.query_text, m.glossary_terms::text, (m.metadata -> 'canonical_anchors')::text)";
 
     private final ObjectMapper objectMapper;
     private final NamedParameterJdbcTemplate jdbcTemplate;
@@ -181,7 +185,11 @@ public class RagMemoryRepository {
                 sourceGatingBatchIds,
                 strategyFilterEmpty
         );
-        String patternFilter = memoryPatternFilter(patterns, parameters, "memoryPattern");
+        List<String> conditions = memoryPatternConditions(patterns, parameters);
+        String relevance = "ts_rank(%s, %s)".formatted(
+                TextSearchSql.searchVector(MEMORY_SEARCH_TEXT),
+                TextSearchSql.anyTermQuery(patterns, parameters)
+        );
         String sql = """
                 SELECT m.memory_id,
                        m.query_text,
@@ -206,10 +214,10 @@ public class RagMemoryRepository {
                   AND (:strategyFilterEmpty IS TRUE OR m.generation_strategy IN (:generationStrategies))
                   AND (:sourceGatingRunFilterEmpty IS TRUE OR m.metadata ->> 'source_gate_run_id' IN (:sourceGatingRunIds))
                   AND (:sourceGatingBatchFilterEmpty IS TRUE OR m.metadata ->> 'source_gating_batch_id' IN (:sourceGatingBatchIds))
-                  AND (%s)
-                ORDER BY m.memory_id
+                  AND %s
+                ORDER BY %s DESC, %s DESC, m.memory_id
                 LIMIT :limit
-                """.formatted(patternFilter);
+                """.formatted(TextSearchSql.anyMatch(conditions), relevance, TextSearchSql.matchCount(conditions));
         return jdbcTemplate.query(sql, parameters, memoryCandidateRowMapper());
     }
 
@@ -273,17 +281,17 @@ public class RagMemoryRepository {
         return List.copyOf(values);
     }
 
-    private String memoryPatternFilter(List<String> patterns, MapSqlParameterSource parameters, String prefix) {
-        List<String> clauses = new ArrayList<>();
+    private List<String> memoryPatternConditions(List<String> patterns, MapSqlParameterSource parameters) {
+        List<String> conditions = new ArrayList<>();
         for (int index = 0; index < patterns.size(); index++) {
-            String name = prefix + index;
+            String name = "memoryPattern" + index;
             parameters.addValue(name, "%" + patterns.get(index).toLowerCase() + "%");
-            clauses.add("""
-                    LOWER(COALESCE(m.query_text, '')) LIKE :%1$s
+            conditions.add("""
+                    (LOWER(COALESCE(m.query_text, '')) LIKE :%1$s
                     OR LOWER(COALESCE(m.glossary_terms::text, '')) LIKE :%1$s
-                    OR LOWER(COALESCE((m.metadata -> 'canonical_anchors')::text, '')) LIKE :%1$s
+                    OR LOWER(COALESCE((m.metadata -> 'canonical_anchors')::text, '')) LIKE :%1$s)
                     """.formatted(name));
         }
-        return String.join(" OR ", clauses);
+        return conditions;
     }
 }

@@ -26,6 +26,11 @@ public final class TextSearchSql {
         return "(" + String.join(" || ", queries) + ")";
     }
 
+    public static String searchVector(String textExpression) {
+        return "to_tsvector('english', translate(%s, '%s', '%s'))"
+                .formatted(textExpression, PUNCTUATION, " ".repeat(PUNCTUATION.length()));
+    }
+
     public static String anyMatch(List<String> conditions) {
         return "(" + String.join(" OR ", conditions) + ")";
     }
