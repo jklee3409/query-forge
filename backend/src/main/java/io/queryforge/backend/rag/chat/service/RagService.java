@@ -4,10 +4,10 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.queryforge.backend.rag.chat.dto.ChatDtos;
-import io.queryforge.backend.rag.chat.exception.ChatUnavailableException;
-import io.queryforge.backend.rag.chat.exception.ChatUnavailableException.Reason;
 import io.queryforge.backend.rag.chat.service.ChatResponseAssembler.AgenticSettings;
 import io.queryforge.backend.rag.chat.service.ChatResponseAssembler.AnswerDraft;
+import io.queryforge.backend.rag.chat.service.ChatRequestPreparer.PreparedChat;
+import io.queryforge.backend.rag.chat.service.ChatRouting.ChatRoute;
 import io.queryforge.backend.rag.retrieval.agentic.dto.AgenticExecutionDtos.AgenticExecutionRequest;
 import io.queryforge.backend.rag.retrieval.candidate.dto.RetrievalDtos;
 import io.queryforge.backend.rag.retrieval.candidate.model.RetrievalDoc;
@@ -25,18 +25,10 @@ import io.queryforge.backend.rag.retrieval.rewrite.dto.RewriteDtos;
 import io.queryforge.backend.rag.retrieval.rewrite.policy.RewriteDecisionPolicy;
 import io.queryforge.backend.rag.retrieval.rewrite.policy.RewriteDecisionPolicy.Decision;
 import io.queryforge.backend.rag.retrieval.rewrite.service.RewriteDomainContext;
-import io.queryforge.backend.rag.retrieval.routing.dto.QueryRouteContext;
-import io.queryforge.backend.rag.retrieval.routing.service.QueryRouteContexts;
 import io.queryforge.backend.rag.retrieval.routing.dto.QueryRouteDecision;
-import io.queryforge.backend.rag.retrieval.routing.model.QueryStrategy;
-import io.queryforge.backend.rag.retrieval.routing.service.QueryStrategyRouter;
 import io.queryforge.backend.rag.runtime.configuration.dto.ChatConfigDtos;
 import io.queryforge.backend.rag.runtime.configuration.model.RagExecutionSettings;
-import io.queryforge.backend.rag.runtime.configuration.service.ChatRuntimeConfigService;
-import io.queryforge.backend.rag.runtime.readiness.dto.ChatReadinessDtos;
-import io.queryforge.backend.rag.runtime.readiness.service.ChatReadinessService;
 import io.queryforge.backend.rag.trace.write.dto.RagTraceWriteDtos;
-import io.queryforge.backend.rag.trace.write.dto.TraceWriteResults;
 import io.queryforge.backend.rag.trace.write.repository.RagTraceRepository;
 import io.queryforge.backend.rag.trace.write.service.RagTracePersistenceService;
 import lombok.RequiredArgsConstructor;
@@ -48,7 +40,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
@@ -60,56 +51,34 @@ import static io.queryforge.backend.rag.retrieval.rewrite.service.RewriteScoring
 @Transactional(readOnly = true)
 public class RagService {
 
+    private final ChatRequestPreparer requestPreparer;
+    private final ChatRouting routing;
     private final ChatResponseAssembler responses;
     private final AgenticChatService agenticChatService;
     private final RagTraceRepository traceRepository;
     private final DomainScopedRetrievalService domainScopedRetrievalService;
     private final RagRetrievalExecutionService ragRetrievalExecutionService;
     private final RagTracePersistenceService ragTracePersistenceService;
-    private final ChatRuntimeConfigService chatRuntimeConfigService;
-    private final ChatReadinessService chatReadinessService;
-    private final QueryStrategyRouter queryStrategyRouter;
     private final ObjectMapper objectMapper;
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public ChatDtos.AskResponse ask(ChatDtos.AskRequest request) {
-        String rawQuery = normalizedText(request.query());
-        ChatConfigDtos.ChatRuntimeConfigResponse config = chatRuntimeConfigService.getConfig(request.domainId());
-        ChatReadinessDtos.ChatDomainReadinessResponse readiness = chatReadinessService.evaluateReadiness(config);
-        if (!readiness.activeConfigPresent()) {
-            throw new ChatUnavailableException(Reason.NOT_CONFIGURED);
-        }
-        if (!config.enabled()) {
-            throw new ChatUnavailableException(Reason.DISABLED);
-        }
-        String mode = normalizedMode(config.mode());
-        String rewriteQueryProfile = normalizedRewriteProfile(config.rewriteQueryProfile());
-        long routeStarted = System.nanoTime();
-        QueryRouteContext routingContext = QueryRouteContexts.initialRouteContext(
-                rawQuery, config, readiness, mode, rewriteQueryProfile, false
-        );
-        QueryRouteDecision routeDecision = queryStrategyRouter.route(routingContext);
-        long routeLatency = responses.elapsedMs(routeStarted);
-        routeDecision = routeDecision.withLatency(routeLatency);
-        if (!routeDecision.routerEnabled() && !"raw_only".equals(mode) && !readiness.readyForRewrite()) {
-            throw new ChatUnavailableException(Reason.NOT_READY, readiness.blockingReasons());
-        }
-        RagExecutionSettings settings = config.executionSettings();
+        PreparedChat chat = requestPreparer.prepare(request);
+        ChatRoute route = routing.start(chat);
+        String rawQuery = chat.rawQuery();
+        ChatConfigDtos.ChatRuntimeConfigResponse config = chat.config();
+        String mode = chat.mode();
+        RagExecutionSettings settings = chat.settings();
         int retrievalTopK = settings.retrievalTopK();
         int rerankTopN = settings.rerankTopN();
         double threshold = settings.rewriteThreshold();
-        String gatingPreset = normalizedPreset(config.gatingPreset());
-        boolean useSessionContext = config.useSessionContext() || "selective_rewrite_with_session".equals(mode);
-        JsonNode sessionContextSnapshot = useSessionContext ? responses.nullSafeJson(request.sessionContext()) : objectMapper.createObjectNode();
-        RetrievalDtos.RetrievalRuntime retrievalRuntime =
-                domainScopedRetrievalService.retrievalRuntime(config);
+        RetrievalDtos.RetrievalRuntime retrievalRuntime = chat.retrievalRuntime();
         AgenticSettings configuredAgenticSettings = responses.agenticSettings(config.metadata());
         ObjectNode runtimeMetadata = responses.runtimeMetadata(config);
-        runtimeMetadata.set("router", responses.routerMetadata(routeDecision));
+        runtimeMetadata.set("router", responses.routerMetadata(route.decision()));
         if (configuredAgenticSettings.enabled()) {
             runtimeMetadata.set("agentic_retrieval", responses.agenticSettingsMetadata(configuredAgenticSettings, retrievalTopK));
         }
-        boolean rawOnlyRoute = routeDecision.routerEnabled() && routeDecision.strategy() == QueryStrategy.RAW_ONLY;
 
         Instant started = Instant.now();
         long stageStart = System.nanoTime();
@@ -117,7 +86,7 @@ public class RagService {
                 config.domainId(),
                 request.sessionId(),
                 rawQuery,
-                sessionContextSnapshot,
+                chat.sessionContext(),
                 mode,
                 threshold,
                 runtimeMetadata
@@ -126,16 +95,15 @@ public class RagService {
 
         stageStart = System.nanoTime();
         String rawEmbeddingLiteral = domainScopedRetrievalService.embeddingLiteral(rawQuery, retrievalRuntime);
-        String memoryPreset = "memory_only_ungated".equals(mode) ? "ungated" : gatingPreset;
         List<MemoryCandidate> memoryCandidates;
-        if (rawOnlyRoute) {
+        if (route.rawOnly()) {
             memoryCandidates = List.of();
         } else {
             memoryCandidates = domainScopedRetrievalService.findMemoryCandidates(
                     rawQuery,
                     rawEmbeddingLiteral,
                     settings.memoryTopN(),
-                    memoryPreset,
+                    chat.memoryPreset(),
                     config,
                     retrievalRuntime
             );
@@ -143,19 +111,10 @@ public class RagService {
         long memoryLatency = responses.elapsedMs(stageStart);
         boolean memoryAvailable = !memoryCandidates.isEmpty();
 
-        if (routeDecision.routerEnabled() && routeDecision.strategy() == QueryStrategy.AGENTIC_MULTI_QUERY) {
-            routeStarted = System.nanoTime();
-            QueryRouteDecision memoryAwareAgenticDecision =
-                    queryStrategyRouter.route(routingContext.withMemoryAvailability(memoryAvailable));
-            routeLatency += responses.elapsedMs(routeStarted);
-            routeDecision = memoryAwareAgenticDecision.withLatency(routeLatency);
-            rawOnlyRoute = routeDecision.routerEnabled() && routeDecision.strategy() == QueryStrategy.RAW_ONLY;
+        if (route.agentic()) {
+            route = routing.refine(route, memoryAvailable);
         }
-
-        boolean routerSelectedAgentic = routeDecision.routerEnabled()
-                && routeDecision.strategy() == QueryStrategy.AGENTIC_MULTI_QUERY;
-        boolean forcedAgentic = "agentic_multi_query".equals(mode);
-        if (forcedAgentic || routerSelectedAgentic) {
+        if ("agentic_multi_query".equals(mode) || route.agentic()) {
             AgenticSettings agenticSettings = new AgenticSettings(
                     true,
                     configuredAgenticSettings.maxSubqueries(),
@@ -166,12 +125,12 @@ public class RagService {
                     rawQuery,
                     onlineQueryId,
                     config,
-                    readiness,
-                    sessionContextSnapshot,
+                    chat.readiness(),
+                    chat.sessionContext(),
                     memoryCandidates,
                     mode,
-                    rewriteQueryProfile,
-                    memoryPreset,
+                    chat.rewriteQueryProfile(),
+                    chat.memoryPreset(),
                     settings,
                     agenticSettings.maxSubqueries(),
                     agenticSettings.rrfK(),
@@ -180,9 +139,9 @@ public class RagService {
             );
             return agenticChatService.askAgentic(
                     agenticRequest,
-                    routeDecision,
-                    gatingPreset,
-                    useSessionContext,
+                    route.decision(),
+                    chat.gatingPreset(),
+                    chat.useSessionContext(),
                     retrievalRuntime,
                     createQueryLatency,
                     memoryLatency,
@@ -200,7 +159,7 @@ public class RagService {
         );
         double rawConfidence = rawRetrieval.confidence();
         long rawRetrievalLatency = rawRetrieval.latencyMs();
-        boolean rawOnlyTracePersistence = useRawOnlyTracePersistence(mode, rawOnlyRoute);
+        boolean rawOnlyTracePersistence = chat.rawOnlyMode() && route.rawOnly();
         if (rawOnlyTracePersistence) {
             ragTracePersistenceService.persistRawOnlyTrace(new RagTraceWriteDtos.RawOnlyTracePersistenceRequest(
                     RagPersistPolicy.ONLINE_QUERY,
@@ -228,25 +187,22 @@ public class RagService {
             );
         }
 
-        if (routeDecision.routerEnabled() && !rawOnlyRoute) {
-            routeStarted = System.nanoTime();
-            QueryRouteDecision refinedRouteDecision =
-                    queryStrategyRouter.route(routingContext.withMemoryAvailability(memoryAvailable));
-            routeLatency += responses.elapsedMs(routeStarted);
-            routeDecision = refinedRouteDecision.withRawRetrievalConfidence(rawConfidence).withLatency(routeLatency);
-            rawOnlyRoute = routeDecision.strategy() == QueryStrategy.RAW_ONLY;
+        if (route.decision().routerEnabled() && !route.rawOnly()) {
+            route = routing.refine(route, memoryAvailable).withRawConfidence(rawConfidence);
         }
+        QueryRouteDecision routeDecision = route.decision();
+        boolean rawOnlyRoute = route.rawOnly();
 
         stageStart = System.nanoTime();
         List<ExecutedRewriteCandidate> scoredCandidates = new ArrayList<>();
         Map<Integer, UUID> candidateIds = new HashMap<>();
         NonAgenticExecutionKind rewriteTraceKind = null;
         if (!rawOnlyRoute) {
-            boolean selectiveExecution = isSelectiveRewriteExecution(mode, routeDecision);
-            boolean anchorAwareExecution = !selectiveExecution && isAnchorAwareRewriteExecution(routeDecision);
+            boolean selectiveExecution = route.selectiveRewrite(mode);
+            boolean anchorAwareExecution = !selectiveExecution && route.anchorAware();
             RewriteExecutionRequest executionRequest = new RewriteExecutionRequest(
                     rawQuery,
-                    sessionContextSnapshot,
+                    chat.sessionContext(),
                     memoryCandidates,
                     settings.rewriteCandidateCount(),
                     routeDecision.rewriteQueryProfile(),
@@ -338,7 +294,7 @@ public class RagService {
                             RagPersistPolicy.ONLINE_QUERY,
                             onlineQueryId,
                             selectedCandidateId,
-                            rewriteCandidateTraceExecutionKind(routeDecision),
+                            route.rewriteKind(),
                             selectedCandidate.index(),
                             selectedCandidate.query(),
                             selectedCandidate.label(),
@@ -375,7 +331,7 @@ public class RagService {
         long answerLatency = responses.elapsedMs(stageStart);
 
         Map<String, Long> latencyBreakdown = Map.of(
-                "queryRouterMs", routeLatency,
+                "queryRouterMs", route.latencyMs(),
                 "createOnlineQueryMs", createQueryLatency,
                 "memoryLookupMs", memoryLatency,
                 "rawRetrievalMs", rawRetrievalLatency,
@@ -386,7 +342,7 @@ public class RagService {
                 "totalMs", java.time.Duration.between(started, Instant.now()).toMillis()
         );
         NonAgenticExecutionKind decisionPersistenceKind =
-                onlineQueryDecisionPersistenceKind(mode, routeDecision, rawOnlyRoute);
+                rawOnlyRoute || chat.rawOnlyMode() ? NonAgenticExecutionKind.RAW_ONLY : route.rewriteKind();
         ragTracePersistenceService.persistOnlineQueryDecision(
                 new RagTraceWriteDtos.OnlineQueryDecisionPersistenceRequest(
                         RagPersistPolicy.ONLINE_QUERY,
@@ -419,7 +375,7 @@ public class RagService {
         boolean selectiveRewrite = mode.startsWith("selective_rewrite");
         JsonNode rewriteMetadata = responses.rewriteLogMetadata(
                 config,
-                rewriteQueryProfile,
+                chat.rewriteQueryProfile(),
                 settings,
                 latencyBreakdown,
                 retrievalRuntime,
@@ -437,10 +393,10 @@ public class RagService {
                         responses.generationMethodCodes(memoryCandidates),
                         responses.generationBatchIds(memoryCandidates),
                         gatingApplied,
-                        gatingPreset,
+                        chat.gatingPreset(),
                         decision.rewriteApplied(),
                         selectiveRewrite,
-                        useSessionContext,
+                        chat.useSessionContext(),
                         rawConfidence,
                         selectedConfidence,
                         selectedConfidence - rawConfidence,
@@ -552,72 +508,4 @@ public class RagService {
                 })
                 .toList();
     }
-
-    private boolean isSelectiveRewriteExecution(String mode, QueryRouteDecision routeDecision) {
-        boolean forcedNonAnchorSelective = mode.startsWith("selective_rewrite")
-                && !routeDecision.routerEnabled()
-                && !routeDecision.anchorInjectionEnabled();
-        boolean routerSelectedNonAnchorSelective =
-                routeDecision.strategy() == QueryStrategy.SYNTHETIC_SELECTIVE_REWRITE
-                        && !routeDecision.anchorInjectionEnabled();
-        return forcedNonAnchorSelective || routerSelectedNonAnchorSelective;
-    }
-
-    private boolean useRawOnlyTracePersistence(String mode, boolean rawOnlyRoute) {
-        return rawOnlyRoute && "raw_only".equals(mode);
-    }
-
-    private NonAgenticExecutionKind onlineQueryDecisionPersistenceKind(
-            String mode,
-            QueryRouteDecision routeDecision,
-            boolean rawOnlyRoute
-    ) {
-        if (rawOnlyRoute || "raw_only".equals(mode)) {
-            return NonAgenticExecutionKind.RAW_ONLY;
-        }
-        return rewriteCandidateTraceExecutionKind(routeDecision);
-    }
-
-    private boolean isAnchorAwareRewriteExecution(QueryRouteDecision routeDecision) {
-        return routeDecision.strategy() == QueryStrategy.ANCHOR_AWARE_REWRITE
-                || routeDecision.anchorInjectionEnabled();
-    }
-
-    private NonAgenticExecutionKind rewriteCandidateTraceExecutionKind(
-            QueryRouteDecision routeDecision
-    ) {
-        return isAnchorAwareRewriteExecution(routeDecision)
-                ? NonAgenticExecutionKind.ANCHOR_AWARE_REWRITE
-                : NonAgenticExecutionKind.SELECTIVE_REWRITE;
-    }
-
-    private String normalizedMode(String mode) {
-        if (mode == null || mode.isBlank()) {
-            return "selective_rewrite";
-        }
-        return mode.trim().toLowerCase(Locale.ROOT);
-    }
-
-    private String normalizedPreset(String preset) {
-        if (preset == null || preset.isBlank()) {
-            return "full_gating";
-        }
-        return preset.trim().toLowerCase(Locale.ROOT);
-    }
-
-    private String normalizedRewriteProfile(String profile) {
-        if (profile == null || profile.isBlank()) {
-            return "compact_anchor";
-        }
-        String normalized = profile.trim().toLowerCase(Locale.ROOT);
-        return "detailed_intent".equals(normalized) ? normalized : "compact_anchor";
-    }
-
-    private String normalizedText(String value) {
-        if (value == null) {
-            return "";
-        }
-        return value.trim();
-    }
-
 }
