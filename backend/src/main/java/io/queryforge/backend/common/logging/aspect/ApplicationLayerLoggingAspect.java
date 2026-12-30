@@ -43,7 +43,9 @@ public class ApplicationLayerLoggingAspect {
     public void anyControllerPublicMethod() {
     }
 
-    @Pointcut("execution(public * io.queryforge.backend..*Service.*(..))"
+    // RuntimeEnvService returns API keys and passwords, and the result of a call is logged.
+    @Pointcut("(execution(public * io.queryforge.backend..*Service.*(..))"
+            + " && !execution(* io.queryforge.backend.rag.provider.environment.service.RuntimeEnvService.*(..)))"
             + " || execution(public * io.queryforge.backend.admin.pipeline.execution.service.*CommandRunner.*(..))"
             + " || execution(public * io.queryforge.backend.rag.retrieval.routing.service.QueryStrategyRouter.*(..))"
             + " || execution(public * io.queryforge.backend.rag.retrieval.agentic.fusion.service.SearchResultMerger.*(..))"

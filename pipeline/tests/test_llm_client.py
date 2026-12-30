@@ -228,6 +228,25 @@ class LlmClientTest(unittest.TestCase):
         self.assertEqual(client._resolve_fallback_targets(), [])
 
     @patch("pipeline.common.llm_client.requests.post")
+    def test_gemini_key_is_sent_in_a_header_and_not_in_the_url(self, mock_post) -> None:
+        mock_post.return_value = _gemini_success({"query_ko": "질의"})
+        client = llm_client.LlmClient(
+            _config(
+                provider="gemini",
+                model="gemini-2.5-flash-lite",
+                base_url="https://generativelanguage.googleapis.com/v1beta",
+                api_key="gemini-key",
+            )
+        )
+
+        client.chat_json(system_prompt="s", user_prompt="u")
+
+        call = mock_post.call_args
+        self.assertEqual(call.kwargs["headers"]["x-goog-api-key"], "gemini-key")
+        self.assertNotIn("params", call.kwargs)
+        self.assertNotIn("gemini-key", call.args[0])
+
+    @patch("pipeline.common.llm_client.requests.post")
     def test_http_400_fail_fast(self, mock_post) -> None:
         mock_post.return_value = _FakeResponse(status_code=400, text="bad request")
         client = llm_client.LlmClient(_config(max_retries=4))

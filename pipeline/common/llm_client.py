@@ -386,8 +386,8 @@ class GeminiNativeClient(LLMClient):
         with concurrency_limiter.slot():
             response = requests.post(
                 endpoint,
-                params={"key": self._config.api_key},
-                headers={"Content-Type": "application/json"},
+                # A connection error message contains the URL and ends up in the job record, so the key is not in it.
+                headers={"x-goog-api-key": self._config.api_key, "Content-Type": "application/json"},
                 json=payload,
                 timeout=self._config.timeout_seconds,
             )
