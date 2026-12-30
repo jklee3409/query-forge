@@ -123,10 +123,12 @@ class RagServiceTest {
         ragTracePersistenceService = spy(new RagTracePersistenceService(traceRepository, objectMapper));
         agenticTracePersistenceService = spy(new AgenticTracePersistenceService(traceRepository));
         ChatResponseAssembler responses = new ChatResponseAssembler(chatAnswerService, objectMapper);
+        ChatTraceRecorder traces = new ChatTraceRecorder(responses, traceRepository, ragTracePersistenceService, objectMapper);
         ragService = new RagService(
                 new ChatRequestPreparer(chatRuntimeConfigService, chatReadinessService, domainScopedRetrievalService, objectMapper),
                 new ChatRouting(new QueryStrategyRouter()),
-                new ChatTraceRecorder(responses, traceRepository, ragTracePersistenceService, objectMapper),
+                new ChatRewriteFlow(ragRetrievalExecutionService, traces, objectMapper),
+                traces,
                 responses,
                 new AgenticChatService(responses, traceRepository, agenticTracePersistenceService, agenticRetrievalService, objectMapper),
                 domainScopedRetrievalService,

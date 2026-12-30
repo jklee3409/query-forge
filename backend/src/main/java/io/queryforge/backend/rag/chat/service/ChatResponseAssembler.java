@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.queryforge.backend.rag.chat.answer.dto.ChatAnswerDtos;
 import io.queryforge.backend.rag.chat.answer.service.ChatAnswerService;
+import io.queryforge.backend.rag.chat.service.ChatRewriteFlow.RewriteOutcome;
 import io.queryforge.backend.rag.retrieval.agentic.dto.AgenticRetrievalLimits;
 import io.queryforge.backend.rag.retrieval.agentic.dto.AgenticExecutionDtos;
 import io.queryforge.backend.rag.retrieval.agentic.dto.AgenticRetrievalDtos;
@@ -25,6 +26,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
+import static io.queryforge.backend.rag.retrieval.rewrite.service.RewriteScoring.scoreBreakdown;
+
 @Component
 @RequiredArgsConstructor
 class ChatResponseAssembler {
@@ -40,6 +43,25 @@ class ChatResponseAssembler {
                         preview(doc.chunkText()),
                         doc.score()
                 ))
+                .toList();
+    }
+
+    List<RewriteDtos.RewriteCandidateDto> toRewriteDtos(RewriteOutcome outcome) {
+        boolean anyAdopted = outcome.decision().selectedCandidate() != null;
+        return outcome.candidates().executed().stream()
+                .map(candidate -> {
+                    boolean adopted = outcome.adopted(candidate);
+                    return new RewriteDtos.RewriteCandidateDto(
+                            outcome.candidates().storedId(candidate),
+                            candidate.label(),
+                            candidate.query(),
+                            candidate.confidence(),
+                            adopted,
+                            anyAdopted && !adopted ? "not_selected" : null,
+                            objectMapper.valueToTree(candidate.rerankedDocs()),
+                            scoreBreakdown(objectMapper, candidate.rerankedDocs(), List.of())
+                    );
+                })
                 .toList();
     }
 

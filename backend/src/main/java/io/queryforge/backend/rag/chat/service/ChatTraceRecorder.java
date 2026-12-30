@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.queryforge.backend.rag.chat.service.ChatRequestPreparer.PreparedChat;
 import io.queryforge.backend.rag.chat.service.ChatResponseAssembler.AgenticSettings;
 import io.queryforge.backend.rag.chat.service.ChatResponseAssembler.AnswerDraft;
+import io.queryforge.backend.rag.chat.service.ChatRewriteFlow.RewriteOutcome;
 import io.queryforge.backend.rag.chat.service.ChatRouting.ChatRoute;
 import io.queryforge.backend.rag.retrieval.candidate.model.RetrievalDoc;
 import io.queryforge.backend.rag.retrieval.execution.dto.RetrievalExecutionDtos.ExecutedRewriteCandidate;
@@ -129,9 +130,9 @@ class ChatTraceRecorder {
     }
 
     void finalDocs(
-            UUID onlineQueryId, PreparedChat chat, ChatRoute route, RetrievalMaterial raw,
-            Decision decision, UUID selectedCandidateId
+            UUID onlineQueryId, PreparedChat chat, ChatRoute route, RetrievalMaterial raw, RewriteOutcome outcome
     ) {
+        Decision decision = outcome.decision();
         ExecutedRewriteCandidate selected = decision.selectedCandidate();
         if (rawOnlyRun(chat, route)) {
             persistRawOnlyTrace(onlineQueryId, chat, raw, decision.finalQuery(), decision.finalRetrieved(),
@@ -141,7 +142,7 @@ class ChatTraceRecorder {
                     new RagTraceWriteDtos.RewriteCandidateTracePersistenceRequest(
                             RagPersistPolicy.ONLINE_QUERY,
                             onlineQueryId,
-                            selectedCandidateId,
+                            outcome.selectedId(),
                             route.rewriteKind(),
                             selected.index(),
                             selected.query(),
@@ -174,9 +175,9 @@ class ChatTraceRecorder {
 
     void complete(
             UUID onlineQueryId, PreparedChat chat, ChatRoute route, List<MemoryCandidate> memories, RetrievalMaterial raw,
-            Decision decision, List<ExecutedRewriteCandidate> candidates, Map<Integer, UUID> candidateIds,
-            Map<String, Long> latencyBreakdown
+            RewriteOutcome outcome, Map<String, Long> latencyBreakdown
     ) {
+        Decision decision = outcome.decision();
         ExecutedRewriteCandidate selected = decision.selectedCandidate();
         NonAgenticExecutionKind kind = route.rawOnly() || chat.rawOnlyMode()
                 ? NonAgenticExecutionKind.RAW_ONLY : route.rewriteKind();
@@ -190,7 +191,7 @@ class ChatTraceRecorder {
                         decision.rewriteApplied(),
                         objectMapper.valueToTree(memories),
                         raw.confidence(),
-                        selected == null ? null : candidateIds.get(selected.index()),
+                        outcome.selectedId(),
                         decision.finalRetrieved().size(),
                         decision.selectedReason(),
                         decision.rejectedReason(),
@@ -232,8 +233,8 @@ class ChatTraceRecorder {
                                 latencyBreakdown, chat.retrievalRuntime(), route.decision())
                 ),
                 memories,
-                candidates,
-                candidateIds,
+                outcome.candidates().executed(),
+                outcome.candidates().storedIds(),
                 selected == null ? null : selected.index()
         );
     }

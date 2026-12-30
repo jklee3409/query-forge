@@ -6,24 +6,18 @@ import io.queryforge.backend.rag.chat.dto.ChatDtos;
 import io.queryforge.backend.rag.chat.service.ChatResponseAssembler.AgenticSettings;
 import io.queryforge.backend.rag.chat.service.ChatResponseAssembler.AnswerDraft;
 import io.queryforge.backend.rag.chat.service.ChatRequestPreparer.PreparedChat;
+import io.queryforge.backend.rag.chat.service.ChatRewriteFlow.RewriteCandidates;
+import io.queryforge.backend.rag.chat.service.ChatRewriteFlow.RewriteOutcome;
 import io.queryforge.backend.rag.chat.service.ChatRouting.ChatRoute;
 import io.queryforge.backend.rag.retrieval.agentic.dto.AgenticExecutionDtos.AgenticExecutionRequest;
 import io.queryforge.backend.rag.retrieval.candidate.dto.RetrievalDtos;
-import io.queryforge.backend.rag.retrieval.candidate.model.RetrievalDoc;
 import io.queryforge.backend.rag.retrieval.candidate.service.DomainScopedRetrievalService;
-import io.queryforge.backend.rag.retrieval.execution.dto.RetrievalExecutionDtos.ExecutedRewriteCandidate;
 import io.queryforge.backend.rag.retrieval.execution.dto.RetrievalExecutionDtos.RawRetrievalRequest;
 import io.queryforge.backend.rag.retrieval.execution.dto.RetrievalExecutionDtos.RetrievalMaterial;
-import io.queryforge.backend.rag.retrieval.execution.dto.RetrievalExecutionDtos.RewriteExecutionRequest;
-import io.queryforge.backend.rag.retrieval.execution.dto.RetrievalExecutionDtos.RewriteExecutionResult;
 import io.queryforge.backend.rag.retrieval.execution.model.RagPersistPolicy;
 import io.queryforge.backend.rag.retrieval.execution.service.RagRetrievalExecutionService;
 import io.queryforge.backend.rag.retrieval.memory.model.MemoryCandidate;
-import io.queryforge.backend.rag.retrieval.rewrite.dto.RewriteDtos;
-import io.queryforge.backend.rag.retrieval.rewrite.policy.RewriteDecisionPolicy;
 import io.queryforge.backend.rag.retrieval.rewrite.policy.RewriteDecisionPolicy.Decision;
-import io.queryforge.backend.rag.retrieval.rewrite.service.RewriteDomainContext;
-import io.queryforge.backend.rag.retrieval.routing.dto.QueryRouteDecision;
 import io.queryforge.backend.rag.runtime.configuration.dto.ChatConfigDtos;
 import io.queryforge.backend.rag.runtime.configuration.model.RagExecutionSettings;
 import lombok.RequiredArgsConstructor;
@@ -32,14 +26,11 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 import static io.queryforge.backend.rag.retrieval.rewrite.service.RewriteScoring.confidence;
-import static io.queryforge.backend.rag.retrieval.rewrite.service.RewriteScoring.scoreBreakdown;
 
 @Service
 @RequiredArgsConstructor
@@ -48,6 +39,7 @@ public class RagService {
 
     private final ChatRequestPreparer requestPreparer;
     private final ChatRouting routing;
+    private final ChatRewriteFlow rewriteFlow;
     private final ChatTraceRecorder traces;
     private final ChatResponseAssembler responses;
     private final AgenticChatService agenticChatService;
@@ -65,7 +57,6 @@ public class RagService {
         RagExecutionSettings settings = chat.settings();
         int retrievalTopK = settings.retrievalTopK();
         int rerankTopN = settings.rerankTopN();
-        double threshold = settings.rewriteThreshold();
         RetrievalDtos.RetrievalRuntime retrievalRuntime = chat.retrievalRuntime();
         AgenticSettings configuredAgenticSettings = responses.agenticSettings(config.metadata());
 
@@ -145,74 +136,18 @@ public class RagService {
         if (route.decision().routerEnabled() && !route.rawOnly()) {
             route = routing.refine(route, memoryAvailable).withRawConfidence(rawConfidence);
         }
-        QueryRouteDecision routeDecision = route.decision();
-        boolean rawOnlyRoute = route.rawOnly();
 
         stageStart = System.nanoTime();
-        List<ExecutedRewriteCandidate> scoredCandidates = new ArrayList<>();
-        Map<Integer, UUID> candidateIds = new HashMap<>();
-        if (!rawOnlyRoute) {
-            boolean selectiveExecution = route.selectiveRewrite(mode);
-            boolean anchorAwareExecution = !selectiveExecution && route.anchorAware();
-            RewriteExecutionRequest executionRequest = new RewriteExecutionRequest(
-                    rawQuery,
-                    chat.sessionContext(),
-                    memoryCandidates,
-                    settings.rewriteCandidateCount(),
-                    routeDecision.rewriteQueryProfile(),
-                    RewriteDomainContext.create(objectMapper, config),
-                    retrievalTopK,
-                    rerankTopN,
-                    config.domainId(),
-                    retrievalRuntime,
-                    rawDense,
-                    anchorAwareExecution
-            );
-            if (selectiveExecution || anchorAwareExecution) {
-                RewriteExecutionResult execution = ragRetrievalExecutionService.executeRewrite(executionRequest);
-                scoredCandidates.addAll(execution.candidates());
-                for (ExecutedRewriteCandidate candidate : scoredCandidates) {
-                    UUID candidateId = traces.candidate(onlineQueryId, chat, route, memoryCandidates, candidate);
-                    candidateIds.put(candidate.index(), candidateId);
-                }
-            } else {
-                // This path records each completed candidate before executing the next.
-                List<RewriteDtos.CandidateTemplate> templates =
-                        ragRetrievalExecutionService.generateRewriteCandidates(executionRequest);
-                for (int index = 0; index < templates.size(); index++) {
-                    ExecutedRewriteCandidate candidate = ragRetrievalExecutionService.executeCandidate(
-                            executionRequest, index + 1, templates.get(index)
-                    );
-                    UUID candidateId = traces.candidate(onlineQueryId, chat, route, memoryCandidates, candidate);
-                    candidateIds.put(candidate.index(), candidateId);
-                    scoredCandidates.add(candidate);
-                }
-            }
-        }
+        RewriteCandidates candidates = rewriteFlow.search(onlineQueryId, chat, route, memoryCandidates, rawDense);
         long candidateLatency = responses.elapsedMs(stageStart);
 
         stageStart = System.nanoTime();
-        RetrievalMaterial memoryRetrieval = null;
-        if (!rawOnlyRoute && memoryAvailable && RewriteDecisionPolicy.usesMemoryQuery(mode)) {
-            memoryRetrieval = ragRetrievalExecutionService.executeMemoryRetrieval(
-                    memoryCandidates.getFirst(), rawRetrieval.rerankedDocs().size(), config.domainId(), retrievalRuntime
-            );
-        }
-        Decision decision = rawOnlyRoute
-                ? RewriteDecisionPolicy.routerRawOnly(rawRetrieval, routeDecision)
-                : RewriteDecisionPolicy.decide(mode, rawRetrieval, scoredCandidates, threshold, memoryRetrieval);
-        ExecutedRewriteCandidate selectedCandidate = decision.selectedCandidate();
-        UUID selectedCandidateId = selectedCandidate == null ? null : candidateIds.get(selectedCandidate.index());
-        for (ExecutedRewriteCandidate candidate : scoredCandidates) {
-            boolean adopted = selectedCandidate != null && selectedCandidate.index() == candidate.index();
-            traces.adoption(onlineQueryId, route, candidateIds.get(candidate.index()), adopted,
-                    adopted ? null : decision.rejectedReason());
-        }
+        RewriteOutcome outcome = rewriteFlow.decide(onlineQueryId, chat, route, memoryCandidates, rawRetrieval, candidates);
+        Decision decision = outcome.decision();
         long decisionLatency = responses.elapsedMs(stageStart);
 
         stageStart = System.nanoTime();
-        List<RetrievalDoc> reranked = decision.finalRetrieved();
-        traces.finalDocs(onlineQueryId, chat, route, rawRetrieval, decision, selectedCandidateId);
+        traces.finalDocs(onlineQueryId, chat, route, rawRetrieval, outcome);
         long rerankLatency = responses.elapsedMs(stageStart);
 
         stageStart = System.nanoTime();
@@ -220,7 +155,7 @@ public class RagService {
                 rawQuery,
                 decision.finalQuery(),
                 config.displayName(),
-                reranked
+                decision.finalRetrieved()
         );
         traces.answer(onlineQueryId, answerDraft);
         long answerLatency = responses.elapsedMs(stageStart);
@@ -236,8 +171,7 @@ public class RagService {
                 "answerGenerationMs", answerLatency,
                 "totalMs", java.time.Duration.between(started, Instant.now()).toMillis()
         );
-        traces.complete(onlineQueryId, chat, route, memoryCandidates, rawRetrieval, decision, scoredCandidates,
-                candidateIds, latencyBreakdown);
+        traces.complete(onlineQueryId, chat, route, memoryCandidates, rawRetrieval, outcome, latencyBreakdown);
 
         return new ChatDtos.AskResponse(
                 onlineQueryId,
@@ -245,9 +179,9 @@ public class RagService {
                 decision.finalQuery(),
                 rawQuery,
                 decision.rewriteApplied(),
-                toRewriteDtos(scoredCandidates, candidateIds, selectedCandidate),
+                responses.toRewriteDtos(outcome),
                 responses.toScoredDocs(decision.finalRetrieved()),
-                responses.toScoredDocs(reranked),
+                responses.toScoredDocs(decision.finalRetrieved()),
                 memoryTopNJson,
                 answerDraft.modelName(),
                 answerDraft.citedDocumentIds(),
@@ -256,27 +190,5 @@ public class RagService {
                 latencyBreakdown,
                 null
         );
-    }
-
-    private List<RewriteDtos.RewriteCandidateDto> toRewriteDtos(
-            List<ExecutedRewriteCandidate> candidates,
-            Map<Integer, UUID> candidateIds,
-            ExecutedRewriteCandidate selectedCandidate
-    ) {
-        return candidates.stream()
-                .map(candidate -> {
-                    boolean adopted = selectedCandidate != null && selectedCandidate.index() == candidate.index();
-                    return new RewriteDtos.RewriteCandidateDto(
-                            candidateIds.get(candidate.index()),
-                            candidate.label(),
-                            candidate.query(),
-                            candidate.confidence(),
-                            adopted,
-                            selectedCandidate != null && !adopted ? "not_selected" : null,
-                            objectMapper.valueToTree(candidate.rerankedDocs()),
-                            scoreBreakdown(objectMapper, candidate.rerankedDocs(), List.of())
-                    );
-                })
-                .toList();
     }
 }
