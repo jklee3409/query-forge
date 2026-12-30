@@ -1,5 +1,9 @@
 # progress.md
 
+## [2026-12-30] 요청 추적과 지표
+
+- 요청 하나의 로그를 추적 번호로 묶고, 채팅 단계와 모델 호출의 시간과 결과를 지표로 본다. 보는 방법은 [backend README](backend/README.md)에 있다. [backend 기록](backend/progress.md)
+
 ## [2026-12-30] 계획기 응답의 형식 검사와 불필요한 재작성 호출 제거
 
 - Agentic 계획기의 응답을 정해진 형식으로 읽고, 쓰지 못한 응답의 원인을 남긴다. 결정에 쓰지 않는 채팅 모드에서는 재작성 LLM을 부르지 않는다. [backend 기록](backend/progress.md)

@@ -40,7 +40,7 @@
 - `rerankedDocs`
 - `latencyBreakdown`
 
-요청을 처리하지 못하면 `ProblemDetail`(RFC 9457)로 답하고 `code`로 원인을 알린다. `detail`은 화면에 보여 줄 수 있는 고정된 안내이며, 서버 내부의 원인은 로그에만 남는다.
+요청을 처리하지 못하면 `ProblemDetail`(RFC 9457)로 답하고 `code`로 원인을 알린다. `detail`은 화면에 보여 줄 수 있는 고정된 안내이며, 서버 내부의 원인은 로그에만 남는다. 모든 응답의 `X-Trace-Id` 헤더에 있는 번호로 그 요청의 로그를 찾는다.
 
 | 상태 | `code` | 뜻 |
 | --- | --- | --- |

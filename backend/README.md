@@ -111,6 +111,20 @@ Admin RAG 실행은 synthetic-backed 조건에서 explicit `sourceGatingBatchId`
 
 테스트는 JUnit 5, Spring Boot Test, Testcontainers PostgreSQL을 사용합니다. PostgreSQL 통합 테스트에는 Docker가 필요합니다. 코퍼스 앵커 재추출 테스트는 Python pipeline을 실행하므로 파이프라인 의존성이 설치된 Python을 사용합니다. 가상 환경을 사용하는 경우 `QUERY_FORGE_PYTHON`에 해당 실행 파일 경로를 지정합니다.
 
+## 로그와 지표
+
+요청마다 추적 번호가 하나 있습니다. 응답의 `X-Trace-Id` 헤더, 그 요청의 모든 로그 줄, 채팅이면 `online_queries.metadata`의 `trace_id`에도 같은 번호가 남으므로, 받은 번호를 로그에서 검색하면 됩니다. 답변하지 못한 질문에는 `failure_type`도 남습니다. 예외의 스택은 가장 바깥 호출에서 한 번만 기록하며, 메서드의 인자와 결과는 로그에 남기지 않습니다. 백그라운드 작업과 Python 프로세스의 로그에는 요청의 번호가 이어지지 않습니다.
+
+지표는 관리자로 로그인한 뒤 `/actuator/metrics/{이름}`에서 봅니다. `?tag=stage:ANSWER`처럼 태그로 좁힐 수 있습니다. 앱을 다시 시작하면 0부터 셉니다. 비용은 지표가 아니라 `llm_usage` 테이블을 기준으로 봅니다.
+
+| 이름 | 내용 |
+| --- | --- |
+| `http.server.requests` | API별 요청 수, 시간, 상태 |
+| `queryforge.chat.step` | 채팅의 단계별 시간(`step`). `agenticRetrieval`은 `agenticPlanning`을 포함합니다 |
+| `queryforge.llm.call` | 모델 호출의 시간과 결과(`stage`, `provider`, `outcome`) |
+| `queryforge.llm.tokens` | 공급자가 알려 준 토큰 수(`stage`, `provider`, `direction`) |
+| `queryforge.planner.plan` | 계획기의 결과(`result`). `PLANNED`가 아니면 원 질문으로 검색한 이유입니다 |
+
 ## 운영 메모
 
 Backend persistence는 Spring Data JPA가 아니라 Spring JDBC, `NamedParameterJdbcTemplate`, Flyway 중심입니다. `synthetic_queries_raw_all`은 전략별 raw table을 읽기 위한 union view이고, write path는 반드시 A-G 전략 table allowlist를 거칩니다. DB ANN 평가에서는 `chunk_embeddings`의 `halfvec(384)`와 HNSW index를 사용하며, online RAG의 hash memory embedding path와 Admin dense/DB-ANN evaluation path는 분리되어 있습니다.

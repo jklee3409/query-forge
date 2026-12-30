@@ -26,7 +26,7 @@
 | 수집 파이프라인 | `PipelineAdminController` → `PipelineAdminService` → `PipelineStepPlanFactory`, `PipelineCommandRunner`, `PipelineAdminRepository` | 실행 흐름과 상태·취소·재시도는 `execution`에 있다. 소스 카탈로그 SQL, Dashboard 집계 SQL, 문서별 파일 아티팩트는 각각 `source`, `dashboard`, `artifact`에서 처리한다. |
 | 문서 사이트 구축 | `DomainBuildController`, `McpBuildTools` → `DomainBuildService`, `DomainBuildApprovalService` → `DomainBuildRunner`, `DomainBuildPlanner`, `DomainBuildRepository` | 수집은 `PipelineAdminService`, 생성·게이팅·메모리는 기존 서비스와 `LlmJobService`에 맡기고, `agent.domainbuild`는 단계 사이의 진행과 승인만 맡는다. `DomainBuildScheduler`가 DB에 저장된 단계를 읽어 이어 가므로 backend를 다시 시작해도 계속된다. 승인은 `DomainBuildApprovalService`만 하며 MCP 도구는 이 서비스를 참조하지 않는다. |
 | MCP 도구 | `McpDocumentTools`, `McpExperimentTools`(설정으로 추가) → `ExperimentAnalysisService`, `DocumentLookupService` → `ExperimentReadRepository`, 기존 검색·코퍼스 조회 서비스 | `agent.analysis`는 읽기 전용 트랜잭션에서 실험 비교와 문서 조회를 하고, `agent.mcp`는 이를 MCP 도구로 제공한다. `agent`는 `rag`와 `admin`을 참조하지만 반대 방향으로는 참조하지 않는다. |
-| UI와 공통 코드 | `ReactUiController`, `AdminApiExceptionHandler`, `RagApiExceptionHandler`, `ApplicationLayerLoggingAspect`, `QueryForgeApplication` | React 번들의 forward와 레거시 redirect, API 응답 형식, 요청 호출 로그, Spring 스캔과 구성 프로퍼티 등록을 제공한다. |
+| UI와 공통 코드 | `ReactUiController`, `AdminApiExceptionHandler`, `RagApiExceptionHandler`, `ApplicationLayerLoggingAspect`, `TraceIdResponseFilter`, `QueryForgeApplication` | React 번들의 forward와 레거시 redirect, API 응답 형식, 요청 호출 로그와 추적 번호, Spring 스캔과 구성 프로퍼티 등록을 제공한다. |
 
 ## RAG 실행 경계
 

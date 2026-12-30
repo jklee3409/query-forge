@@ -790,7 +790,8 @@
 
 | Type | Named nested types | Backend type references |
 | --- | --- | --- |
-| [ApplicationLayerLoggingAspect](../../backend/src/main/java/io/queryforge/backend/common/logging/aspect/ApplicationLayerLoggingAspect.java#L30) | — | — |
+| [ApplicationLayerLoggingAspect](../../backend/src/main/java/io/queryforge/backend/common/logging/aspect/ApplicationLayerLoggingAspect.java#L22) | — | `QueryStrategyRouter`, `RuntimeEnvService`, `SearchResultMerger` |
+| [TraceIdResponseFilter](../../backend/src/main/java/io/queryforge/backend/common/logging/filter/TraceIdResponseFilter.java#L21) | — | — |
 
 ### `io.queryforge.backend`
 
@@ -828,7 +829,7 @@
 
 | Type | Named nested types | Backend type references |
 | --- | --- | --- |
-| [ChatAnswerService](../../backend/src/main/java/io/queryforge/backend/rag/chat/answer/service/ChatAnswerService.java#L23) | — | `AnswerPrompt`, `AnswerResponseParser`, `ChatAnswerDtos`, `ChatCompletionRequest`, `ChatCompletionResult`, `ChatModelGateway`, `ChatModelSettings`, `GeminiServiceUnavailableException`, `RetrievalDoc`, `RuntimeEnvService` |
+| [ChatAnswerService](../../backend/src/main/java/io/queryforge/backend/rag/chat/answer/service/ChatAnswerService.java#L24) | — | `AnswerGenerationException`, `AnswerPrompt`, `AnswerResponseParser`, `ChatAnswerDtos`, `ChatCompletionRequest`, `ChatCompletionResult`, `ChatModelGateway`, `ChatModelSettings`, `GeminiServiceUnavailableException`, `RetrievalDoc`, `RuntimeEnvService` |
 
 ### `rag.chat.controller`
 
@@ -863,9 +864,9 @@
 | [ChatResponseAssembler](../../backend/src/main/java/io/queryforge/backend/rag/chat/service/ChatResponseAssembler.java#L36) | `AgenticSettings`, `AnswerDraft` | `AgenticExecutionDtos`, `AgenticRetrievalDtos`, `AgenticRetrievalLimits`, `ChatAnswerDtos`, `ChatAnswerService`, `ChatConfigDtos`, `ChatDtos`, `ChatRequestPreparer`, `ChatRewriteFlow`, `MemoryCandidate`, `QueryRouteDecision`, `RagExecutionSettings`, `RetrievalDoc`, `RetrievalDtos`, `RewriteDecisionPolicy`, `RewriteDtos`, `RewriteScoring` |
 | [ChatRewriteFlow](../../backend/src/main/java/io/queryforge/backend/rag/chat/service/ChatRewriteFlow.java#L27) | `RewriteCandidates`, `RewriteOutcome` | `ChatRequestPreparer`, `ChatRouting`, `ChatTraceRecorder`, `MemoryCandidate`, `RagRetrievalExecutionService`, `RetrievalExecutionDtos`, `RewriteDecisionPolicy`, `RewriteDomainContext`, `RewriteDtos` |
 | [ChatRouting](../../backend/src/main/java/io/queryforge/backend/rag/chat/service/ChatRouting.java#L18) | `ChatRoute` | `ChatRequestPreparer`, `ChatUnavailableException`, `QueryRouteContext`, `QueryRouteContexts`, `QueryRouteDecision`, `QueryStrategy`, `QueryStrategyRouter`, `RetrievalExecutionDtos` |
-| [ChatTimings](../../backend/src/main/java/io/queryforge/backend/rag/chat/service/ChatTimings.java#L7) | — | — |
-| [ChatTraceRecorder](../../backend/src/main/java/io/queryforge/backend/rag/chat/service/ChatTraceRecorder.java#L35) | — | `ChatRequestPreparer`, `ChatResponseAssembler`, `ChatRewriteFlow`, `ChatRouting`, `MemoryCandidate`, `RagPersistPolicy`, `RagTracePersistenceService`, `RagTraceRepository`, `RagTraceWriteDtos`, `RetrievalDoc`, `RetrievalExecutionDtos`, `RewriteDecisionPolicy`, `RewriteScoring` |
-| [RagService](../../backend/src/main/java/io/queryforge/backend/rag/chat/service/RagService.java#L26) | — | `AgenticChatService`, `ChatDtos`, `ChatRequestPreparer`, `ChatResponseAssembler`, `ChatRewriteFlow`, `ChatRouting`, `ChatTimings`, `ChatTraceRecorder`, `DomainScopedRetrievalService`, `MemoryCandidate`, `RagRetrievalExecutionService`, `RetrievalExecutionDtos` |
+| [ChatTimings](../../backend/src/main/java/io/queryforge/backend/rag/chat/service/ChatTimings.java#L10) | — | — |
+| [ChatTraceRecorder](../../backend/src/main/java/io/queryforge/backend/rag/chat/service/ChatTraceRecorder.java#L36) | — | `ChatRequestPreparer`, `ChatResponseAssembler`, `ChatRewriteFlow`, `ChatRouting`, `MemoryCandidate`, `RagPersistPolicy`, `RagTracePersistenceService`, `RagTraceRepository`, `RagTraceWriteDtos`, `RetrievalDoc`, `RetrievalExecutionDtos`, `RewriteDecisionPolicy`, `RewriteScoring` |
+| [RagService](../../backend/src/main/java/io/queryforge/backend/rag/chat/service/RagService.java#L27) | — | `AgenticChatService`, `ChatDtos`, `ChatRequestPreparer`, `ChatResponseAssembler`, `ChatRewriteFlow`, `ChatRouting`, `ChatTimings`, `ChatTraceRecorder`, `DomainScopedRetrievalService`, `MemoryCandidate`, `RagRetrievalExecutionService`, `RetrievalExecutionDtos` |
 
 ### `rag.embedding.reindex.controller`
 
@@ -1001,7 +1002,7 @@
 
 | Type | Named nested types | Backend type references |
 | --- | --- | --- |
-| [ChatModelGateway](../../backend/src/main/java/io/queryforge/backend/rag/provider/chat/gateway/ChatModelGateway.java#L17) | — | `ChatCompletionRequest`, `ChatCompletionResult`, `ChatModelSettings`, `ChatTransport`, `HttpChatClient`, `RuntimeEnvService`, `SpringAiChatClient` |
+| [ChatModelGateway](../../backend/src/main/java/io/queryforge/backend/rag/provider/chat/gateway/ChatModelGateway.java#L27) | — | `ChatCompletionRequest`, `ChatCompletionResult`, `ChatModelSettings`, `ChatTransport`, `HttpChatClient`, `LlmCallBlockedException`, `LlmUsageService`, `RuntimeEnvService`, `SpringAiChatClient` |
 | [HttpChatClient](../../backend/src/main/java/io/queryforge/backend/rag/provider/chat/gateway/HttpChatClient.java#L25) | — | `ChatCompletionRequest`, `ChatCompletionResult`, `ChatTransport` |
 | [SpringAiChatClient](../../backend/src/main/java/io/queryforge/backend/rag/provider/chat/gateway/SpringAiChatClient.java#L44) | `ClientKey`, `OneShotBody` | `ChatCompletionRequest`, `ChatCompletionResult`, `ChatTransport` |
 
@@ -1042,7 +1043,7 @@
 
 | Type | Named nested types | Backend type references |
 | --- | --- | --- |
-| [AgenticQueryPlannerService](../../backend/src/main/java/io/queryforge/backend/rag/retrieval/agentic/planning/service/AgenticQueryPlannerService.java#L29) | — | `AgenticPlanningDtos`, `ChatCompletionRequest`, `ChatCompletionResult`, `ChatConfigDtos`, `ChatModelGateway`, `ChatModelSettings`, `MemoryCandidate`, `PlannerPrompt`, `PlannerResponse`, `PlannerResponseParser`, `RuntimeEnvService` |
+| [AgenticQueryPlannerService](../../backend/src/main/java/io/queryforge/backend/rag/retrieval/agentic/planning/service/AgenticQueryPlannerService.java#L30) | — | `AgenticPlanningDtos`, `ChatCompletionRequest`, `ChatCompletionResult`, `ChatConfigDtos`, `ChatModelGateway`, `ChatModelSettings`, `MemoryCandidate`, `PlannerPrompt`, `PlannerResponse`, `PlannerResponseParser`, `RuntimeEnvService` |
 
 ### `rag.retrieval.agentic.service`
 
@@ -1403,7 +1404,7 @@
 
 | Type | Named nested types | Backend type references |
 | --- | --- | --- |
-| [ChatAskTraceIntegrationTest](../../backend/src/test/java/io/queryforge/backend/rag/chat/integration/ChatAskTraceIntegrationTest.java#L57) | — | `AdminMockMvc`, `ChatCompletionRequest`, `ChatCompletionResult`, `ChatModelGateway`, `ChatModelSettings`, `ChatReadinessDtos`, `ChatReadinessService`, `ChatTransport`, `CohereRerankService`, `HashEmbeddingService`, `RetrievalDoc` |
+| [ChatAskTraceIntegrationTest](../../backend/src/test/java/io/queryforge/backend/rag/chat/integration/ChatAskTraceIntegrationTest.java#L65) | — | `AdminMockMvc`, `AnswerGenerationException`, `ApplicationLayerLoggingAspect`, `ChatCompletionRequest`, `ChatCompletionResult`, `ChatModelGateway`, `ChatModelSettings`, `ChatReadinessDtos`, `ChatReadinessService`, `ChatTransport`, `CohereRerankService`, `HashEmbeddingService`, `RetrievalDoc` |
 | [ChatErrorResponseIntegrationTest](../../backend/src/test/java/io/queryforge/backend/rag/chat/integration/ChatErrorResponseIntegrationTest.java#L41) | — | `ChatCompletionResult`, `ChatModelGateway`, `ChatTransport`, `DenseEmbeddingService` |
 
 ### `rag.chat.service`
@@ -1441,7 +1442,7 @@
 
 | Type | Named nested types | Backend type references |
 | --- | --- | --- |
-| [AgenticQueryPlannerServiceTest](../../backend/src/test/java/io/queryforge/backend/rag/retrieval/agentic/planning/service/AgenticQueryPlannerServiceTest.java#L46) | — | `AgenticPlanningDtos`, `AgenticQueryPlannerService`, `ChatCompletionRequest`, `ChatCompletionResult`, `ChatConfigDtos`, `ChatModelGateway`, `ChatTransport`, `HttpChatClient`, `LlmUsageService`, `PlannerPrompt`, `PlannerResponse`, `PlannerResponseParser`, `RuntimeEnvService`, `SpringAiChatClient` |
+| [AgenticQueryPlannerServiceTest](../../backend/src/test/java/io/queryforge/backend/rag/retrieval/agentic/planning/service/AgenticQueryPlannerServiceTest.java#L48) | — | `AgenticPlanningDtos`, `AgenticQueryPlannerService`, `ChatCompletionRequest`, `ChatCompletionResult`, `ChatConfigDtos`, `ChatModelGateway`, `ChatTransport`, `HttpChatClient`, `LlmUsageService`, `PlannerPrompt`, `PlannerResponse`, `PlannerResponseParser`, `RuntimeEnvService`, `SpringAiChatClient` |
 
 ### `rag.retrieval.agentic.service`
 
