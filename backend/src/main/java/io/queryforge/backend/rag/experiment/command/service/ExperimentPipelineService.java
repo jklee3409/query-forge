@@ -83,6 +83,10 @@ public class ExperimentPipelineService {
                 .directory(repoRoot.toFile());
         applyDotEnvForProcess(processBuilder, repoRoot);
         String normalizedExecutionKey = normalizeExecutionKey(executionKey);
+        if (normalizedExecutionKey != null) {
+            // The execution key is the job ID. The pipeline links its LLM usage to the job.
+            processBuilder.environment().put("QUERY_FORGE_LLM_JOB_ID", normalizedExecutionKey);
+        }
         try {
             Process process = processBuilder.start();
             if (normalizedExecutionKey != null) {

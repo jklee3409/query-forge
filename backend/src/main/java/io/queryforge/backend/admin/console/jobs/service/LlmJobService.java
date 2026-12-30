@@ -52,6 +52,15 @@ public class LlmJobService {
     private static final String RETRIEVAL_CONTEXT_UNAVAILABLE = "retrieval_context_unavailable";
     private static final String RETRIEVAL_CONTEXT_MISMATCH = "retrieval_context_mismatch";
     private static final String FAILURE_POLICY_FAILED_NEEDS_CONFIG = "failed_needs_config";
+    private static final String FAILURE_POLICY_NOT_RETRIED = "not_retried";
+
+    /**
+     * Written by the pipeline and LlmCallBlockedException. The next attempt would fail the same way until someone fixes
+     * the key, the payment, the price or the limit.
+     */
+    private static final Pattern NOT_RETRIED_CATEGORY_PATTERN = Pattern.compile(
+            "\\b(llm_request_rejected|llm_daily_limit_reached|llm_daily_limit_not_configured|llm_price_not_configured)\\b"
+    );
 
     private static final Pattern FAILURE_CATEGORY_PATTERN = Pattern.compile(
             "(?:category|failure_category)\"?\\s*[:=]\\s*\"?([A-Za-z0-9_-]+)\"?",
@@ -571,8 +580,9 @@ public class LlmJobService {
 
         Integer purgedSyntheticQueries = null;
         String cleanupError = null;
-        // Finalization retries reuse the raw queries written by the completed Python command.
-        if (job.generationBatchId() != null && !finalizing) {
+        // Finalization retries reuse the raw queries written by the completed Python command. After a rejected or blocked
+        // call the queries that were already paid for stay, and a manual retry continues after them.
+        if (job.generationBatchId() != null && !finalizing && !isNotRetried(failureCategory)) {
             try {
                 purgedSyntheticQueries = generationRepository.deleteSyntheticQueriesByGenerationBatch(job.generationBatchId());
             } catch (RuntimeException cleanupException) {
@@ -598,7 +608,8 @@ public class LlmJobService {
                     "retry_policy",
                     Map.of(
                             "category", failureCategory,
-                            "max_retries_for_category", MAX_TOKENS_TRUNCATED_RETRY_LIMIT,
+                            "max_retries_for_category",
+                            isNotRetried(failureCategory) ? 0 : MAX_TOKENS_TRUNCATED_RETRY_LIMIT,
                             "retry_exhausted", true
                     )
             );
@@ -751,6 +762,9 @@ public class LlmJobService {
             int maxRetries,
             String failureCategory
     ) {
+        if (isNotRetried(failureCategory)) {
+            return false;
+        }
         if (isMaxTokensTruncated(failureCategory)) {
             return nextRetry <= MAX_TOKENS_TRUNCATED_RETRY_LIMIT;
         }
@@ -766,7 +780,14 @@ public class LlmJobService {
     }
 
     private String failurePolicyForCategory(String failureCategory) {
+        if (isNotRetried(failureCategory)) {
+            return FAILURE_POLICY_NOT_RETRIED;
+        }
         return isMaxTokensTruncated(failureCategory) ? FAILURE_POLICY_FAILED_NEEDS_CONFIG : "";
+    }
+
+    private boolean isNotRetried(String failureCategory) {
+        return failureCategory != null && NOT_RETRIED_CATEGORY_PATTERN.matcher(failureCategory).matches();
     }
 
     private boolean isMaxTokensTruncated(String failureCategory) {
@@ -776,6 +797,11 @@ public class LlmJobService {
     private String extractFailureCategory(String value) {
         if (value == null || value.isBlank()) {
             return "";
+        }
+        // Errors of earlier attempts can come first in the output, so the one that ended the run is looked up by name.
+        Matcher notRetried = NOT_RETRIED_CATEGORY_PATTERN.matcher(value);
+        if (notRetried.find()) {
+            return notRetried.group(1);
         }
         Matcher matcher = FAILURE_CATEGORY_PATTERN.matcher(value);
         if (matcher.find()) {

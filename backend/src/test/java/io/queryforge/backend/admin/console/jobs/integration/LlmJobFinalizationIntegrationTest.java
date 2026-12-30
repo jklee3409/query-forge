@@ -13,6 +13,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
@@ -280,6 +281,46 @@ class LlmJobFinalizationIntegrationTest {
         assertThat(jobs.findJobItems(run.jobId()).getFirst().itemStatus()).isEqualTo("completed");
         verify(pipeline).run(answer, run.jobId().toString(), retrievalRunId);
         verifyNoMoreInteractions(pipeline);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "llm_request_rejected, LlmRequestRejectedError: rejected [category=llm_request_rejected status=402]",
+            "llm_daily_limit_reached, LlmCallBlockedError: limit [category=llm_daily_limit_reached]",
+            "llm_price_not_configured, 'JavaRetrievalClientError: llm_price_not_configured: no price'",
+    })
+    void doesNotRetryARejectedOrBlockedGenerationAndKeepsItsQueries(String category, String error) {
+        UUID batchId = UUID.randomUUID();
+        UUID sourceRunId = UUID.randomUUID();
+        jdbc.update("INSERT INTO experiment_runs (experiment_run_id, run_label, status) VALUES (?, 'generation', 'running')",
+                sourceRunId);
+        jdbc.update("""
+                INSERT INTO synthetic_query_generation_batch (batch_id, generation_method_id, version_name)
+                SELECT ?, generation_method_id, 'generation' FROM synthetic_query_generation_method WHERE method_code = 'A'
+                """, batchId);
+        jdbc.update("""
+                INSERT INTO synthetic_queries_raw_a (synthetic_query_id, experiment_run_id, generation_batch_id,
+                    answerability_type, query_text, query_type, generation_strategy)
+                VALUES (?, ?, ?, 'single', 'Transactional 설정 방법', 'standard', 'A')
+                """, "query_" + batchId, sourceRunId, batchId);
+        var emptyJson = objectMapper.createObjectNode();
+        // -1 means that a generation job is retried without a limit.
+        UUID jobId = jobs.createJob(LlmJobType.GENERATE_SYNTHETIC_QUERY.name(), "generate-queries", "generation",
+                emptyJson, batchId, null, null, 1, -1, "test");
+        jobs.createJobItem(jobId, 1, "generate-queries", emptyJson, 0);
+        jobs.markJobFailed(jobId, "previous failure", emptyJson);
+        when(pipeline.run(any(), any())).thenReturn(new ExperimentCommandDtos.ExperimentCommandResponse(
+                "generate-queries", "generation", 1, emptyJson, "", "attempt failed [category=request_failed]\n" + error));
+
+        retryAndRunWorker(jobId);
+
+        LlmJobDtos.LlmJobRow job = jobs.findJob(jobId).orElseThrow();
+        assertThat(job.jobStatus()).isEqualTo("failed");
+        assertThat(job.errorMessage()).contains(error);
+        assertThat(job.resultJson().path("failure_category").asText()).isEqualTo(category);
+        assertThat(job.resultJson().at("/retry_policy/max_retries_for_category").asInt(-1)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM synthetic_queries_raw_a WHERE generation_batch_id = ?",
+                Long.class, batchId)).isEqualTo(1);
     }
 
     @Test
