@@ -10,8 +10,6 @@ import {
 import { appendQuery, requestJson } from '../lib/api.js'
 
 const CHAT_DOMAIN_STORAGE_KEY = 'query-forge-chat-domain-id'
-const GEMINI_SERVICE_UNAVAILABLE_CODE = 'GEMINI_SERVICE_UNAVAILABLE'
-const GEMINI_SERVICE_UNAVAILABLE_MESSAGE = 'Gemini 모델에 문제가 발생하였습니다. 잠시 후 다시 시도해주세요.'
 
 function formatCount(value) {
   return Number(value || 0).toLocaleString()
@@ -26,31 +24,13 @@ function metadataFlag(metadata, keys) {
   return keys.some((key) => metadata[key] === true || metadata[key] === 'true')
 }
 
-// The backend explains in Korean why it did not call the model.
-const LLM_CALL_BLOCKED_CODES = new Set([
-  'llm_daily_limit_reached',
-  'llm_daily_limit_not_configured',
-  'llm_price_not_configured',
-  'llm_usage_store_unavailable',
-])
-
 function chatAskErrorMessage(error) {
-  if (LLM_CALL_BLOCKED_CODES.has(error?.errorCode)) return error.message
-  if (error?.errorCode === GEMINI_SERVICE_UNAVAILABLE_CODE) {
-    return GEMINI_SERVICE_UNAVAILABLE_MESSAGE
+  const fieldErrors = error?.payload?.errors
+  if (Array.isArray(fieldErrors) && fieldErrors.length > 0) {
+    return fieldErrors.map((item) => item.message).join(' ')
   }
-  const text = String(error?.message || '').toLowerCase()
-  if (error?.status === 503 && text.includes('gemini')) {
-    return GEMINI_SERVICE_UNAVAILABLE_MESSAGE
-  }
-  if (
-    text.includes('chat_runtime_config')
-    || text.includes('chat is disabled')
-    || text.includes('ready for rewrite')
-    || text.includes('blocking')
-  ) {
-    return '현재 Chat Settings 상태로는 질문을 처리할 수 없습니다. 설정을 확인하세요.'
-  }
+  // The backend sends a Korean explanation with every error code.
+  if (error?.errorCode) return error.message
   return '질문 처리 중 오류가 발생했습니다. 잠시 후 다시 시도하세요.'
 }
 
