@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.queryforge.backend.rag.chat.answer.exception.AnswerGenerationException;
 import io.queryforge.backend.rag.chat.answer.service.ChatAnswerService;
 import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionRequest;
@@ -373,7 +374,7 @@ class ProviderRequestContractTest {
     @ValueSource(strings = {"openai", "gemini"})
     void plannerReturnsOriginalQueryAfterTimeout(String provider) throws Exception {
         var environment = slowProvider(provider);
-        var service = new AgenticQueryPlannerService(mapper, environment, shortTimeoutGateway(environment, 45));
+        var service = new AgenticQueryPlannerService(mapper, environment, shortTimeoutGateway(environment, 45), new SimpleMeterRegistry());
 
         var plan = service.plan(RAW_QUERY, plannerConfig(), mapper.createObjectNode(), List.of(), 2);
 
@@ -402,7 +403,7 @@ class ProviderRequestContractTest {
 
     private ChatModelGateway shortTimeoutGateway(RuntimeEnvService environment, int expectedSeconds) {
         return new ChatModelGateway(environment, new HttpChatClient(mapper), new SpringAiChatClient(),
-                mock(LlmUsageService.class)) {
+                mock(LlmUsageService.class), new SimpleMeterRegistry()) {
             @Override
             public ChatCompletionResult complete(ChatCompletionRequest request) {
                 assertThat(request.timeout()).isEqualTo(Duration.ofSeconds(expectedSeconds));
@@ -424,7 +425,7 @@ class ProviderRequestContractTest {
     }
 
     private AgenticQueryPlannerService plannerService(RuntimeEnvService environment) {
-        return new AgenticQueryPlannerService(mapper, environment, gateway(environment));
+        return new AgenticQueryPlannerService(mapper, environment, gateway(environment), new SimpleMeterRegistry());
     }
 
     private ChatAnswerService answerService(RuntimeEnvService environment) {
@@ -433,7 +434,7 @@ class ProviderRequestContractTest {
 
     private ChatModelGateway gateway(RuntimeEnvService environment) {
         return new ChatModelGateway(environment, new HttpChatClient(mapper), new SpringAiChatClient(),
-                mock(LlmUsageService.class));
+                mock(LlmUsageService.class), new SimpleMeterRegistry());
     }
 
     private static Stream<Arguments> providerFailures() {

@@ -1,6 +1,7 @@
 package io.queryforge.backend.rag.provider.chat.integration;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.queryforge.backend.admin.pipeline.configuration.AdminPipelineProperties;
 import io.queryforge.backend.rag.chat.answer.service.ChatAnswerService;
 import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionRequest;
@@ -52,7 +53,7 @@ class RealProviderCheckTest {
         when(config.displayName()).thenReturn("Spring");
         when(config.sourceLanguage()).thenReturn("en");
         var environment = environment(Stage.PLANNER);
-        var service = new AgenticQueryPlannerService(mapper, environment, gateway(environment));
+        var service = new AgenticQueryPlannerService(mapper, environment, gateway(environment), new SimpleMeterRegistry());
 
         compare(Stage.PLANNER, () -> {
             var plan = service.plan(QUERY, config, mapper.createObjectNode(), List.of(), 3);
@@ -125,7 +126,7 @@ class RealProviderCheckTest {
 
     private ChatModelGateway gateway(RuntimeEnvService environment) {
         return new ChatModelGateway(environment, new HttpChatClient(mapper), new SpringAiChatClient(),
-                mock(LlmUsageService.class)) {
+                mock(LlmUsageService.class), new SimpleMeterRegistry()) {
             @Override
             public ChatCompletionResult complete(ChatCompletionRequest request) {
                 if (request.openAi() || !MODEL.equals(request.model()) || request.maxOutputTokens() > 384

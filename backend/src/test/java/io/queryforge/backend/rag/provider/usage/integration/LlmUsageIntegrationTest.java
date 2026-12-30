@@ -1,6 +1,7 @@
 package io.queryforge.backend.rag.provider.usage.integration;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionRequest;
 import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionResult;
 import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionResult.Failure;
@@ -251,7 +252,7 @@ class LlmUsageIntegrationTest {
         when(client.complete(any())).thenReturn(new ChatCompletionResult(
                 "not JSON", "model", ChatTransport.HTTP, 1, null, new Usage(1_000, 5_000)));
         var planner = new AgenticQueryPlannerService(new ObjectMapper(), environment,
-                new ChatModelGateway(environment, client, mock(SpringAiChatClient.class), service));
+                new ChatModelGateway(environment, client, mock(SpringAiChatClient.class), service, new SimpleMeterRegistry()), new SimpleMeterRegistry());
 
         var plan = planner.plan("query", mock(ChatRuntimeConfigResponse.class), null, List.of(), 2);
 

@@ -3,6 +3,7 @@ package io.queryforge.backend.rag.chat.answer.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.queryforge.backend.rag.chat.answer.dto.ChatAnswerDtos;
 import io.queryforge.backend.rag.chat.answer.exception.GeminiServiceUnavailableException;
 import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionRequest;
@@ -136,7 +137,7 @@ class ChatAnswerServiceTest {
     private ChatAnswerService geminiAnswerService() {
         return new ChatAnswerService(objectMapper, runtimeEnvService,
                 new ChatModelGateway(runtimeEnvService, new HttpChatClient(objectMapper), new SpringAiChatClient(),
-                        mock(LlmUsageService.class)));
+                        mock(LlmUsageService.class), new SimpleMeterRegistry()));
     }
 
     private void configureGemini(HttpServer server) {

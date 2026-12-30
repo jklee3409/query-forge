@@ -74,7 +74,7 @@ class SecurityIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {DOMAINS, "/api/admin/console/runtime/options", "/api/chat/domains", "/actuator/info"})
+    @ValueSource(strings = {DOMAINS, "/api/admin/console/runtime/options", "/api/chat/domains", "/actuator/info", "/actuator/metrics"})
     void asksForALoginBeforeReturningData(String path) throws Exception {
         var response = get(path);
 
@@ -94,6 +94,14 @@ class SecurityIntegrationTest {
 
         assertThat(post("/api/auth/logout", "", "X-XSRF-TOKEN", csrfToken()).statusCode()).isEqualTo(204);
         assertThat(get(DOMAINS).statusCode()).isEqualTo(401);
+    }
+
+    @Test
+    void showsMetricsToTheAdministrator() throws Exception {
+        login("tester", PASSWORD);
+
+        assertThat(get("/actuator/metrics/http.server.requests").statusCode()).isEqualTo(200);
+        assertThat(get("/actuator/env").statusCode()).isEqualTo(404);
     }
 
     @ParameterizedTest

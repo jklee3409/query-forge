@@ -3,6 +3,7 @@ package io.queryforge.backend.rag.chat.service;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.queryforge.backend.rag.chat.answer.dto.ChatAnswerDtos;
 import io.queryforge.backend.rag.chat.answer.service.ChatAnswerService;
 import io.queryforge.backend.rag.chat.dto.ChatDtos;
@@ -132,7 +133,8 @@ class RagServiceTest {
                 responses,
                 new AgenticChatService(responses, traceRepository, agenticTracePersistenceService, agenticRetrievalService, objectMapper),
                 domainScopedRetrievalService,
-                ragRetrievalExecutionService
+                ragRetrievalExecutionService,
+                new SimpleMeterRegistry()
         );
     }
 

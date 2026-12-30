@@ -3,6 +3,7 @@ package io.queryforge.backend.rag.retrieval.agentic.planning.service;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.micrometer.core.instrument.MeterRegistry;
 import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionRequest;
 import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionResult;
 import io.queryforge.backend.rag.provider.chat.gateway.ChatModelGateway;
@@ -35,17 +36,20 @@ public class AgenticQueryPlannerService {
     private final ObjectMapper objectMapper;
     private final RuntimeEnvService runtimeEnvService;
     private final ChatModelGateway chatModelGateway;
+    private final MeterRegistry meterRegistry;
     private final PlannerPrompt prompt;
     private final PlannerResponseParser responseParser;
 
     public AgenticQueryPlannerService(
             ObjectMapper objectMapper,
             RuntimeEnvService runtimeEnvService,
-            ChatModelGateway chatModelGateway
+            ChatModelGateway chatModelGateway,
+            MeterRegistry meterRegistry
     ) {
         this.objectMapper = objectMapper;
         this.runtimeEnvService = runtimeEnvService;
         this.chatModelGateway = chatModelGateway;
+        this.meterRegistry = meterRegistry;
         this.prompt = new PlannerPrompt(objectMapper);
         this.responseParser = new PlannerResponseParser(objectMapper);
     }
@@ -95,6 +99,7 @@ public class AgenticQueryPlannerService {
             reportUnusableReply("NO_USABLE_SUBQUERY", provider, settings.model(), result.text(), fallbackMetadata);
             return fallbackPlan(rawQuery, config, limitedMax, "planner returned empty subqueries", fallbackMetadata);
         }
+        countPlan("PLANNED");
         ObjectNode metadata = objectMapper.createObjectNode();
         metadata.put("planner_provider", openAi ? "openai" : "gemini");
         metadata.put("planner_prompt_hash", PROMPT_HASH);
@@ -120,6 +125,7 @@ public class AgenticQueryPlannerService {
             String reason,
             ObjectNode metadata
     ) {
+        countPlan(metadata.path("failure_type").asText());
         AgenticPlanningDtos.AgenticSubquery subquery = new AgenticPlanningDtos.AgenticSubquery(
                 1,
                 safeTrim(rawQuery),
@@ -148,6 +154,11 @@ public class AgenticQueryPlannerService {
         fallbackMetadata.put("failure_type", failureType);
         log.warn("Planner reply could not be used, searching with the original query. "
                 + "type={}, provider={}, model={}, replyLength={}", failureType, provider, model, reply.length());
+    }
+
+    /** The result is PLANNED or the failure type that made the search use the original question. */
+    private void countPlan(String result) {
+        meterRegistry.counter("queryforge.planner.plan", "result", result).increment();
     }
 
     private String safeTrim(String value) {

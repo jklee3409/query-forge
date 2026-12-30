@@ -2,6 +2,7 @@ package io.queryforge.backend.rag.provider.chat.integration;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionRequest;
 import io.queryforge.backend.rag.provider.chat.gateway.ChatModelGateway;
 import io.queryforge.backend.rag.provider.chat.gateway.HttpChatClient;
@@ -114,7 +115,7 @@ class ChatFailureLogTest {
                     default -> call.getArgument(1);
                 });
         return new ChatModelGateway(environment, new HttpChatClient(new ObjectMapper()), new SpringAiChatClient(),
-                mock(LlmUsageService.class));
+                mock(LlmUsageService.class), new SimpleMeterRegistry());
     }
 
     private ChatCompletionRequest request(String provider) {

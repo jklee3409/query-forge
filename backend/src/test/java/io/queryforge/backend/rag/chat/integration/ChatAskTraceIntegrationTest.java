@@ -1,5 +1,8 @@
 package io.queryforge.backend.rag.chat.integration;
 
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Tag;
+import io.micrometer.core.instrument.Timer;
 import io.queryforge.backend.common.security.AdminMockMvc;
 import io.queryforge.backend.rag.chat.answer.exception.AnswerGenerationException;
 import io.queryforge.backend.rag.embedding.service.HashEmbeddingService;
@@ -84,6 +87,8 @@ class ChatAskTraceIntegrationTest {
     private JdbcTemplate jdbc;
     @Autowired
     private HashEmbeddingService hashEmbeddingService;
+    @Autowired
+    private MeterRegistry meterRegistry;
     @MockitoBean
     private ChatModelGateway chatModelGateway;
     @MockitoBean
@@ -276,6 +281,26 @@ class ChatAskTraceIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT metadata ->> 'failure_type' FROM online_queries WHERE domain_id = ?",
                 String.class, domainId)).isEqualTo("AnswerGenerationException");
         assertThat(log).doesNotContain(QUERY).doesNotContain(API_KEY);
+    }
+
+    @Test
+    void measuresTheStepsOfAChat() throws Exception {
+        saveConfig("raw_only", false);
+        long before = stepCount("answerGeneration");
+        long plannerBefore = stepCount("agenticPlanning");
+
+        ask(QUERY).andExpect(status().isOk());
+
+        assertThat(stepCount("answerGeneration")).isEqualTo(before + 1);
+        assertThat(stepCount("rawRetrieval")).isPositive();
+        assertThat(stepCount("agenticPlanning")).isEqualTo(plannerBefore);
+        assertThat(meterRegistry.getMeters()).flatExtracting(meter -> meter.getId().getTags())
+                .extracting(Tag::getValue).noneMatch(value -> value.contains(QUERY) || value.contains(domainId.toString()));
+    }
+
+    private long stepCount(String step) {
+        Timer timer = meterRegistry.find("queryforge.chat.step").tag("step", step).timer();
+        return timer == null ? 0 : timer.count();
     }
 
     private String traceId(ResultActions result) {

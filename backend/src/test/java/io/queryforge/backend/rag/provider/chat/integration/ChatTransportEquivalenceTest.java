@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.queryforge.backend.rag.chat.answer.service.ChatAnswerService;
 import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionRequest;
 import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionResult;
@@ -324,7 +325,7 @@ class ChatTransportEquivalenceTest {
     private Outcome run(Feature feature, String provider, String client) throws Exception {
         return capture(provider, client, gateway -> switch (feature) {
             case REWRITE -> rewrite(gateway, null);
-            case PLANNER -> new AgenticQueryPlannerService(mapper, environment(), gateway)
+            case PLANNER -> new AgenticQueryPlannerService(mapper, environment(), gateway, new SimpleMeterRegistry())
                     .plan(RAW_QUERY, plannerConfig(), mapper.createObjectNode(), List.of(), 2);
             case ANSWER -> new ChatAnswerService(mapper, environment(), gateway).generateAnswer(
                     RAW_QUERY, "Order filter chain", "Spring",
@@ -365,7 +366,7 @@ class ChatTransportEquivalenceTest {
 
     private ChatModelGateway recordingGateway() {
         return new ChatModelGateway(environment(), new HttpChatClient(mapper), new SpringAiChatClient(),
-                mock(LlmUsageService.class)) {
+                mock(LlmUsageService.class), new SimpleMeterRegistry()) {
             @Override
             public ChatCompletionResult complete(ChatCompletionRequest request) {
                 ChatCompletionResult result = super.complete(shortTimeout == null ? request : new ChatCompletionRequest(

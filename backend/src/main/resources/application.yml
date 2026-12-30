@@ -56,7 +56,8 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        # Only the logged-in administrator can read anything but health (SecurityConfiguration).
+        include: health,info,metrics
   endpoint:
     health:
       probes:

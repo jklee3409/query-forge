@@ -1,5 +1,6 @@
 package io.queryforge.backend.rag.chat.service;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import io.queryforge.backend.rag.chat.dto.ChatDtos;
 import io.queryforge.backend.rag.chat.service.ChatResponseAssembler.AnswerDraft;
 import io.queryforge.backend.rag.chat.service.ChatRequestPreparer.PreparedChat;
@@ -33,6 +34,7 @@ public class RagService {
     private final AgenticChatService agenticChatService;
     private final DomainScopedRetrievalService domainScopedRetrievalService;
     private final RagRetrievalExecutionService ragRetrievalExecutionService;
+    private final MeterRegistry meterRegistry;
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public ChatDtos.AskResponse ask(ChatDtos.AskRequest request) {
@@ -49,6 +51,8 @@ public class RagService {
         } catch (RuntimeException exception) {
             traces.failed(onlineQueryId, exception);
             throw exception;
+        } finally {
+            timings.publish(meterRegistry);
         }
     }
 

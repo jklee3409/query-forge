@@ -1,6 +1,8 @@
 package io.queryforge.backend.rag.retrieval.agentic.planning.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionRequest;
 import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionResult.Failure;
 import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionResult.FailureType;
@@ -54,11 +56,13 @@ class AgenticQueryPlannerServiceTest {
 
     private AgenticQueryPlannerService plannerService;
 
+    private final MeterRegistry meterRegistry = new SimpleMeterRegistry();
+
     @BeforeEach
     void setUp() {
         plannerService = new AgenticQueryPlannerService(objectMapper, runtimeEnvService,
                 new ChatModelGateway(runtimeEnvService, new HttpChatClient(objectMapper), new SpringAiChatClient(),
-                        mock(LlmUsageService.class)));
+                        mock(LlmUsageService.class), new SimpleMeterRegistry()), new SimpleMeterRegistry());
         lenient().when(runtimeEnvService.getOrDefault(anyString(), anyString()))
                 .thenAnswer(invocation -> invocation.getArgument(1));
         lenient().when(runtimeEnvService.get(anyString())).thenReturn(null);
@@ -87,7 +91,8 @@ class AgenticQueryPlannerServiceTest {
         AgenticQueryPlannerService gatewayPlanner = new AgenticQueryPlannerService(
                 objectMapper,
                 runtimeEnvService,
-                chatModelGateway
+                chatModelGateway,
+                new SimpleMeterRegistry()
         );
         when(runtimeEnvService.getOrDefault("QUERY_FORGE_LLM_PROVIDER", "gemini")).thenReturn("openai");
         when(runtimeEnvService.getOrDefault("QUERY_FORGE_LLM_MODEL", "gpt-4o-mini")).thenReturn("gpt-test");
@@ -130,6 +135,7 @@ class AgenticQueryPlannerServiceTest {
         assertThat(plan.fallbackApplied()).isFalse();
         assertThat(plan.fallbackReason()).isNull();
         assertThat(plan.metadata().path("planner_prompt_hash").asText()).hasSize(32);
+        assertThat(meterRegistry.get("queryforge.planner.plan").tag("result", "PLANNED").counter().count()).isEqualTo(1);
         assertThat(plan.subqueries()).extracting(row -> row.index() + " " + row.query() + " / " + row.intent())
                 .isEqualTo(expected);
     }
@@ -167,6 +173,7 @@ class AgenticQueryPlannerServiceTest {
         assertThat(plan.plannerModel()).isEqualTo("fallback-original-query");
         assertThat(plan.subqueries()).extracting(AgenticPlanningDtos.AgenticSubquery::query).containsExactly("필터 순서는?");
         assertThat(plan.metadata().path("failure_type").asText()).isEqualTo(failureType);
+        assertThat(meterRegistry.get("queryforge.planner.plan").tag("result", failureType).counter().count()).isEqualTo(1);
         if (reply.succeeded()) {
             assertThat(output).contains("type=" + failureType, "replyLength=" + reply.text().length())
                     .doesNotContain("필터 순서는?", "filter");
@@ -203,7 +210,7 @@ class AgenticQueryPlannerServiceTest {
 
     private AgenticPlanningDtos.AgenticQueryPlan planFrom(ChatCompletionResult reply) {
         when(chatModelGateway.complete(any(ChatCompletionRequest.class))).thenReturn(reply);
-        var plan = new AgenticQueryPlannerService(objectMapper, runtimeEnvService, chatModelGateway)
+        var plan = new AgenticQueryPlannerService(objectMapper, runtimeEnvService, chatModelGateway, meterRegistry)
                 .plan("필터 순서는?", config(UUID.randomUUID()), objectMapper.createObjectNode(), List.of(), 3);
         // A reply that cannot be used is not requested again.
         verify(chatModelGateway, times(1)).complete(any(ChatCompletionRequest.class));

@@ -1,6 +1,12 @@
 package io.queryforge.backend.rag.provider.chat.gateway;
 
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Tag;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionRequest;
+import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionResult.Failure;
+import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionResult.FailureType;
+import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionResult.Usage;
 import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionResult;
 import io.queryforge.backend.rag.provider.chat.dto.ChatTransport;
 import io.queryforge.backend.rag.provider.environment.model.ChatModelSettings.Stage;
@@ -21,6 +27,8 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -34,8 +42,9 @@ class ChatModelGatewayTest {
     private final HttpChatClient httpChatClient = mock(HttpChatClient.class);
     private final SpringAiChatClient springAiChatClient = mock(SpringAiChatClient.class);
     private final LlmUsageService llmUsageService = mock(LlmUsageService.class);
+    private final MeterRegistry meterRegistry = new SimpleMeterRegistry();
     private final ChatModelGateway gateway =
-            new ChatModelGateway(environment(), httpChatClient, springAiChatClient, llmUsageService);
+            new ChatModelGateway(environment(), httpChatClient, springAiChatClient, llmUsageService, meterRegistry);
 
     @ParameterizedTest
     @EnumSource(Stage.class)
@@ -178,6 +187,8 @@ class ChatModelGatewayTest {
                 plain.baseUrl(), plain.apiKey(), plain.systemPrompt(), plain.userPrompt(), plain.temperature(),
                 plain.maxOutputTokens(), plain.timeout(), "{\"type\": \"object\"}");
 
+        when(springAiChatClient.complete(any(), isNull()))
+                .thenReturn(new ChatCompletionResult("{}", "test-model", ChatTransport.SPRING_AI, 1, null));
         gateway.complete(withSchema);
 
         ChatCompletionRequest expected = sent ? withSchema : plain;
@@ -194,6 +205,23 @@ class ChatModelGatewayTest {
 
         assertThatThrownBy(() -> gateway.complete(request)).isSameAs(blocked);
         verifyNoInteractions(httpChatClient, springAiChatClient);
+    }
+
+    @Test
+    void measuresCallsAndTokensWithoutNamingTheModel() {
+        when(springAiChatClient.complete(any(), isNull())).thenReturn(
+                new ChatCompletionResult("{}", "test-model", ChatTransport.SPRING_AI, 1, null, new Usage(100, 20)),
+                new ChatCompletionResult(null, null, ChatTransport.SPRING_AI, 1, new Failure(FailureType.IO, null, null)));
+
+        gateway.complete(request(Stage.ANSWER, "openai"));
+        gateway.complete(request(Stage.ANSWER, "openai"));
+
+        assertThat(meterRegistry.get("queryforge.llm.call").tag("outcome", "SUCCESS").timer().count()).isEqualTo(1);
+        assertThat(meterRegistry.get("queryforge.llm.call").tag("outcome", "IO").timer().count()).isEqualTo(1);
+        assertThat(meterRegistry.get("queryforge.llm.tokens").tag("direction", "input").counter().count()).isEqualTo(100);
+        assertThat(meterRegistry.get("queryforge.llm.tokens").tag("direction", "output").counter().count()).isEqualTo(20);
+        assertThat(meterRegistry.getMeters()).flatExtracting(meter -> meter.getId().getTags()).extracting(Tag::getValue)
+                .containsOnly("ANSWER", "openai", "SUCCESS", "IO", "input", "output");
     }
 
     private void assertSentOnceOverHttp(ChatCompletionRequest request) {

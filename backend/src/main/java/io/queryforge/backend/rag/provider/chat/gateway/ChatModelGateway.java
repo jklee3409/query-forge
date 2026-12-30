@@ -1,5 +1,8 @@
 package io.queryforge.backend.rag.provider.chat.gateway;
 
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Tags;
+import io.micrometer.core.instrument.Timer;
 import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionRequest;
 import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionResult;
 import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionResult.Failure;
@@ -15,6 +18,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
 @Slf4j
@@ -31,6 +35,7 @@ public class ChatModelGateway {
     private final HttpChatClient httpChatClient;
     private final SpringAiChatClient springAiChatClient;
     private final LlmUsageService llmUsageService;
+    private final MeterRegistry meterRegistry;
 
     /** Throws {@code LlmCallBlockedException} instead of calling the model when the daily cost limit does not allow it. */
     public ChatCompletionResult complete(ChatCompletionRequest original) {
@@ -38,6 +43,7 @@ public class ChatModelGateway {
                 ? original : original.withoutResponseSchema();
         Supplier<ChatCompletionResult> call = route(request);
         ChatCompletionResult result;
+        long startedAt = System.nanoTime();
         if (request.apiKey() == null || request.apiKey().isBlank()) {
             // The client reports the missing key without calling the provider.
             result = call.get();
@@ -46,10 +52,27 @@ public class ChatModelGateway {
             result = call.get();
             llmUsageService.settle(reservation, result);
         }
-        if (result != null && !result.succeeded()) {
+        measure(request, result, startedAt);
+        if (!result.succeeded()) {
             logFailure(request, result);
         }
         return result;
+    }
+
+    /** For watching speed and failures. The llm_usage table stays the record of tokens and cost. */
+    private void measure(ChatCompletionRequest request, ChatCompletionResult result, long startedAt) {
+        // The configured provider and model can be any text, so only values from a fixed set become tags.
+        Tags tags = Tags.of("stage", request.stage().name(), "provider", request.openAi() ? "openai" : "gemini");
+        Timer.builder("queryforge.llm.call")
+                .description("Time and outcome of one model call")
+                .tags(tags)
+                .tag("outcome", result.succeeded() ? "SUCCESS" : result.failure().type().name())
+                .register(meterRegistry)
+                .record(System.nanoTime() - startedAt, TimeUnit.NANOSECONDS);
+        if (result.usage() != null) {
+            meterRegistry.counter("queryforge.llm.tokens", tags.and("direction", "input")).increment(result.usage().inputTokens());
+            meterRegistry.counter("queryforge.llm.tokens", tags.and("direction", "output")).increment(result.usage().outputTokens());
+        }
     }
 
     /** Providers reject a schema for models that do not support it. The other models get the plain JSON mode. */
