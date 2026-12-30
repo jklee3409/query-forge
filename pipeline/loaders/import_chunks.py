@@ -12,6 +12,7 @@ try:
         batch_iterable,
         checksum_text,
         filter_rows,
+        is_registered_site_document,
         jsonb,
         load_jsonl,
         load_raw_documents,
@@ -23,6 +24,7 @@ except ModuleNotFoundError:  # pragma: no cover - direct module execution fallba
         batch_iterable,
         checksum_text,
         filter_rows,
+        is_registered_site_document,
         jsonb,
         load_jsonl,
         load_raw_documents,
@@ -125,6 +127,43 @@ def rows_equal_chunk(existing: dict[str, Any], candidate: dict[str, Any]) -> boo
     )
 
 
+def delete_leftover_chunks(
+    connection: psycopg.Connection[Any],
+    chunk_rows: list[dict[str, Any]],
+    raw_documents: dict[str, dict[str, Any]],
+    *,
+    dry_run: bool,
+) -> int:
+    """화면에서 등록한 사이트의 문서가 짧아졌을 때 남는 뒤쪽 청크를 지운다.
+
+    연구용 문서는 평가 데이터셋의 정답 청크라서 지우지 않는다. 지운 청크로 만든 질의는 남기고 청크 연결만 끊는다.
+    """
+    chunk_ids_by_document: dict[str, list[str]] = defaultdict(list)
+    for row in chunk_rows:
+        document_id = str(row["document_id"])
+        if is_registered_site_document(raw_documents.get(document_id) or {}):
+            chunk_ids_by_document[document_id].append(str(row["chunk_id"]))
+    if not chunk_ids_by_document:
+        return 0
+    with connection.cursor() as cursor:
+        cursor.execute(
+            """
+            SELECT chunk_id
+            FROM corpus_chunks
+            WHERE document_id = ANY(%s) AND NOT (chunk_id = ANY(%s))
+            """,
+            (list(chunk_ids_by_document), [value for ids in chunk_ids_by_document.values() for value in ids]),
+        )
+        leftovers = [str(row["chunk_id"]) for row in cursor.fetchall()]
+        if leftovers and not dry_run:
+            cursor.execute(
+                "UPDATE synthetic_query_source_link SET source_chunk_id = NULL WHERE source_chunk_id = ANY(%s)",
+                (leftovers,),
+            )
+            cursor.execute("DELETE FROM corpus_chunks WHERE chunk_id = ANY(%s)", (leftovers,))
+    return len(leftovers)
+
+
 def import_chunks(
     connection: psycopg.Connection[Any],
     *,
@@ -153,6 +192,7 @@ def import_chunks(
     existing_chunks = fetch_existing_chunks(connection, [str(row["chunk_id"]) for row in chunk_rows])
 
     stats = ImportStats()
+    stats.deleted = delete_leftover_chunks(connection, chunk_rows, raw_documents, dry_run=options.dry_run)
     chunk_index_per_section: dict[str, int] = defaultdict(int)
     upserts: list[tuple[Any, ...]] = []
 

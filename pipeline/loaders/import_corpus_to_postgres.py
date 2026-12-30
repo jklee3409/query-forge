@@ -88,6 +88,7 @@ def flatten_summary(step_summaries: dict[str, Any]) -> dict[str, Any]:
         "chunks_inserted": chunks["inserted"],
         "chunks_updated": chunks["updated"],
         "chunks_skipped": chunks["skipped"],
+        "chunks_deleted": chunks["deleted"],
         "relations_inserted": relations["inserted"],
         "relations_updated": relations["updated"],
         "relations_skipped": relations["skipped"],

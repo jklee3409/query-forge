@@ -180,6 +180,52 @@ class CorpusImportIntegrationTest(unittest.TestCase):
         self.assertEqual(summary["docs_inserted"], 3)
         self.assertEqual(before, self._glossary_rows())
 
+    def test_shorter_document_of_registered_site_drops_leftover_chunks(self) -> None:
+        self._rewrite_fixture_as_registered_site()
+        run_import(self._options())
+        document_id, leftover = self._drop_last_chunk()
+        with self._connect(autocommit=True) as connection:
+            connection.execute(
+                """
+                INSERT INTO chunk_embeddings (chunk_id, embedding_model, embedding)
+                SELECT %s, 'test-model', array_fill(0.1, ARRAY[384])::halfvec
+                """,
+                (leftover,),
+            )
+
+        self.assertEqual(run_import(self._options(dry_run=True))["chunks_deleted"], 1)
+        self.assertEqual(self._table_count("corpus_chunks"), 4)
+        summary = run_import(self._options())
+
+        self.assertEqual(summary["chunks_deleted"], 1)
+        self.assertEqual(self._table_count("corpus_chunks"), 3)
+        self.assertEqual(self._table_count("chunk_embeddings"), 0)
+        with self._connect() as connection:
+            next_ids = connection.execute(
+                "SELECT next_chunk_id FROM corpus_chunks WHERE document_id = %s", (document_id,)
+            ).fetchall()
+        self.assertNotIn((leftover,), next_ids)
+        self.assertEqual(run_import(self._options())["chunks_deleted"], 0)
+
+    def test_shorter_research_document_keeps_its_chunks(self) -> None:
+        run_import(self._options())
+        self._drop_last_chunk()
+
+        self.assertEqual(run_import(self._options())["chunks_deleted"], 0)
+        self.assertEqual(self._table_count("corpus_chunks"), 4)
+
+    def _drop_last_chunk(self) -> tuple[str, str]:
+        """청크가 둘 이상인 문서에서 마지막 청크를 산출물에서 뺀다."""
+        path = self.work_dir / "chunks.jsonl"
+        rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+        last = next(row for row in rows if row.get("previous_chunk_id") and not row.get("next_chunk_id"))
+        kept = [row for row in rows if row is not last]
+        for row in kept:
+            if row.get("next_chunk_id") == last["chunk_id"]:
+                row["next_chunk_id"] = None
+        path.write_text("\n".join(json.dumps(row) for row in kept) + "\n", encoding="utf-8")
+        return str(last["document_id"]), str(last["chunk_id"])
+
     def _glossary_rows(self) -> list[tuple]:
         with self._connect() as connection:
             return [

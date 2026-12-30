@@ -62,6 +62,7 @@ class ImportStats:
     updated: int = 0
     skipped: int = 0
     failed: int = 0
+    deleted: int = 0
     preview_ids: list[str] = field(default_factory=list)
     errors: list[dict[str, Any]] = field(default_factory=list)
 
@@ -71,6 +72,7 @@ class ImportStats:
             "updated": self.updated,
             "skipped": self.skipped,
             "failed": self.failed,
+            "deleted": self.deleted,
             "preview_ids": self.preview_ids,
             "errors": self.errors,
         }
@@ -181,6 +183,11 @@ def load_sources(config_dir: Path | list[Path], source_ids: set[str] | None = No
     if source_ids:
         configs = [config for config in configs if config.source_id in source_ids]
     return {config.source_id: config for config in configs}
+
+
+def is_registered_site_document(document: dict[str, Any]) -> bool:
+    """연구용 문서가 아니라 화면에서 등록한 사이트의 문서인지 확인한다."""
+    return (document.get("metadata") or {}).get("collection_profile") == "general"
 
 
 def filter_rows(

@@ -12,6 +12,7 @@ try:
         ImportStats,
         batch_iterable,
         filter_rows,
+        is_registered_site_document,
         jsonb,
         load_jsonl,
         load_raw_documents,
@@ -24,6 +25,7 @@ except ModuleNotFoundError:  # pragma: no cover - direct module execution fallba
         ImportStats,
         batch_iterable,
         filter_rows,
+        is_registered_site_document,
         jsonb,
         load_jsonl,
         load_raw_documents,
@@ -78,7 +80,7 @@ def drop_registered_site_terms(
     site_document_ids = {
         document_id
         for document_id, document in raw_documents.items()
-        if (document.get("metadata") or {}).get("collection_profile") == "general"
+        if is_registered_site_document(document)
     }
     if not site_document_ids:
         return rows
