@@ -20,6 +20,7 @@ import io.queryforge.backend.rag.trace.write.dto.RagTraceWriteDtos.RewriteCandid
 import io.queryforge.backend.rag.trace.write.repository.RagTraceRepository;
 import io.queryforge.backend.rag.trace.write.service.RagTracePersistenceService;
 import lombok.RequiredArgsConstructor;
+import org.slf4j.MDC;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -47,6 +48,8 @@ class ChatTraceRecorder {
             metadata.set("agentic_retrieval",
                     responses.agenticSettingsMetadata(agenticSettings, chat.settings().retrievalTopK()));
         }
+        // Leads from the stored question to its log lines.
+        metadata.put("trace_id", MDC.get("traceId"));
         return traceRepository.createOnlineQuery(
                 chat.config().domainId(),
                 chat.sessionId(),

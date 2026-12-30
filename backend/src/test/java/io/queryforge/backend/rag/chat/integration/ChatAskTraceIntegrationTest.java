@@ -16,10 +16,13 @@ import io.queryforge.backend.rag.runtime.readiness.dto.ChatReadinessDtos.ChatDom
 import io.queryforge.backend.rag.runtime.readiness.service.ChatReadinessService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -53,6 +56,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /** Runs every chat mode against a real database and checks what it calls, answers and stores. */
 @SpringBootTest
 @AdminMockMvc
+@ExtendWith(OutputCaptureExtension.class)
 @Testcontainers(disabledWithoutDocker = true)
 class ChatAskTraceIntegrationTest {
 
@@ -233,6 +237,33 @@ class ChatAskTraceIntegrationTest {
 
         assertThat(modelCalls).startsWith(Stage.PLANNER).endsWith(Stage.ANSWER);
         assertThat(count("answers", "TRUE")).isEqualTo(1);
+    }
+
+    @Test
+    void everyLogLineOfARequestCarriesTheTraceIdOfTheResponse(CapturedOutput output) throws Exception {
+        saveConfig("selective_rewrite", true);
+
+        int start = output.getOut().length();
+        String first = traceId(ask(MULTI_INTENT_QUERY).andExpect(status().isOk()));
+        int firstEnd = output.getOut().length();
+        String second = traceId(ask(QUERY).andExpect(status().isOk()));
+
+        assertThat(first).hasSize(32).isNotEqualTo(second);
+        assertThat(applicationLines(output.getOut().substring(start, firstEnd))).hasSizeGreaterThan(3)
+                .allMatch(line -> line.contains(first));
+        assertThat(applicationLines(output.getOut().substring(firstEnd))).hasSizeGreaterThan(3)
+                .allMatch(line -> line.contains(second));
+        assertThat(jdbc.queryForList("SELECT metadata ->> 'trace_id' FROM online_queries WHERE domain_id = ?",
+                String.class, domainId)).containsExactlyInAnyOrder(first, second);
+        assertThat(output.getOut().substring(start)).doesNotContain(MULTI_INTENT_QUERY).doesNotContain(QUERY);
+    }
+
+    private String traceId(ResultActions result) {
+        return result.andReturn().getResponse().getHeader("X-Trace-Id");
+    }
+
+    private List<String> applicationLines(String output) {
+        return output.lines().filter(line -> line.contains("ApplicationLayerLoggingAspect")).toList();
     }
 
     private ResultActions ask(String query) throws Exception {
