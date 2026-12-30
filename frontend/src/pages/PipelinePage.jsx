@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { DetailCard, IdBadge, Modal, StatusBadge } from '../components/Common.jsx'
 import { SelectDropdown } from '../components/SelectDropdown.jsx'
+import { stoppedSources } from '../lib/failures.js'
 import { fmtTime, shortId } from '../lib/format.js'
 import { appendQuery, queryString, requestJson } from '../lib/api.js'
 
@@ -55,6 +56,30 @@ function formatInteger(value) {
   const numericValue = Number(value ?? 0)
   if (!Number.isFinite(numericValue)) return '-'
   return numericValue.toLocaleString()
+}
+
+// The summary of a run keeps the metrics of each step under the name of the step.
+function runCounts(run) {
+  const summary = run.summaryJson || {}
+  const documents = summary.document_scope_count || summary.chunk?.documents_processed || summary.document_count
+  const chunks = summary.chunk?.chunks_written
+  return [
+    documents != null && `문서 ${formatInteger(documents)}개`,
+    chunks != null && `청크 ${formatInteger(chunks)}개`,
+  ].filter(Boolean).join(' · ') || '-'
+}
+
+function runStopReason(run) {
+  const summary = run.summaryJson || {}
+  const stopped = stoppedSources(summary.collect?.stopped_sources)
+  if (stopped) return stopped
+  if (run.runStatus === 'cancelled') return '사용자가 취소했습니다.'
+  if (summary.message) return summary.message
+  const failures = summary.collect?.fetch_failures
+  if (run.runStatus === 'warning' && failures) return `페이지 ${formatInteger(failures)}개를 받지 못했습니다.`
+  // A pipeline error is a Python traceback, which names the cause on its last line.
+  const error = String(run.errorMessage || '').trim().split('\n').pop().slice(0, 200)
+  return summary.failed_step ? `${summary.failed_step} 단계: ${error}` : error
 }
 
 function reviewDecisionLabel(value) {
@@ -1238,12 +1263,11 @@ export function PipelinePage({ notify, domainId = null }) {
         <div className="table-wrap">
           <table className="data-table">
             <thead>
-              <tr><th>실행 ID</th><th>실행 유형</th><th>시작</th><th>종료</th><th>상태</th><th>처리 건수</th><th>오류</th><th>작업</th></tr>
+              <tr><th>실행 ID</th><th>실행 유형</th><th>시작</th><th>종료</th><th>상태</th><th>처리 건수</th><th>멈춘 이유</th><th>작업</th></tr>
             </thead>
             <tbody>
               {runs.map((run) => {
-                const payload = typeof run.summaryJson === 'object' ? run.summaryJson : {}
-                const processed = payload.document_count ?? payload.documents_discovered ?? payload.documents_persisted ?? 0
+                const reason = runStopReason(run)
                 return (
                   <tr key={run.runId}>
                     <td><IdBadge value={run.runId} /></td>
@@ -1251,8 +1275,8 @@ export function PipelinePage({ notify, domainId = null }) {
                     <td>{fmtTime(run.startedAt)}</td>
                     <td>{fmtTime(run.finishedAt)}</td>
                     <td><StatusBadge value={run.runStatus} /></td>
-                    <td>{processed}</td>
-                    <td>{run.errorMessage ? <StatusBadge value="failed" label="있음" /> : <StatusBadge value="success" label="없음" />}</td>
+                    <td>{runCounts(run)}</td>
+                    <td title={run.errorMessage || undefined}>{reason || '-'}</td>
                     <td>
                       {RETRYABLE_RUN_STATUSES.includes(run.runStatus) && (
                         <button type="button" className="button" disabled={Boolean(busyRunType)} onClick={() => retryRun(run)}>다시 시도</button>

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { IdBadge, StatusBadge } from './Common.jsx'
 import { RemainingEta } from './RemainingEta.jsx'
+import { failureLabel } from '../lib/failures.js'
 
 function resolveEtaUnit(jobType) {
   if (jobType === 'RUN_LLM_SELF_EVAL') return 'query'
@@ -9,15 +10,8 @@ function resolveEtaUnit(jobType) {
   return 'item'
 }
 
-const FAILURE_LABELS = {
-  llm_request_rejected: 'LLM 제공자가 요청을 거절했습니다. API 키, 결제, 권한을 확인한 뒤 재시도하세요.',
-  llm_daily_limit_reached: '하루 LLM 비용 한도에 도달했습니다. 자정이 지난 뒤 재시도하거나 한도를 조정하세요.',
-  llm_daily_limit_not_configured: '하루 LLM 비용 한도를 읽을 수 없습니다. 한도 설정을 확인하세요.',
-  llm_price_not_configured: '사용한 모델의 단가가 없습니다. 단가를 추가한 뒤 재시도하세요.',
-}
-
 function failureReason(job) {
-  const label = FAILURE_LABELS[job.resultJson?.failure_category]
+  const label = failureLabel(job.resultJson?.failure_category)
   if (label) return label
   // A pipeline error is a Python traceback, which names the cause on its last line.
   return String(job.errorMessage || '').trim().split('\n').pop().slice(0, 200)
