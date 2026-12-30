@@ -12,7 +12,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -32,6 +34,7 @@ public class DomainScopedRetrievalService {
 
     private static final Pattern SEARCH_TOKEN_PATTERN = Pattern.compile("[@A-Za-z0-9_./:$-]{2,}|\\p{InHangulSyllables}{2,}");
     private static final Pattern TECHNICAL_TOKEN_PATTERN = Pattern.compile("[@A-Za-z_][A-Za-z0-9_./:$-]{1,}");
+    private static final int RRF_K = 60;
     private final ChunkRetrievalRepository chunkRepository;
     private final RagMemoryRepository memoryRepository;
     private final HashEmbeddingService embeddingService;
@@ -87,38 +90,36 @@ public class DomainScopedRetrievalService {
             RetrievalRuntime runtime
     ) {
         int poolSize = Math.max(topK, runtime.candidatePoolK());
-        List<RetrievalDoc> candidates = new ArrayList<>();
+        List<RetrievalDoc> denseRanking = List.of();
+        List<RetrievalDoc> textRanking = List.of();
         List<String> patterns = searchPatterns(query);
         if ("db_ann".equals(runtime.retrievalBackend())) {
             if (!"bm25_only".equals(runtime.retrieverMode())) {
-                candidates.addAll(chunkRepository.findDbAnnChunkDensePool(
+                denseRanking = chunkRepository.findDbAnnChunkDensePool(
                         queryEmbeddingLiteral,
                         runtime.denseEmbeddingModel(),
                         poolSize,
                         domainId
-                ));
+                );
             }
             if (!"dense_only".equals(runtime.retrieverMode())) {
-                candidates.addAll(chunkRepository.findDbAnnChunkTextPool(
+                textRanking = chunkRepository.findDbAnnChunkTextPool(
                         queryEmbeddingLiteral,
                         runtime.denseEmbeddingModel(),
                         patterns,
                         poolSize,
                         domainId
-                ));
+                );
             }
         } else {
             if (!"bm25_only".equals(runtime.retrieverMode())) {
-                candidates.addAll(chunkRepository.findTopChunksByEmbedding(queryEmbeddingLiteral, poolSize, domainId));
+                denseRanking = chunkRepository.findTopChunksByEmbedding(queryEmbeddingLiteral, poolSize, domainId);
             }
             if (!"dense_only".equals(runtime.retrieverMode())) {
-                candidates.addAll(chunkRepository.findChunkTextPool(patterns, poolSize, domainId));
+                textRanking = chunkRepository.findChunkTextPool(patterns, poolSize, domainId);
             }
         }
-        if (candidates.isEmpty()) {
-            return List.of();
-        }
-        return rankDocs(query, mergeDocs(candidates), topK, runtime);
+        return rankDocs(query, denseRanking, textRanking, topK, runtime);
     }
 
     public List<MemoryCandidate> findMemoryCandidates(
@@ -187,15 +188,17 @@ public class DomainScopedRetrievalService {
         return rankMemories(query, mergeMemories(candidates), topN, runtime);
     }
 
-    private List<RetrievalDoc> mergeDocs(List<RetrievalDoc> docs) {
+    private Collection<RetrievalDoc> mergeDocs(List<RetrievalDoc> denseRanking, List<RetrievalDoc> textRanking) {
         Map<String, RetrievalDoc> merged = new LinkedHashMap<>();
-        for (RetrievalDoc doc : docs) {
-            RetrievalDoc current = merged.get(doc.chunkId());
-            if (current == null || doc.score() > current.score()) {
-                merged.put(doc.chunkId(), doc);
+        for (List<RetrievalDoc> ranking : List.of(denseRanking, textRanking)) {
+            for (RetrievalDoc doc : ranking) {
+                RetrievalDoc current = merged.get(doc.chunkId());
+                if (current == null || doc.score() > current.score()) {
+                    merged.put(doc.chunkId(), doc);
+                }
             }
         }
-        return new ArrayList<>(merged.values());
+        return merged.values();
     }
 
     private List<MemoryCandidate> mergeMemories(List<MemoryCandidate> memories) {
@@ -209,25 +212,40 @@ public class DomainScopedRetrievalService {
         return new ArrayList<>(merged.values());
     }
 
+    /**
+     * Weighted reciprocal rank fusion decides the order. The score of each document stays the fused score, because
+     * rewrite adoption compares it with a threshold.
+     */
     private List<RetrievalDoc> rankDocs(
             String query,
-            List<RetrievalDoc> candidates,
+            List<RetrievalDoc> denseRanking,
+            List<RetrievalDoc> textRanking,
             int topK,
             RetrievalRuntime runtime
     ) {
-        return candidates.stream()
+        Map<String, Double> rankScores = new HashMap<>();
+        addRankScores(rankScores, denseRanking, runtime.denseWeight());
+        // Technical terms are matched by the text search too, so both text weights apply to its ranking.
+        addRankScores(rankScores, textRanking, runtime.bm25Weight() + runtime.technicalWeight());
+        return mergeDocs(denseRanking, textRanking).stream()
+                .sorted(Comparator
+                        .comparingDouble((RetrievalDoc doc) -> rankScores.get(doc.chunkId()))
+                        .reversed()
+                        .thenComparing(RetrievalDoc::chunkId))
+                .limit(Math.max(1, topK))
                 .map(doc -> new RetrievalDoc(
                         doc.documentId(),
                         doc.chunkId(),
                         doc.chunkText(),
                         fusedScore(query, doc.chunkText(), doc.score(), runtime)
                 ))
-                .sorted(Comparator
-                        .comparingDouble(RetrievalDoc::score)
-                        .reversed()
-                        .thenComparing(RetrievalDoc::chunkId))
-                .limit(Math.max(1, topK))
                 .toList();
+    }
+
+    private void addRankScores(Map<String, Double> rankScores, List<RetrievalDoc> ranking, double weight) {
+        for (int index = 0; index < ranking.size(); index++) {
+            rankScores.merge(ranking.get(index).chunkId(), weight / (RRF_K + index + 1), Double::sum);
+        }
     }
 
     private List<MemoryCandidate> rankMemories(

@@ -133,6 +133,79 @@ class DomainScopedRetrievalServiceTest {
         verify(chunkRepository).findTopChunksByEmbedding("embedding", 20, domainId);
     }
 
+    @Test
+    void hybridOrderComesFromBothRankingsWhileTheScoreStaysTheFusedScore() {
+        // "both" is only second in each search, yet 0.6/62 + 0.4/62 beats 0.6/61 and 0.4/61.
+        rankings(
+                List.of(doc("dense-first", 0.9d), doc("both", 0.5d)),
+                List.of(doc("text-first", 0.1d), doc("both", 0.5d))
+        );
+
+        List<RetrievalDoc> result = service.retrieveChunks("pod", "embedding", 10, domainId, dbAnnRuntime("hybrid"));
+
+        assertThat(result).extracting(RetrievalDoc::chunkId).containsExactly("both", "dense-first", "text-first");
+        // The text has no query token, so only the dense part counts: 2 * 0.6 * (cosine + 1) / 2 - 1.
+        assertThat(result).extracting(RetrievalDoc::score)
+                .usingElementComparator((left, right) -> Math.abs(left - right) < 1e-9 ? 0 : Double.compare(left, right))
+                .containsExactly(-0.1d, 0.14d, -0.34d);
+    }
+
+    @Test
+    void chunkFoundByOneSearchKeepsItsPlaceByThatRankAlone() {
+        rankings(
+                List.of(doc("dense-1", 0.9d), doc("dense-2", 0.8d)),
+                List.of(doc("text-1", 0.7d), doc("text-2", 0.6d))
+        );
+
+        List<RetrievalDoc> result = service.retrieveChunks("pod", "embedding", 3, domainId, dbAnnRuntime("hybrid"));
+
+        assertThat(result).extracting(RetrievalDoc::chunkId).containsExactly("dense-1", "dense-2", "text-1");
+    }
+
+    @Test
+    void equalRankScoresAreOrderedByChunkId() {
+        RetrievalDtos.RetrievalRuntime evenWeights = new RetrievalDtos.RetrievalRuntime(
+                "db_ann", "intfloat/multilingual-e5-small", "hybrid", 50, 0.5d, 0.5d, 0.0d);
+        rankings(List.of(doc("chunk-b", 0.9d)), List.of(doc("chunk-a", 0.1d)));
+
+        List<RetrievalDoc> result = service.retrieveChunks("pod", "embedding", 10, domainId, evenWeights);
+
+        assertThat(result).extracting(RetrievalDoc::chunkId).containsExactly("chunk-a", "chunk-b");
+    }
+
+    @Test
+    void singleSearchModesFollowTheirOwnRanking() {
+        // Scores run against the ranking on purpose: only the rank may decide.
+        List<RetrievalDoc> ranking = List.of(doc("first", 0.1d), doc("second", 0.5d), doc("third", 0.9d));
+        when(chunkRepository.findDbAnnChunkDensePool(anyString(), anyString(), anyInt(), any())).thenReturn(ranking);
+        when(chunkRepository.findDbAnnChunkTextPool(anyString(), anyString(), anyList(), anyInt(), any())).thenReturn(ranking);
+
+        for (String mode : List.of("dense_only", "bm25_only")) {
+            assertThat(service.retrieveChunks("pod", "embedding", 10, domainId, dbAnnRuntime(mode)))
+                    .extracting(RetrievalDoc::chunkId)
+                    .containsExactly("first", "second", "third");
+        }
+        verify(chunkRepository).findDbAnnChunkDensePool(anyString(), anyString(), anyInt(), any());
+        verify(chunkRepository).findDbAnnChunkTextPool(anyString(), anyString(), anyList(), anyInt(), any());
+    }
+
+    private void rankings(List<RetrievalDoc> dense, List<RetrievalDoc> text) {
+        when(chunkRepository.findDbAnnChunkDensePool(anyString(), anyString(), anyInt(), any())).thenReturn(dense);
+        when(chunkRepository.findDbAnnChunkTextPool(anyString(), anyString(), anyList(), anyInt(), any())).thenReturn(text);
+    }
+
+    private RetrievalDoc doc(String chunkId, double score) {
+        return new RetrievalDoc("doc-1", chunkId, "unrelated text", score);
+    }
+
+    private RetrievalDtos.RetrievalRuntime dbAnnRuntime(String mode) {
+        return switch (mode) {
+            case "dense_only" -> new RetrievalDtos.RetrievalRuntime("db_ann", "intfloat/multilingual-e5-small", mode, 50, 1.0d, 0.0d, 0.0d);
+            case "bm25_only" -> new RetrievalDtos.RetrievalRuntime("db_ann", "intfloat/multilingual-e5-small", mode, 50, 0.0d, 1.0d, 0.0d);
+            default -> new RetrievalDtos.RetrievalRuntime("db_ann", "intfloat/multilingual-e5-small", mode, 50, 0.6d, 0.32d, 0.08d);
+        };
+    }
+
     private RetrievalDtos.RetrievalRuntime localDenseRuntime(int candidatePoolK) {
         return new RetrievalDtos.RetrievalRuntime(
                 "local",
