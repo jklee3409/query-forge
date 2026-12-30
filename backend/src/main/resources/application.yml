@@ -4,18 +4,10 @@ spring:
   ai:
     model:
       chat: ${QUERY_FORGE_SPRING_AI_CHAT_MODEL:none}
-      embedding: ${QUERY_FORGE_SPRING_AI_EMBEDDING_MODEL:none}
+      # Python creates every embedding. Without this line Spring AI would register an OpenAI embedding model.
+      embedding: none
     openai:
       api-key: ${OPENAI_API_KEY:}
-      base-url: ${QUERY_FORGE_SPRING_AI_OPENAI_BASE_URL:https://api.openai.com/v1}
-      embedding:
-        model: ${QUERY_FORGE_DENSE_EMBEDDING_MODEL:text-embedding-3-small}
-        dimensions: ${QUERY_FORGE_DENSE_EMBEDDING_DIMENSIONS:384}
-    vectorstore:
-      type: ${QUERY_FORGE_SPRING_AI_VECTORSTORE_TYPE:none}
-      pgvector:
-        initialize-schema: false
-        dimensions: ${QUERY_FORGE_VECTORSTORE_DIMENSIONS:384}
     mcp:
       server:
         enabled: ${QUERY_FORGE_MCP_ENABLED:false}

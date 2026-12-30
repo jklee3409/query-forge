@@ -101,7 +101,7 @@ Admin RAG 실행은 synthetic-backed 조건에서 explicit `sourceGatingBatchId`
 
 기본 서버 포트는 `8080`이며, datasource와 config root는 `application.yml`의 `POSTGRES_*`, `QUERY_FORGE_*`, `PROMPT_ROOT`, `EXPERIMENT_ROOT` 환경 변수로 조정합니다.
 
-Spring AI PGVector를 사용하려면 embedding model을 설정하고 `QUERY_FORGE_SPRING_AI_VECTORSTORE_TYPE=pgvector`를 지정합니다.
+질문 임베딩은 저장된 청크와 메모리 벡터를 만든 Python 모델만 사용합니다. 다른 모델의 벡터와는 비교할 수 없으므로, 실패하면 다른 모델로 바꾸지 않고 오류로 끝냅니다.
 
 ## 테스트
 

@@ -3,8 +3,10 @@ package io.queryforge.backend.rag.embedding.service;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.queryforge.backend.admin.pipeline.configuration.AdminPipelineProperties;
-import io.queryforge.backend.rag.provider.springai.gateway.SpringAiEmbeddingGateway;
-import org.springframework.beans.factory.annotation.Autowired;
+import io.queryforge.backend.rag.provider.environment.service.RuntimeEnvService;
+import jakarta.annotation.PostConstruct;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
@@ -21,9 +23,12 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 
+@Slf4j
 @Component
+@RequiredArgsConstructor
 public class DenseEmbeddingService {
 
+    private static final String REMOVED_CLIENT_KEY = "QUERY_FORGE_DENSE_EMBEDDING_CLIENT";
     private static final int EXPECTED_DIMENSION = 384;
     private static final int MAX_CACHE_SIZE = 128;
     private static final String PYTHON_SCRIPT = """
@@ -58,33 +63,18 @@ public class DenseEmbeddingService {
 
     private final AdminPipelineProperties properties;
     private final ObjectMapper objectMapper;
-    private final SpringAiEmbeddingGateway springAiEmbeddingGateway;
     private final PythonEmbeddingWorker pythonEmbeddingWorker;
+    private final RuntimeEnvService runtimeEnvService;
     private final Map<String, List<Double>> queryCache = new ConcurrentHashMap<>();
 
-    @Autowired
-    public DenseEmbeddingService(
-            AdminPipelineProperties properties,
-            ObjectMapper objectMapper,
-            SpringAiEmbeddingGateway springAiEmbeddingGateway,
-            PythonEmbeddingWorker pythonEmbeddingWorker
-    ) {
-        this.properties = properties;
-        this.objectMapper = objectMapper;
-        this.springAiEmbeddingGateway = springAiEmbeddingGateway;
-        this.pythonEmbeddingWorker = pythonEmbeddingWorker;
-    }
-
-    public DenseEmbeddingService(
-            AdminPipelineProperties properties,
-            ObjectMapper objectMapper,
-            SpringAiEmbeddingGateway springAiEmbeddingGateway
-    ) {
-        this(properties, objectMapper, springAiEmbeddingGateway, null);
-    }
-
-    public DenseEmbeddingService(AdminPipelineProperties properties, ObjectMapper objectMapper) {
-        this(properties, objectMapper, null);
+    /** Spring AI could embed only the query, so its vectors never matched the stored ones, which Python creates. */
+    @PostConstruct
+    void warnAboutRemovedClient() {
+        String client = runtimeEnvService.getOrDefault(REMOVED_CLIENT_KEY, "").trim();
+        if (client.equalsIgnoreCase("spring_ai") || client.equalsIgnoreCase("spring-ai")) {
+            log.warn("{}={} is no longer supported and is ignored. Queries are embedded by the Python model that"
+                    + " created the stored vectors. Remove the setting.", REMOVED_CLIENT_KEY, client);
+        }
     }
 
     public List<Double> embedQuery(String query, String retrieverMode, String denseEmbeddingModel) {
@@ -93,11 +83,7 @@ public class DenseEmbeddingService {
         if (cached != null) {
             return cached;
         }
-        List<Double> embedding = springAiEmbeddingGateway == null
-                ? runPythonEmbedding(query, retrieverMode, denseEmbeddingModel)
-                : springAiEmbeddingGateway.embedQuery(query, denseEmbeddingModel)
-                .map(this::validateSpringAiEmbedding)
-                .orElseGet(() -> runPythonEmbedding(query, retrieverMode, denseEmbeddingModel));
+        List<Double> embedding = runPythonEmbedding(query, retrieverMode, denseEmbeddingModel);
         if (queryCache.size() >= MAX_CACHE_SIZE) {
             queryCache.clear();
         }
@@ -105,18 +91,8 @@ public class DenseEmbeddingService {
         return embedding;
     }
 
-    private List<Double> validateSpringAiEmbedding(List<Double> embedding) {
-        if (embedding.size() != EXPECTED_DIMENSION) {
-            throw new IllegalStateException("Spring AI dense query embedding must contain "
-                    + EXPECTED_DIMENSION
-                    + " values, actual="
-                    + embedding.size());
-        }
-        return embedding;
-    }
-
     private List<Double> runPythonEmbedding(String query, String retrieverMode, String denseEmbeddingModel) {
-        if (pythonEmbeddingWorker != null && pythonEmbeddingWorker.enabled()) {
+        if (pythonEmbeddingWorker.enabled()) {
             return askPythonWorker(query, retrieverMode, denseEmbeddingModel);
         }
         String encodedQuery = Base64.getEncoder().encodeToString(query.getBytes(StandardCharsets.UTF_8));

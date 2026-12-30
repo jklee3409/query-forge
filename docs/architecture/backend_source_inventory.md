@@ -877,7 +877,7 @@
 
 | Type | Named nested types | Backend type references |
 | --- | --- | --- |
-| [DenseEmbeddingService](../../backend/src/main/java/io/queryforge/backend/rag/embedding/service/DenseEmbeddingService.java#L24) | — | `AdminPipelineProperties`, `SpringAiEmbeddingGateway` |
+| [DenseEmbeddingService](../../backend/src/main/java/io/queryforge/backend/rag/embedding/service/DenseEmbeddingService.java#L29) | — | `AdminPipelineProperties`, `PythonEmbeddingWorker`, `RuntimeEnvService` |
 | [HashEmbeddingService](../../backend/src/main/java/io/queryforge/backend/rag/embedding/service/HashEmbeddingService.java#L13) | — | — |
 
 ### `rag.eval.report.controller`
@@ -992,13 +992,6 @@
 | Type | Named nested types | Backend type references |
 | --- | --- | --- |
 | [RuntimeEnvService](../../backend/src/main/java/io/queryforge/backend/rag/provider/environment/service/RuntimeEnvService.java#L14) | — | `AdminPipelineProperties` |
-
-### `rag.provider.springai.gateway`
-
-| Type | Named nested types | Backend type references |
-| --- | --- | --- |
-| [SpringAiEmbeddingGateway](../../backend/src/main/java/io/queryforge/backend/rag/provider/springai/gateway/SpringAiEmbeddingGateway.java#L15) | — | `RuntimeEnvService` |
-| [SpringAiVectorStoreGateway](../../backend/src/main/java/io/queryforge/backend/rag/provider/springai/gateway/SpringAiVectorStoreGateway.java#L8) | — | — |
 
 ### `rag.retrieval.agentic.dto`
 
@@ -1391,7 +1384,7 @@
 
 | Type | Named nested types | Backend type references |
 | --- | --- | --- |
-| [DenseEmbeddingServiceTest](../../backend/src/test/java/io/queryforge/backend/rag/embedding/service/DenseEmbeddingServiceTest.java#L16) | — | `DenseEmbeddingService`, `SpringAiEmbeddingGateway` |
+| [DenseEmbeddingServiceTest](../../backend/src/test/java/io/queryforge/backend/rag/embedding/service/DenseEmbeddingServiceTest.java#L29) | — | `DenseEmbeddingService`, `PythonEmbeddingWorker`, `RuntimeEnvService` |
 | [HashEmbeddingServiceTest](../../backend/src/test/java/io/queryforge/backend/rag/embedding/service/HashEmbeddingServiceTest.java#L9) | — | `HashEmbeddingService` |
 
 ### `rag.eval.retrieval.controller`
