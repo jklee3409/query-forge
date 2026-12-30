@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.queryforge.backend.admin.console.evaluation.run.repository.RagTestRunRepository;
 import io.queryforge.backend.admin.console.gating.repository.GatingRepository;
 import io.queryforge.backend.admin.console.jobs.dto.LlmJobDtos;
+import io.queryforge.backend.admin.console.jobs.model.ApprovedLlmJob;
 import io.queryforge.backend.admin.console.jobs.model.LlmJobType;
 import io.queryforge.backend.admin.console.jobs.repository.LlmJobRepository;
 import io.queryforge.backend.admin.console.jobs.result.service.LlmJobResultService;
@@ -48,6 +49,12 @@ public class LlmJobService {
     private final LlmJobResultService resultService;
     private static final int MAX_CONCURRENT_WORKERS = 3;
     private static final int MAX_TOKENS_TRUNCATED_RETRY_LIMIT = 1;
+    private static final int MALFORMED_RESPONSE_RETRY_LIMIT = 3;
+    /** The model answered and was paid, but the answer could not be used. Written by llm_client.py. */
+    private static final Set<String> MALFORMED_RESPONSE_CATEGORIES = Set.of(
+            "invalid_json", "schema_mismatch", "missing_required_key", "response_empty", "response_blocked");
+    /** Read by llm_usage.py before each call. */
+    private static final String MAX_LLM_CALLS = "max_llm_calls";
     private static final String FAILURE_CATEGORY_MAX_TOKENS_TRUNCATED = "max_tokens_truncated";
     private static final String RETRIEVAL_CONTEXT_UNAVAILABLE = "retrieval_context_unavailable";
     private static final String RETRIEVAL_CONTEXT_MISMATCH = "retrieval_context_mismatch";
@@ -59,7 +66,8 @@ public class LlmJobService {
      * the key, the payment, the price or the limit.
      */
     private static final Pattern NOT_RETRIED_CATEGORY_PATTERN = Pattern.compile(
-            "\\b(llm_request_rejected|llm_daily_limit_reached|llm_daily_limit_not_configured|llm_price_not_configured)\\b"
+            "\\b(llm_request_rejected|llm_daily_limit_reached|llm_daily_limit_not_configured|llm_price_not_configured"
+                    + "|llm_job_call_limit_reached)\\b"
     );
 
     private static final Pattern FAILURE_CATEGORY_PATTERN = Pattern.compile(
@@ -130,7 +138,16 @@ public class LlmJobService {
 
     @Transactional
     public UUID createGenerationJob(UUID generationBatchId, String experimentName, String createdBy) {
-        JsonNode commandArgs = objectMapper.valueToTree(Map.of("experiment", experimentName, "command", "generate-queries"));
+        return createGenerationJob(generationBatchId, experimentName, createdBy, null);
+    }
+
+    /** @param approved null for a job started on the generation screen, which is retried without a limit */
+    @Transactional
+    public UUID createGenerationJob(
+            UUID generationBatchId, String experimentName, String createdBy, ApprovedLlmJob approved
+    ) {
+        JsonNode commandArgs = commandArgs(experimentName, "generate-queries", approved);
+        int maxRetries = approved == null ? -1 : approved.maxRetries();
         UUID jobId = llmJobRepository.createJob(
                 LlmJobType.GENERATE_SYNTHETIC_QUERY.name(),
                 "generate-queries",
@@ -140,17 +157,30 @@ public class LlmJobService {
                 null,
                 null,
                 1,
-                -1,
+                maxRetries,
                 createdBy
         );
-        llmJobRepository.createJobItem(jobId, 1, "generate-queries", commandArgs, -1);
+        llmJobRepository.createJobItem(jobId, 1, "generate-queries", commandArgs, maxRetries);
         enqueue(jobId);
         return jobId;
     }
 
+    private JsonNode commandArgs(String experimentName, String command, ApprovedLlmJob approved) {
+        ObjectNode args = objectMapper.createObjectNode().put("experiment", experimentName).put("command", command);
+        return approved == null ? args : args.put(MAX_LLM_CALLS, approved.maxLlmCalls());
+    }
+
     @Transactional
     public UUID createGatingJob(UUID gatingBatchId, String experimentName, String createdBy) {
-        JsonNode commandArgs = objectMapper.valueToTree(Map.of("experiment", experimentName, "command", "gate-queries"));
+        return createGatingJob(gatingBatchId, experimentName, createdBy, null);
+    }
+
+    @Transactional
+    public UUID createGatingJob(
+            UUID gatingBatchId, String experimentName, String createdBy, ApprovedLlmJob approved
+    ) {
+        JsonNode commandArgs = commandArgs(experimentName, "gate-queries", approved);
+        int maxRetries = approved == null ? 5 : approved.maxRetries();
         UUID jobId = llmJobRepository.createJob(
                 LlmJobType.RUN_LLM_SELF_EVAL.name(),
                 "gate-queries",
@@ -160,10 +190,31 @@ public class LlmJobService {
                 gatingBatchId,
                 null,
                 1,
-                5,
+                maxRetries,
                 createdBy
         );
-        llmJobRepository.createJobItem(jobId, 1, "gate-queries", commandArgs, 5);
+        llmJobRepository.createJobItem(jobId, 1, "gate-queries", commandArgs, maxRetries);
+        enqueue(jobId);
+        return jobId;
+    }
+
+    /** Runs only the first step of a RAG test and calls no LLM. A job type of its own would need a new CHECK constraint. */
+    @Transactional
+    public UUID createMemoryBuildJob(String experimentName, String createdBy) {
+        JsonNode commandArgs = commandArgs(experimentName, "build-memory", null);
+        UUID jobId = llmJobRepository.createJob(
+                LlmJobType.RUN_RAG_TEST.name(),
+                "build-memory",
+                experimentName,
+                commandArgs,
+                null,
+                null,
+                null,
+                1,
+                1,
+                createdBy
+        );
+        llmJobRepository.createJobItem(jobId, 1, "build-memory", commandArgs, 1);
         enqueue(jobId);
         return jobId;
     }
@@ -580,9 +631,10 @@ public class LlmJobService {
 
         Integer purgedSyntheticQueries = null;
         String cleanupError = null;
-        // Finalization retries reuse the raw queries written by the completed Python command. After a rejected or blocked
-        // call the queries that were already paid for stay, and a manual retry continues after them.
-        if (job.generationBatchId() != null && !finalizing && !isNotRetried(failureCategory)) {
+        // Finalization retries reuse the raw queries written by the completed Python command. After a rejected, blocked or
+        // malformed call the queries that were already paid for stay, and a manual retry continues after them.
+        if (job.generationBatchId() != null && !finalizing && !isApproved(job)
+                && !isNotRetried(failureCategory) && !isMalformedResponse(failureCategory)) {
             try {
                 purgedSyntheticQueries = generationRepository.deleteSyntheticQueriesByGenerationBatch(job.generationBatchId());
             } catch (RuntimeException cleanupException) {
@@ -647,7 +699,8 @@ public class LlmJobService {
     private void markRelatedCancelled(LlmJobDtos.LlmJobRow job) {
         if (job.generationBatchId() != null) {
             try {
-                int purged = generationRepository.deleteSyntheticQueriesByGenerationBatch(job.generationBatchId());
+                int purged = isApproved(job)
+                        ? 0 : generationRepository.deleteSyntheticQueriesByGenerationBatch(job.generationBatchId());
                 if (purged > 0) {
                     log.info(
                             "Purged {} synthetic queries after generation job cancellation. batchId={}, jobId={}",
@@ -768,6 +821,9 @@ public class LlmJobService {
         if (isMaxTokensTruncated(failureCategory)) {
             return nextRetry <= MAX_TOKENS_TRUNCATED_RETRY_LIMIT;
         }
+        if (isMalformedResponse(failureCategory) && nextRetry > MALFORMED_RESPONSE_RETRY_LIMIT) {
+            return false;
+        }
         boolean unlimitedRetry = LlmJobType.GENERATE_SYNTHETIC_QUERY.name().equals(job.jobType()) && maxRetries < 0;
         return unlimitedRetry || nextRetry <= maxRetries;
     }
@@ -788,6 +844,14 @@ public class LlmJobService {
 
     private boolean isNotRetried(String failureCategory) {
         return failureCategory != null && NOT_RETRIED_CATEGORY_PATTERN.matcher(failureCategory).matches();
+    }
+
+    private boolean isMalformedResponse(String failureCategory) {
+        return failureCategory != null && MALFORMED_RESPONSE_CATEGORIES.contains(failureCategory);
+    }
+
+    private boolean isApproved(LlmJobDtos.LlmJobRow job) {
+        return job.commandArgs() != null && job.commandArgs().has(MAX_LLM_CALLS);
     }
 
     private boolean isMaxTokensTruncated(String failureCategory) {

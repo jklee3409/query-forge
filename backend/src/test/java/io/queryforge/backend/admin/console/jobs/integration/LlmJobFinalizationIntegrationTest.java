@@ -3,6 +3,7 @@ package io.queryforge.backend.admin.console.jobs.integration;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.queryforge.backend.admin.console.jobs.dto.LlmJobDtos;
+import io.queryforge.backend.admin.console.jobs.model.ApprovedLlmJob;
 import io.queryforge.backend.admin.console.jobs.model.LlmJobType;
 import io.queryforge.backend.admin.console.jobs.repository.LlmJobRepository;
 import io.queryforge.backend.admin.console.jobs.result.service.LlmJobResultService;
@@ -287,6 +288,7 @@ class LlmJobFinalizationIntegrationTest {
     @CsvSource({
             "llm_request_rejected, LlmRequestRejectedError: rejected [category=llm_request_rejected status=402]",
             "llm_daily_limit_reached, LlmCallBlockedError: limit [category=llm_daily_limit_reached]",
+            "llm_job_call_limit_reached, LlmCallBlockedError: approved [category=llm_job_call_limit_reached]",
             "llm_price_not_configured, 'JavaRetrievalClientError: llm_price_not_configured: no price'",
     })
     void doesNotRetryARejectedOrBlockedGenerationAndKeepsItsQueries(String category, String error) {
@@ -321,6 +323,87 @@ class LlmJobFinalizationIntegrationTest {
         assertThat(job.resultJson().at("/retry_policy/max_retries_for_category").asInt(-1)).isZero();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM synthetic_queries_raw_a WHERE generation_batch_id = ?",
                 Long.class, batchId)).isEqualTo(1);
+    }
+
+    @Test
+    void stopsRetryingMalformedAnswersAndKeepsTheQueries() {
+        UUID batchId = createGenerationBatchWithOneQuery();
+        var emptyJson = objectMapper.createObjectNode();
+        UUID jobId = jobs.createJob(LlmJobType.GENERATE_SYNTHETIC_QUERY.name(), "generate-queries", "generation",
+                emptyJson, batchId, null, null, 1, -1, "test");
+        jobs.createJobItem(jobId, 1, "generate-queries", emptyJson, -1);
+        jobs.markJobFailed(jobId, "previous failure", emptyJson);
+        failGenerationWith("invalid_json");
+
+        jdbc.update("UPDATE llm_job SET retry_count = 2 WHERE job_id = ?", jobId);
+        retryAndRunWorker(jobId);
+        assertThat(jobs.findJob(jobId).orElseThrow().jobStatus()).isEqualTo("queued");
+
+        jobs.markJobFailed(jobId, "previous failure", emptyJson);
+        retryAndRunWorker(jobId);
+        assertThat(jobs.findJob(jobId).orElseThrow().jobStatus()).isEqualTo("failed");
+        assertThat(generatedQueries(batchId)).isEqualTo(1);
+    }
+
+    @Test
+    void keepsThePaidQueriesOfAnApprovedJobAndLimitsItsCalls() {
+        UUID batchId = createGenerationBatchWithOneQuery();
+        failGenerationWith("request_failed");
+
+        UUID jobId = worker.createGenerationJob(batchId, "generation", "test", new ApprovedLlmJob(12, 0));
+        assertThat(jobs.findJob(jobId).orElseThrow().commandArgs().path("max_llm_calls").asInt()).isEqualTo(12);
+        runQueuedWorker(jobId);
+
+        assertThat(jobs.findJob(jobId).orElseThrow().jobStatus()).isEqualTo("failed");
+        assertThat(generatedQueries(batchId)).isEqualTo(1);
+
+        clearInvocations(executor);
+        worker.retryJob(jobId);
+        worker.cancelJob(jobId);
+        runQueuedWorker(jobId);
+        assertThat(jobs.findJob(jobId).orElseThrow().jobStatus()).isEqualTo("cancelled");
+        assertThat(generatedQueries(batchId)).isEqualTo(1);
+    }
+
+    @Test
+    void completesAMemoryBuildThatBelongsToNoRagTest() {
+        when(pipeline.run(any(), any())).thenReturn(new ExperimentCommandDtos.ExperimentCommandResponse(
+                "build-memory", "memory", 0, objectMapper.createObjectNode().put("memory_entries", 3), "", ""));
+
+        UUID jobId = worker.createMemoryBuildJob("memory", "test");
+        runQueuedWorker(jobId);
+
+        LlmJobDtos.LlmJobRow job = jobs.findJob(jobId).orElseThrow();
+        assertThat(job.jobStatus()).isEqualTo("completed");
+        assertThat(job.resultJson().at("/build-memory/memory_entries").asInt()).isEqualTo(3);
+    }
+
+    private UUID createGenerationBatchWithOneQuery() {
+        UUID batchId = UUID.randomUUID();
+        UUID sourceRunId = UUID.randomUUID();
+        jdbc.update("INSERT INTO experiment_runs (experiment_run_id, run_label, status) VALUES (?, 'generation', 'running')",
+                sourceRunId);
+        jdbc.update("""
+                INSERT INTO synthetic_query_generation_batch (batch_id, generation_method_id, version_name)
+                SELECT ?, generation_method_id, 'generation' FROM synthetic_query_generation_method WHERE method_code = 'A'
+                """, batchId);
+        jdbc.update("""
+                INSERT INTO synthetic_queries_raw_a (synthetic_query_id, experiment_run_id, generation_batch_id,
+                    answerability_type, query_text, query_type, generation_strategy)
+                VALUES (?, ?, ?, 'single', 'Transactional 설정 방법', 'standard', 'A')
+                """, "query_" + batchId, sourceRunId, batchId);
+        return batchId;
+    }
+
+    private void failGenerationWith(String category) {
+        when(pipeline.run(any(), any())).thenReturn(new ExperimentCommandDtos.ExperimentCommandResponse(
+                "generate-queries", "generation", 1, objectMapper.createObjectNode(), "",
+                "LLM request failed [category=" + category + "]"));
+    }
+
+    private Long generatedQueries(UUID batchId) {
+        return jdbc.queryForObject("SELECT count(*) FROM synthetic_queries_raw_a WHERE generation_batch_id = ?",
+                Long.class, batchId);
     }
 
     @Test
@@ -507,6 +590,10 @@ class LlmJobFinalizationIntegrationTest {
     private void retryAndRunWorker(UUID jobId) {
         clearInvocations(executor);
         worker.retryJob(jobId);
+        runQueuedWorker(jobId);
+    }
+
+    private void runQueuedWorker(UUID jobId) {
         ArgumentCaptor<Runnable> task = ArgumentCaptor.forClass(Runnable.class);
         verify(executor).execute(task.capture());
         // These tests exercise finalization after a due retry, independently of the container clock.
