@@ -2,7 +2,6 @@ package io.queryforge.backend.rag.chat.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.queryforge.backend.rag.chat.dto.ChatDtos;
 import io.queryforge.backend.rag.chat.service.ChatResponseAssembler.AgenticSettings;
 import io.queryforge.backend.rag.chat.service.ChatResponseAssembler.AnswerDraft;
@@ -13,7 +12,6 @@ import io.queryforge.backend.rag.retrieval.candidate.dto.RetrievalDtos;
 import io.queryforge.backend.rag.retrieval.candidate.model.RetrievalDoc;
 import io.queryforge.backend.rag.retrieval.candidate.service.DomainScopedRetrievalService;
 import io.queryforge.backend.rag.retrieval.execution.dto.RetrievalExecutionDtos.ExecutedRewriteCandidate;
-import io.queryforge.backend.rag.retrieval.execution.dto.RetrievalExecutionDtos.NonAgenticExecutionKind;
 import io.queryforge.backend.rag.retrieval.execution.dto.RetrievalExecutionDtos.RawRetrievalRequest;
 import io.queryforge.backend.rag.retrieval.execution.dto.RetrievalExecutionDtos.RetrievalMaterial;
 import io.queryforge.backend.rag.retrieval.execution.dto.RetrievalExecutionDtos.RewriteExecutionRequest;
@@ -28,9 +26,6 @@ import io.queryforge.backend.rag.retrieval.rewrite.service.RewriteDomainContext;
 import io.queryforge.backend.rag.retrieval.routing.dto.QueryRouteDecision;
 import io.queryforge.backend.rag.runtime.configuration.dto.ChatConfigDtos;
 import io.queryforge.backend.rag.runtime.configuration.model.RagExecutionSettings;
-import io.queryforge.backend.rag.trace.write.dto.RagTraceWriteDtos;
-import io.queryforge.backend.rag.trace.write.repository.RagTraceRepository;
-import io.queryforge.backend.rag.trace.write.service.RagTracePersistenceService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -53,12 +48,11 @@ public class RagService {
 
     private final ChatRequestPreparer requestPreparer;
     private final ChatRouting routing;
+    private final ChatTraceRecorder traces;
     private final ChatResponseAssembler responses;
     private final AgenticChatService agenticChatService;
-    private final RagTraceRepository traceRepository;
     private final DomainScopedRetrievalService domainScopedRetrievalService;
     private final RagRetrievalExecutionService ragRetrievalExecutionService;
-    private final RagTracePersistenceService ragTracePersistenceService;
     private final ObjectMapper objectMapper;
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -74,23 +68,10 @@ public class RagService {
         double threshold = settings.rewriteThreshold();
         RetrievalDtos.RetrievalRuntime retrievalRuntime = chat.retrievalRuntime();
         AgenticSettings configuredAgenticSettings = responses.agenticSettings(config.metadata());
-        ObjectNode runtimeMetadata = responses.runtimeMetadata(config);
-        runtimeMetadata.set("router", responses.routerMetadata(route.decision()));
-        if (configuredAgenticSettings.enabled()) {
-            runtimeMetadata.set("agentic_retrieval", responses.agenticSettingsMetadata(configuredAgenticSettings, retrievalTopK));
-        }
 
         Instant started = Instant.now();
         long stageStart = System.nanoTime();
-        UUID onlineQueryId = traceRepository.createOnlineQuery(
-                config.domainId(),
-                request.sessionId(),
-                rawQuery,
-                chat.sessionContext(),
-                mode,
-                threshold,
-                runtimeMetadata
-        );
+        UUID onlineQueryId = traces.start(chat, route);
         long createQueryLatency = responses.elapsedMs(stageStart);
 
         stageStart = System.nanoTime();
@@ -159,33 +140,7 @@ public class RagService {
         );
         double rawConfidence = rawRetrieval.confidence();
         long rawRetrievalLatency = rawRetrieval.latencyMs();
-        boolean rawOnlyTracePersistence = chat.rawOnlyMode() && route.rawOnly();
-        if (rawOnlyTracePersistence) {
-            ragTracePersistenceService.persistRawOnlyTrace(new RagTraceWriteDtos.RawOnlyTracePersistenceRequest(
-                    RagPersistPolicy.ONLINE_QUERY,
-                    onlineQueryId,
-                    rawQuery,
-                    rawQuery,
-                    mode,
-                    rawRetrieval.retrievedDocs(),
-                    rawRetrieval.rerankedDocs(),
-                    rawRetrieval.retrievalMetadata(),
-                    rawRetrieval.retrieverName(),
-                    null,
-                    rawRetrievalLatency,
-                    RagTraceWriteDtos.RawOnlyTraceWriteScope.RETRIEVAL
-            ));
-        } else {
-            traceRepository.insertRetrievalResults(
-                    onlineQueryId,
-                    null,
-                    "raw",
-                    rawRetrieval.retrievedDocs(),
-                    mode,
-                    rawRetrieval.retrieverName(),
-                    rawRetrieval.retrievalMetadata()
-            );
-        }
+        traces.rawRetrieval(onlineQueryId, chat, route, rawRetrieval);
 
         if (route.decision().routerEnabled() && !route.rawOnly()) {
             route = routing.refine(route, memoryAvailable).withRawConfidence(rawConfidence);
@@ -196,7 +151,6 @@ public class RagService {
         stageStart = System.nanoTime();
         List<ExecutedRewriteCandidate> scoredCandidates = new ArrayList<>();
         Map<Integer, UUID> candidateIds = new HashMap<>();
-        NonAgenticExecutionKind rewriteTraceKind = null;
         if (!rawOnlyRoute) {
             boolean selectiveExecution = route.selectiveRewrite(mode);
             boolean anchorAwareExecution = !selectiveExecution && route.anchorAware();
@@ -216,10 +170,9 @@ public class RagService {
             );
             if (selectiveExecution || anchorAwareExecution) {
                 RewriteExecutionResult execution = ragRetrievalExecutionService.executeRewrite(executionRequest);
-                rewriteTraceKind = execution.executionKind();
                 scoredCandidates.addAll(execution.candidates());
                 for (ExecutedRewriteCandidate candidate : scoredCandidates) {
-                    UUID candidateId = persistRewriteCandidate(candidate, onlineQueryId, mode, memoryCandidates, rewriteTraceKind);
+                    UUID candidateId = traces.candidate(onlineQueryId, chat, route, memoryCandidates, candidate);
                     candidateIds.put(candidate.index(), candidateId);
                 }
             } else {
@@ -230,7 +183,7 @@ public class RagService {
                     ExecutedRewriteCandidate candidate = ragRetrievalExecutionService.executeCandidate(
                             executionRequest, index + 1, templates.get(index)
                     );
-                    UUID candidateId = persistRewriteCandidate(candidate, onlineQueryId, mode, memoryCandidates, null);
+                    UUID candidateId = traces.candidate(onlineQueryId, chat, route, memoryCandidates, candidate);
                     candidateIds.put(candidate.index(), candidateId);
                     scoredCandidates.add(candidate);
                 }
@@ -251,66 +204,15 @@ public class RagService {
         ExecutedRewriteCandidate selectedCandidate = decision.selectedCandidate();
         UUID selectedCandidateId = selectedCandidate == null ? null : candidateIds.get(selectedCandidate.index());
         for (ExecutedRewriteCandidate candidate : scoredCandidates) {
-            UUID candidateId = candidateIds.get(candidate.index());
             boolean adopted = selectedCandidate != null && selectedCandidate.index() == candidate.index();
-            String rejectedReason = adopted ? null : decision.rejectedReason();
-            if (rewriteTraceKind != null) {
-                ragTracePersistenceService.markRewriteCandidateAdopted(
-                        new RagTraceWriteDtos.RewriteCandidateAdoptionPersistenceRequest(
-                                RagPersistPolicy.ONLINE_QUERY,
-                                onlineQueryId,
-                                candidateId,
-                                rewriteTraceKind,
-                                adopted,
-                                rejectedReason
-                        )
-                );
-            } else {
-                traceRepository.markRewriteCandidateAdopted(candidateId, adopted, rejectedReason);
-            }
+            traces.adoption(onlineQueryId, route, candidateIds.get(candidate.index()), adopted,
+                    adopted ? null : decision.rejectedReason());
         }
         long decisionLatency = responses.elapsedMs(stageStart);
 
         stageStart = System.nanoTime();
         List<RetrievalDoc> reranked = decision.finalRetrieved();
-        if (rawOnlyTracePersistence) {
-            ragTracePersistenceService.persistRawOnlyTrace(new RagTraceWriteDtos.RawOnlyTracePersistenceRequest(
-                    RagPersistPolicy.ONLINE_QUERY,
-                    onlineQueryId,
-                    rawQuery,
-                    decision.finalQuery(),
-                    mode,
-                    rawRetrieval.retrievedDocs(),
-                    reranked,
-                    rawRetrieval.retrievalMetadata(),
-                    rawRetrieval.retrieverName(),
-                    rawRetrieval.rerankerModel(),
-                    rawRetrievalLatency,
-                    RagTraceWriteDtos.RawOnlyTraceWriteScope.RERANK
-            ));
-        } else if (selectedCandidate != null) {
-            ragTracePersistenceService.persistRewriteCandidateTrace(
-                    new RagTraceWriteDtos.RewriteCandidateTracePersistenceRequest(
-                            RagPersistPolicy.ONLINE_QUERY,
-                            onlineQueryId,
-                            selectedCandidateId,
-                            route.rewriteKind(),
-                            selectedCandidate.index(),
-                            selectedCandidate.query(),
-                            selectedCandidate.label(),
-                            mode,
-                            List.of(),
-                            reranked,
-                            objectMapper.createObjectNode(),
-                            null,
-                            rawRetrieval.rerankerModel(),
-                            0L,
-                            RagTraceWriteDtos.RewriteCandidateTraceWriteScope.CANDIDATE_RERANK
-                    )
-            );
-        } else {
-            traceRepository.insertRerankResults(onlineQueryId, null, reranked, rawRetrieval.rerankerModel());
-        }
+        traces.finalDocs(onlineQueryId, chat, route, rawRetrieval, decision, selectedCandidateId);
         long rerankLatency = responses.elapsedMs(stageStart);
 
         stageStart = System.nanoTime();
@@ -320,14 +222,7 @@ public class RagService {
                 config.displayName(),
                 reranked
         );
-        traceRepository.insertAnswer(
-                onlineQueryId,
-                answerDraft.answerText(),
-                objectMapper.valueToTree(answerDraft.citedDocumentIds()),
-                objectMapper.valueToTree(answerDraft.citedChunkIds()),
-                answerDraft.modelName(),
-                objectMapper.createObjectNode().put("source", "llm-chat-answer")
-        );
+        traces.answer(onlineQueryId, answerDraft);
         long answerLatency = responses.elapsedMs(stageStart);
 
         Map<String, Long> latencyBreakdown = Map.of(
@@ -341,74 +236,8 @@ public class RagService {
                 "answerGenerationMs", answerLatency,
                 "totalMs", java.time.Duration.between(started, Instant.now()).toMillis()
         );
-        NonAgenticExecutionKind decisionPersistenceKind =
-                rawOnlyRoute || chat.rawOnlyMode() ? NonAgenticExecutionKind.RAW_ONLY : route.rewriteKind();
-        ragTracePersistenceService.persistOnlineQueryDecision(
-                new RagTraceWriteDtos.OnlineQueryDecisionPersistenceRequest(
-                        RagPersistPolicy.ONLINE_QUERY,
-                        onlineQueryId,
-                        decisionPersistenceKind,
-                        rawQuery,
-                        decision.finalQuery(),
-                        decision.rewriteApplied(),
-                        memoryTopNJson,
-                        rawConfidence,
-                        selectedCandidateId,
-                        decision.finalRetrieved().size(),
-                        decision.selectedReason(),
-                        decision.rejectedReason(),
-                        objectMapper.valueToTree(latencyBreakdown)
-                )
-        );
-        ragTracePersistenceService.mergeOnlineQueryMetadata(
-                new RagTraceWriteDtos.OnlineQueryMetadataMergePersistenceRequest(
-                        RagPersistPolicy.ONLINE_QUERY,
-                        onlineQueryId,
-                        decisionPersistenceKind,
-                        responses.routerMetadataEnvelope(routeDecision),
-                        "router"
-                )
-        );
-
-        double selectedConfidence = confidence(decision.finalRetrieved(), rawDense);
-        boolean gatingApplied = !"raw_only".equals(mode) && !"memory_only_ungated".equals(mode);
-        boolean selectiveRewrite = mode.startsWith("selective_rewrite");
-        JsonNode rewriteMetadata = responses.rewriteLogMetadata(
-                config,
-                chat.rewriteQueryProfile(),
-                settings,
-                latencyBreakdown,
-                retrievalRuntime,
-                routeDecision
-        );
-        ragTracePersistenceService.persistOnlineRewriteLogs(
-                new RagTraceWriteDtos.OnlineRewriteLogPersistenceRequest(
-                        RagPersistPolicy.ONLINE_QUERY,
-                        onlineQueryId,
-                        null,
-                        decisionPersistenceKind,
-                        rawQuery,
-                        decision.finalQuery(),
-                        mode,
-                        responses.generationMethodCodes(memoryCandidates),
-                        responses.generationBatchIds(memoryCandidates),
-                        gatingApplied,
-                        chat.gatingPreset(),
-                        decision.rewriteApplied(),
-                        selectiveRewrite,
-                        chat.useSessionContext(),
-                        rawConfidence,
-                        selectedConfidence,
-                        selectedConfidence - rawConfidence,
-                        decision.selectedReason(),
-                        decision.rejectedReason(),
-                        rewriteMetadata
-                ),
-                memoryCandidates,
-                scoredCandidates,
-                candidateIds,
-                selectedCandidate == null ? null : selectedCandidate.index()
-        );
+        traces.complete(onlineQueryId, chat, route, memoryCandidates, rawRetrieval, decision, scoredCandidates,
+                candidateIds, latencyBreakdown);
 
         return new ChatDtos.AskResponse(
                 onlineQueryId,
@@ -427,64 +256,6 @@ public class RagService {
                 latencyBreakdown,
                 null
         );
-    }
-
-    private UUID persistRewriteCandidate(
-            ExecutedRewriteCandidate candidate,
-            UUID onlineQueryId,
-            String mode,
-            List<MemoryCandidate> memoryCandidates,
-            NonAgenticExecutionKind executionKind
-    ) {
-        JsonNode memorySourceIds = responses.memorySourceIds(memoryCandidates);
-        JsonNode rerankedDocs = objectMapper.valueToTree(candidate.rerankedDocs());
-        JsonNode scores = scoreBreakdown(objectMapper, candidate.rerankedDocs(), memoryCandidates);
-        if (executionKind == null) {
-            UUID candidateId = traceRepository.createRewriteCandidate(
-                    onlineQueryId, candidate.index(), candidate.label(), candidate.query(),
-                    memorySourceIds, rerankedDocs, candidate.confidence(), scores
-            );
-            traceRepository.insertRetrievalResults(
-                    onlineQueryId, candidateId, "rewrite_candidate", candidate.localRetrievedDocs(),
-                    mode, candidate.retrieverName(), candidate.retrievalMetadata()
-            );
-            return candidateId;
-        }
-        UUID candidateId = ragTracePersistenceService.createRewriteCandidateTrace(
-                new RagTraceWriteDtos.CreateRewriteCandidateTracePersistenceRequest(
-                        RagPersistPolicy.ONLINE_QUERY,
-                        onlineQueryId,
-                        executionKind,
-                        candidate.index(),
-                        candidate.label(),
-                        candidate.query(),
-                        candidate.metadata(),
-                        memorySourceIds,
-                        rerankedDocs,
-                        candidate.confidence(),
-                        scores
-                )
-        ).rewriteCandidateId();
-        ragTracePersistenceService.persistRewriteCandidateTrace(
-                new RagTraceWriteDtos.RewriteCandidateTracePersistenceRequest(
-                        RagPersistPolicy.ONLINE_QUERY,
-                        onlineQueryId,
-                        candidateId,
-                        executionKind,
-                        candidate.index(),
-                        candidate.query(),
-                        candidate.label(),
-                        mode,
-                        candidate.localRetrievedDocs(),
-                        candidate.rerankedDocs(),
-                        candidate.retrievalMetadata(),
-                        candidate.retrieverName(),
-                        candidate.rerankerModel(),
-                        candidate.latencyMs(),
-                        RagTraceWriteDtos.RewriteCandidateTraceWriteScope.CANDIDATE_RETRIEVAL
-                )
-        );
-        return candidateId;
     }
 
     private List<RewriteDtos.RewriteCandidateDto> toRewriteDtos(
