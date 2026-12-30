@@ -7,12 +7,12 @@ import io.queryforge.backend.admin.pipeline.execution.dto.PipelineExecutionDtos.
 import io.queryforge.backend.admin.pipeline.execution.service.PipelineCommandRunner;
 import io.queryforge.backend.admin.pipeline.source.dto.SourceRegistration;
 import io.queryforge.backend.admin.pipeline.source.service.SourceCatalogService;
+import io.queryforge.backend.common.security.AdminMockMvc;
 import io.queryforge.backend.rag.runtime.configuration.service.ChatRuntimeConfigService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
@@ -52,7 +52,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "query-forge.admin.pipeline.chunks-output-path=backend/build/test-pipeline/chunks.jsonl",
         "query-forge.admin.pipeline.glossary-output-path=backend/build/test-pipeline/glossary.jsonl"
 })
-@AutoConfigureMockMvc
+@AdminMockMvc
 @Testcontainers(disabledWithoutDocker = true)
 @Sql(scripts = "/sql/corpus_cleanup.sql", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
 @Sql(scripts = "/sql/corpus_cleanup.sql", executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD)

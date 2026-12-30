@@ -1,10 +1,10 @@
 package io.queryforge.backend.admin.domain.workspace.integration;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.queryforge.backend.common.security.AdminMockMvc;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -31,7 +31,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
-@AutoConfigureMockMvc
+@AdminMockMvc
 @Testcontainers(disabledWithoutDocker = true)
 class DomainWorkspaceIntegrationTest {
 

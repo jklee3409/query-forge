@@ -209,10 +209,13 @@ class JavaRetrievalEvalClient:
             include_metadata=include_metadata,
             runtime_config=runtime_config,
         )
+        # Set by the backend for the jobs it starts, and by hand for a manual run.
+        token = str(os.getenv("QUERY_FORGE_PIPELINE_TOKEN") or "").strip()
         try:
             response = self.session.post(
                 self.endpoint_url,
                 json=payload,
+                headers={"Authorization": f"Bearer {token}"} if token else {},
                 timeout=self.timeout_seconds,
             )
         except (requests.Timeout, requests.ConnectionError) as exc:
@@ -494,6 +497,11 @@ def _raise_problem_detail(response: Any) -> None:
     if isinstance(body, dict):
         code = str(body.get("code") or f"java_backend_http_{status_code}")
         detail = str(body.get("detail") or body.get("title") or getattr(response, "text", "") or "Java backend error")
+        if status_code == 401:
+            detail = (
+                "Java backend에 접근할 수 없습니다. 파이프라인을 직접 실행할 때는 "
+                "backend와 같은 값을 환경 변수 QUERY_FORGE_PIPELINE_TOKEN에 넣으세요."
+            )
         raise JavaRetrievalClientError(
             code=code,
             detail=detail,

@@ -45,10 +45,16 @@ import static org.mockito.Mockito.verifyNoInteractions;
 
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {"QUERY_FORGE_MCP_ENABLED=true", "QUERY_FORGE_MCP_EXPERIMENT_TOOLS_ENABLED=true"}
+        properties = {
+                "QUERY_FORGE_MCP_ENABLED=true",
+                "QUERY_FORGE_MCP_EXPERIMENT_TOOLS_ENABLED=true",
+                "query-forge.security.mcp-token=" + McpServerIntegrationTest.TOKEN
+        }
 )
 @Testcontainers(disabledWithoutDocker = true)
 class McpServerIntegrationTest {
+
+    static final String TOKEN = "test-mcp-token";
 
     @Container
     static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>(
@@ -88,7 +94,9 @@ class McpServerIntegrationTest {
     void connect() {
         ExperimentFixture.store(jdbcTemplate);
         ExperimentFixture.storeChunk(jdbcTemplate);
-        client = McpClient.sync(HttpClientStreamableHttpTransport.builder("http://localhost:" + port).build()).build();
+        client = McpClient.sync(HttpClientStreamableHttpTransport.builder("http://localhost:" + port)
+                .requestBuilder(HttpRequest.newBuilder().header("Authorization", "Bearer " + TOKEN))
+                .build()).build();
         client.initialize();
     }
 
@@ -177,6 +185,7 @@ class McpServerIntegrationTest {
         var request = HttpRequest.newBuilder(URI.create(baseUrl + "/mcp"))
                 .header("Content-Type", "application/json")
                 .header("Accept", "application/json, text/event-stream")
+                .header("Authorization", "Bearer " + TOKEN)
                 .POST(HttpRequest.BodyPublishers.ofString("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}"));
         if (origin != null) {
             request.header("Origin", origin);

@@ -31,7 +31,7 @@ class _OfficialSession:
         self.attempted = attempted
         self.succeeded = succeeded
 
-    def post(self, url: str, *, json: dict, timeout: float) -> _FakeResponse:
+    def post(self, url: str, *, json: dict, headers: dict, timeout: float) -> _FakeResponse:
         self.calls.append(json)
         mode = json["forcedMode"]
         raw = mode == "raw_only"

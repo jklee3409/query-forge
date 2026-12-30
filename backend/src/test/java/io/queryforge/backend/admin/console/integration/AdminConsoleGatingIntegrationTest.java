@@ -6,10 +6,10 @@ import io.queryforge.backend.admin.console.jobs.dto.LlmJobDtos;
 import io.queryforge.backend.admin.console.jobs.repository.LlmJobRepository;
 import io.queryforge.backend.admin.console.synthetic.dto.SyntheticGenerationDtos;
 import io.queryforge.backend.admin.console.synthetic.repository.AdminSyntheticMethodRepository;
+import io.queryforge.backend.common.security.AdminMockMvc;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -41,7 +41,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
-@AutoConfigureMockMvc
+@AdminMockMvc
 @Testcontainers(disabledWithoutDocker = true)
 @Sql(
         statements = """

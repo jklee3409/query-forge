@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import os
 import unittest
+from unittest.mock import patch
 
 import requests
 
@@ -43,8 +45,8 @@ class _RecordingSession:
         self.error = error
         self.calls: list[dict] = []
 
-    def post(self, url: str, *, json: dict, timeout: float) -> _FakeResponse:
-        self.calls.append({"url": url, "json": json, "timeout": timeout})
+    def post(self, url: str, *, json: dict, headers: dict, timeout: float) -> _FakeResponse:
+        self.calls.append({"url": url, "json": json, "headers": headers, "timeout": timeout})
         if self.error is not None:
             raise self.error
         if self.response is None:
@@ -298,6 +300,28 @@ class JavaRetrievalClientContractTests(unittest.TestCase):
         self.assertEqual(context.exception.code, "unsupported_persist_policy")
         self.assertEqual(context.exception.status_code, 400)
         self.assertIn("retrieval eval supports only persistPolicy=NONE", context.exception.detail)
+
+    def test_sends_the_pipeline_token_and_explains_how_to_set_it_when_rejected(self) -> None:
+        for environment, expected_headers in (
+            ({"QUERY_FORGE_PIPELINE_TOKEN": "test-token"}, {"Authorization": "Bearer test-token"}),
+            ({"QUERY_FORGE_PIPELINE_TOKEN": ""}, {}),
+        ):
+            with self.subTest(environment=environment), patch.dict(os.environ, environment):
+                session = _RecordingSession(
+                    _FakeResponse(status_code=401, body={"status": 401, "detail": "x", "code": "ACCESS_TOKEN_REQUIRED"})
+                )
+
+                with self.assertRaises(JavaRetrievalClientError) as context:
+                    JavaRetrievalEvalClient("http://localhost:8080", session=session).retrieve(
+                        domain_id="11111111-1111-1111-1111-111111111111",
+                        query="FilterChainProxy order",
+                        forced_mode="raw_only",
+                    )
+
+                self.assertEqual(session.calls[0]["headers"], expected_headers)
+                self.assertEqual(context.exception.code, "ACCESS_TOKEN_REQUIRED")
+                self.assertIn("QUERY_FORGE_PIPELINE_TOKEN", context.exception.detail)
+                self.assertNotIn("test-token", str(context.exception))
 
     def test_backend_unavailable_maps_to_clear_client_error(self) -> None:
         client = JavaRetrievalEvalClient(

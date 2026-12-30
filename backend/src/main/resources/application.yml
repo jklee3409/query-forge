@@ -52,6 +52,13 @@ spring:
 server:
   address: ${SERVER_ADDRESS:127.0.0.1}
   port: ${SERVER_PORT:8080}
+  servlet:
+    session:
+      timeout: 12h
+      cookie:
+        # Cookies are shared by every port of localhost, so another local application must not use the same name.
+        name: QUERY_FORGE_SESSION
+        same-site: lax
 
 management:
   endpoints:
@@ -80,6 +87,12 @@ query-forge:
       idle-timeout: ${QUERY_FORGE_EMBEDDING_WORKER_IDLE_TIMEOUT:10m}
   mcp:
     experiment-tools-enabled: ${QUERY_FORGE_MCP_EXPERIMENT_TOOLS_ENABLED:false}
+  # 비어 있으면 저장소의 .env에서 같은 이름의 환경 변수를 찾는다(AccessCredentials).
+  security:
+    admin-username: ${QUERY_FORGE_ADMIN_USERNAME:}
+    admin-password: ${QUERY_FORGE_ADMIN_PASSWORD:}
+    mcp-token: ${QUERY_FORGE_MCP_TOKEN:}
+    pipeline-token: ${QUERY_FORGE_PIPELINE_TOKEN:}
   admin:
     pipeline:
       repo-root: ${QUERY_FORGE_REPO_ROOT:.}

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.queryforge.backend.admin.pipeline.configuration.AdminPipelineProperties;
+import io.queryforge.backend.common.security.model.AccessCredentials;
 import io.queryforge.backend.rag.experiment.command.dto.ExperimentCommandDtos;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -42,6 +43,7 @@ public class ExperimentPipelineService {
     );
     private final AdminPipelineProperties properties;
     private final ObjectMapper objectMapper;
+    private final AccessCredentials accessCredentials;
     private final Map<String, Process> runningProcesses = new ConcurrentHashMap<>();
 
     public ExperimentCommandDtos.ExperimentCommandResponse run(ExperimentCommandDtos.ExperimentCommandRequest request) {
@@ -87,6 +89,8 @@ public class ExperimentPipelineService {
             // The execution key is the job ID. The pipeline links its LLM usage to the job.
             processBuilder.environment().put("QUERY_FORGE_LLM_JOB_ID", normalizedExecutionKey);
         }
+        // The evaluation commands call this backend back.
+        processBuilder.environment().put("QUERY_FORGE_PIPELINE_TOKEN", accessCredentials.pipelineToken());
         try {
             Process process = processBuilder.start();
             if (normalizedExecutionKey != null) {
