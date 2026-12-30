@@ -15,6 +15,7 @@ Root directory for the Query Forge project, which manages a research-oriented RA
 - `docs/`: project documentation assets
 - `infra/`: infrastructure and deployment-related files
 - `scripts/`: utility scripts for development/operations
+- `.github/workflows/`: GitHub Actions workflow that tests backend and pipeline and builds the frontend
 - `docker-compose.yml`: local service orchestration
 - `Makefile`: common development commands
 - `README.md`: project introduction and usage guide
