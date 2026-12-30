@@ -35,7 +35,7 @@ class ChatRewriteFlow {
     ) {
         List<ExecutedRewriteCandidate> candidates = new ArrayList<>();
         Map<Integer, UUID> storedIds = new HashMap<>();
-        if (route.rawOnly()) {
+        if (route.rawOnly() || !RewriteDecisionPolicy.usesRewriteCandidates(chat.mode())) {
             return new RewriteCandidates(candidates, storedIds);
         }
         boolean selective = route.selectiveRewrite(chat.mode());

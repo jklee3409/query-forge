@@ -132,9 +132,12 @@ class ChatAskTraceIntegrationTest {
     @ParameterizedTest
     @CsvSource(delimiter = '|', nullValues = "-", value = {
             // mode, router, model calls, rewrite applied, stored reason, candidates, raw results, candidate results, memories
-            "raw_only          | true  | ANSWER         | false | mode_raw_only         | 0 | 2 | 0 | 0",
-            "selective_rewrite | false | REWRITE,ANSWER | true  | delta_above_threshold | 2 | 2 | 4 | 1",
-            "rewrite_always    | false | REWRITE,ANSWER | true  | forced                | 2 | 2 | 4 | 1"
+            "raw_only            | true  | ANSWER         | false | mode_raw_only         | 0 | 2 | 0 | 0",
+            "raw_only            | false | ANSWER         | false | raw_only              | 0 | 2 | 0 | 1",
+            "memory_only_gated   | false | ANSWER         | true  | memory_only           | 0 | 2 | 0 | 1",
+            "memory_only_ungated | true  | ANSWER         | true  | memory_only           | 0 | 2 | 0 | 1",
+            "selective_rewrite   | false | REWRITE,ANSWER | true  | delta_above_threshold | 2 | 2 | 4 | 1",
+            "rewrite_always      | false | REWRITE,ANSWER | true  | forced                | 2 | 2 | 4 | 1"
     })
     void storesWhatEachModeDid(String mode, boolean router, String calls, boolean rewriteApplied, String reason,
                                int candidates, int rawResults, int candidateResults, int memories) throws Exception {
@@ -207,6 +210,17 @@ class ChatAskTraceIntegrationTest {
                 String.class, domainId)).isEqualTo("agentic_multi_query_rrf");
         assertThat(count("answers", "TRUE")).isEqualTo(1);
         assertThat(count("online_query_rewrite_log", "TRUE")).isEqualTo(1);
+    }
+
+    @Test
+    void subqueriesDoNotRewriteWhenTheModeIgnoresCandidates() throws Exception {
+        saveConfig("memory_only_gated", true);
+
+        ask(MULTI_INTENT_QUERY).andExpect(status().isOk())
+                .andExpect(jsonPath("$.rewriteApplied").value(true));
+
+        assertThat(modelCalls).containsExactly(Stage.PLANNER, Stage.ANSWER);
+        assertThat(count("rewrite_candidates", "TRUE")).isZero();
     }
 
     @Test

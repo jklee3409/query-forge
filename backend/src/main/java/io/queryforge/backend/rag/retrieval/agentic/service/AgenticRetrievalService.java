@@ -177,7 +177,7 @@ public class AgenticRetrievalService {
 
         List<GeneratedCandidate> generatedCandidates = new ArrayList<>();
         List<PersistedRewriteCandidate> persistedCandidates = new ArrayList<>();
-        if (!rawOnlyRoute) {
+        if (!rawOnlyRoute && RewriteDecisionPolicy.usesRewriteCandidates(request.mode())) {
             List<RewriteDtos.CandidateTemplate> templates = rewriteCandidateService.buildCandidates(
                     query,
                     request.sessionContext(),

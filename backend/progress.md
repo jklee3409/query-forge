@@ -1,5 +1,10 @@
 # progress.md
 
+## [2026-12-30] 결정에 쓰지 않는 재작성 후보를 만들지 않음
+
+- 채팅 모드가 `raw_only`(라우터 꺼짐)나 `memory_only_*`이면 재작성 LLM을 부르지 않는다. 전에는 후보를 만들고 검색해 저장한 뒤 결정에는 쓰지 않았다. 이 모드의 응답과 `rewrite_candidates`, `rewrite_candidate_log`에는 이제 후보가 없다. Agentic 하위 질의도 같다.
+- `selective_rewrite*`와 `rewrite_always`의 응답, 저장된 행, LLM 호출은 전과 같은 것을 비교해 확인했다. 검색 평가 API는 이 모드로 하위 질의를 실행하지 않아 영향이 없다. 관련 테스트를 통과했다.
+
 ## [2026-12-30] RagService.ask를 단계별 클래스로 분리
 
 - 400줄이던 `ask`를 54줄로 줄이고 처리 순서만 남겼다. 요청 준비는 `ChatRequestPreparer`, 라우터 호출은 `ChatRouting`, 재작성은 `ChatRewriteFlow`, 온라인 기록은 `ChatTraceRecorder`, 단계별 시간은 `ChatTimings`가 맡는다. 응답, 저장되는 행, LLM 호출의 수와 순서는 그대로다. `AgenticChatService`의 긴 메서드는 나누지 않았다.

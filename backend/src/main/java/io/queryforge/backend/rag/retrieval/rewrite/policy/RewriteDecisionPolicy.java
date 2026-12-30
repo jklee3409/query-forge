@@ -19,6 +19,11 @@ public final class RewriteDecisionPolicy {
         return "memory_only_ungated".equals(mode) || "memory_only_gated".equals(mode);
     }
 
+    /** The other modes decide without rewrite candidates, so generating them would only cost model calls. */
+    public static boolean usesRewriteCandidates(String mode) {
+        return !"raw_only".equals(mode) && !usesMemoryQuery(mode);
+    }
+
     public static Decision routerRawOnly(RetrievalMaterial raw, QueryRouteDecision routeDecision) {
         return keepOriginal(raw, routeDecision.reason(), routerRejectionReason(routeDecision));
     }
