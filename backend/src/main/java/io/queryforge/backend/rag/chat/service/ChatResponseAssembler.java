@@ -6,6 +6,8 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.queryforge.backend.rag.chat.answer.dto.ChatAnswerDtos;
 import io.queryforge.backend.rag.chat.answer.service.ChatAnswerService;
+import io.queryforge.backend.rag.chat.dto.ChatDtos;
+import io.queryforge.backend.rag.chat.service.ChatRequestPreparer.PreparedChat;
 import io.queryforge.backend.rag.chat.service.ChatRewriteFlow.RewriteOutcome;
 import io.queryforge.backend.rag.retrieval.agentic.dto.AgenticRetrievalLimits;
 import io.queryforge.backend.rag.retrieval.agentic.dto.AgenticExecutionDtos;
@@ -14,6 +16,7 @@ import io.queryforge.backend.rag.retrieval.candidate.dto.RetrievalDtos;
 import io.queryforge.backend.rag.retrieval.candidate.model.RetrievalDoc;
 import io.queryforge.backend.rag.retrieval.memory.model.MemoryCandidate;
 import io.queryforge.backend.rag.retrieval.rewrite.dto.RewriteDtos;
+import io.queryforge.backend.rag.retrieval.rewrite.policy.RewriteDecisionPolicy.Decision;
 import io.queryforge.backend.rag.retrieval.routing.dto.QueryRouteDecision;
 import io.queryforge.backend.rag.runtime.configuration.dto.ChatConfigDtos;
 import io.queryforge.backend.rag.runtime.configuration.model.RagExecutionSettings;
@@ -46,7 +49,32 @@ class ChatResponseAssembler {
                 .toList();
     }
 
-    List<RewriteDtos.RewriteCandidateDto> toRewriteDtos(RewriteOutcome outcome) {
+    ChatDtos.AskResponse toResponse(
+            UUID onlineQueryId, PreparedChat chat, List<MemoryCandidate> memories, RewriteOutcome outcome,
+            AnswerDraft answer, Map<String, Long> latencyBreakdown
+    ) {
+        Decision decision = outcome.decision();
+        List<RetrievalDtos.ScoredDocumentDto> finalDocs = toScoredDocs(decision.finalRetrieved());
+        return new ChatDtos.AskResponse(
+                onlineQueryId,
+                answer.answerText(),
+                decision.finalQuery(),
+                chat.rawQuery(),
+                decision.rewriteApplied(),
+                toRewriteDtos(outcome),
+                finalDocs,
+                finalDocs,
+                objectMapper.valueToTree(memories),
+                answer.modelName(),
+                answer.citedDocumentIds(),
+                answer.citedChunkIds(),
+                chat.config(),
+                latencyBreakdown,
+                null
+        );
+    }
+
+    private List<RewriteDtos.RewriteCandidateDto> toRewriteDtos(RewriteOutcome outcome) {
         boolean anyAdopted = outcome.decision().selectedCandidate() != null;
         return outcome.candidates().executed().stream()
                 .map(candidate -> {
@@ -347,10 +375,6 @@ class ChatResponseAssembler {
             return normalized;
         }
         return normalized.substring(0, 220) + "...";
-    }
-
-    long elapsedMs(long startedNano) {
-        return (System.nanoTime() - startedNano) / 1_000_000L;
     }
 
     record AgenticSettings(

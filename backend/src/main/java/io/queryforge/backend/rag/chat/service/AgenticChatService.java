@@ -4,13 +4,14 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.queryforge.backend.rag.chat.dto.ChatDtos;
+import io.queryforge.backend.rag.chat.service.ChatRequestPreparer.PreparedChat;
 import io.queryforge.backend.rag.chat.service.ChatResponseAssembler.AgenticSettings;
 import io.queryforge.backend.rag.chat.service.ChatResponseAssembler.AnswerDraft;
+import io.queryforge.backend.rag.chat.service.ChatRouting.ChatRoute;
 import io.queryforge.backend.rag.retrieval.agentic.dto.AgenticExecutionDtos;
 import io.queryforge.backend.rag.retrieval.agentic.dto.AgenticExecutionDtos.AgenticExecutionRequest;
 import io.queryforge.backend.rag.retrieval.agentic.dto.AgenticRetrievalDtos;
 import io.queryforge.backend.rag.retrieval.agentic.service.AgenticRetrievalService;
-import io.queryforge.backend.rag.retrieval.candidate.dto.RetrievalDtos;
 import io.queryforge.backend.rag.retrieval.candidate.model.RetrievalDoc;
 import io.queryforge.backend.rag.retrieval.execution.model.RagPersistPolicy;
 import io.queryforge.backend.rag.retrieval.memory.model.MemoryCandidate;
@@ -23,8 +24,6 @@ import io.queryforge.backend.rag.trace.write.repository.RagTraceRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
-import java.time.Instant;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -42,26 +41,35 @@ class AgenticChatService {
     private final ObjectMapper objectMapper;
 
     ChatDtos.AskResponse askAgentic(
-            AgenticExecutionRequest request,
-            QueryRouteDecision routeDecision,
-            String gatingPreset,
-            boolean useSessionContext,
-            RetrievalDtos.RetrievalRuntime retrievalRuntime,
-            long createQueryLatency,
-            long memoryLatency,
-            Instant started,
-            AgenticSettings agenticSettings
+            UUID onlineQueryId, PreparedChat chat, ChatRoute route, List<MemoryCandidate> memories, ChatTimings timings
     ) {
-        String rawQuery = request.rawQuery();
-        UUID onlineQueryId = request.onlineQueryId();
-        ChatConfigDtos.ChatRuntimeConfigResponse config = request.config();
-        String mode = request.mode();
-        int retrievalTopK = request.settings().retrievalTopK();
-        List<MemoryCandidate> plannerMemoryCandidates = request.plannerMemoryHints();
-        JsonNode memoryTopNJson = objectMapper.valueToTree(plannerMemoryCandidates);
+        String rawQuery = chat.rawQuery();
+        ChatConfigDtos.ChatRuntimeConfigResponse config = chat.config();
+        String mode = chat.mode();
+        QueryRouteDecision routeDecision = route.decision();
+        int retrievalTopK = chat.settings().retrievalTopK();
+        AgenticSettings agenticSettings = responses.agenticSettings(config.metadata());
+        AgenticExecutionRequest request = new AgenticExecutionRequest(
+                rawQuery,
+                onlineQueryId,
+                config,
+                chat.readiness(),
+                chat.sessionContext(),
+                memories,
+                mode,
+                chat.rewriteQueryProfile(),
+                chat.memoryPreset(),
+                chat.settings(),
+                agenticSettings.maxSubqueries(),
+                agenticSettings.rrfK(),
+                retrievalTopK,
+                RagPersistPolicy.ONLINE_QUERY
+        );
+        JsonNode memoryTopNJson = objectMapper.valueToTree(memories);
         long stageStart = System.nanoTime();
         AgenticExecutionDtos.AgenticExecutionResult agenticResult = agenticRetrievalService.execute(request);
-        long agenticRetrievalLatency = responses.elapsedMs(stageStart);
+        timings.set("agenticPlanningMs", agenticResult.planningLatencyMs());
+        timings.record("agenticRetrievalMs", stageStart);
 
         stageStart = System.nanoTime();
         List<RetrievalDoc> mergedDocs = agenticResult.mergedDocs();
@@ -76,7 +84,7 @@ class AgenticChatService {
                         0L
                 )
         );
-        long rerankLatency = responses.elapsedMs(stageStart);
+        timings.record("rerankMs", stageStart);
 
         stageStart = System.nanoTime();
         AnswerDraft answerDraft = responses.buildAnswer(
@@ -96,19 +104,11 @@ class AgenticChatService {
                 answerDraft.modelName(),
                 answerMetadata
         );
-        long answerLatency = responses.elapsedMs(stageStart);
+        timings.record("answerGenerationMs", stageStart);
 
-        Map<String, Long> latencyBreakdown = new LinkedHashMap<>();
-        latencyBreakdown.put("queryRouterMs", routeDecision.metadata().get("latencyMs") instanceof Number number ? number.longValue() : 0L);
-        latencyBreakdown.put("createOnlineQueryMs", createQueryLatency);
-        latencyBreakdown.put("memoryLookupMs", memoryLatency);
-        latencyBreakdown.put("agenticPlanningMs", agenticResult.planningLatencyMs());
-        latencyBreakdown.put("agenticRetrievalMs", agenticRetrievalLatency);
-        latencyBreakdown.put("rerankMs", rerankLatency);
-        latencyBreakdown.put("answerGenerationMs", answerLatency);
-        latencyBreakdown.put("totalMs", java.time.Duration.between(started, Instant.now()).toMillis());
+        Map<String, Long> latencyBreakdown = timings.finish();
 
-        double denseHint = plannerMemoryCandidates.isEmpty() ? 0.0d : plannerMemoryCandidates.getFirst().similarity();
+        double denseHint = memories.isEmpty() ? 0.0d : memories.getFirst().similarity();
         double selectedConfidence = confidence(mergedDocs, denseHint);
         JsonNode latencyBreakdownJson = objectMapper.valueToTree(latencyBreakdown);
         agenticTracePersistenceService.persistAgenticOnlineQueryDecision(
@@ -143,10 +143,10 @@ class AgenticChatService {
         boolean selectiveRewrite = mode.startsWith("selective_rewrite");
         ObjectNode rewriteMetadata = responses.rewriteLogMetadata(
                 config,
-                request.rewriteQueryProfile(),
-                request.settings(),
+                chat.rewriteQueryProfile(),
+                chat.settings(),
                 latencyBreakdown,
-                retrievalRuntime,
+                chat.retrievalRuntime(),
                 routeDecision
         );
         rewriteMetadata.set("agentic_retrieval", agenticEnvelope);
@@ -160,13 +160,13 @@ class AgenticChatService {
                                 rawQuery,
                                 rawQuery,
                                 mode,
-                                responses.generationMethodCodes(plannerMemoryCandidates),
-                                responses.generationBatchIds(plannerMemoryCandidates),
+                                responses.generationMethodCodes(memories),
+                                responses.generationBatchIds(memories),
                                 gatingApplied,
-                                gatingPreset,
+                                chat.gatingPreset(),
                                 agenticResult.rewriteApplied(),
                                 selectiveRewrite,
-                                useSessionContext,
+                                chat.useSessionContext(),
                                 selectedConfidence,
                                 selectedConfidence,
                                 0.0d,
@@ -177,8 +177,8 @@ class AgenticChatService {
                 );
         UUID rewriteLogId = rewriteLogPersistence.rewriteLogId();
 
-        for (int index = 0; index < plannerMemoryCandidates.size(); index++) {
-            MemoryCandidate memoryCandidate = plannerMemoryCandidates.get(index);
+        for (int index = 0; index < memories.size(); index++) {
+            MemoryCandidate memoryCandidate = memories.get(index);
             agenticTracePersistenceService.insertAgenticMemoryRetrievalTrace(
                     new AgenticTraceWriteDtos.AgenticMemoryRetrievalLogPersistenceRequest(
                             RagPersistPolicy.ONLINE_QUERY,
@@ -188,7 +188,7 @@ class AgenticChatService {
                             index + 1,
                             memoryCandidate,
                             objectMapper.valueToTree(Map.of(
-                                    "gating_preset", gatingPreset,
+                                    "gating_preset", chat.gatingPreset(),
                                     "generation_batch_id", memoryCandidate.generationBatchId() == null ? "" : memoryCandidate.generationBatchId().toString(),
                                     "source_gate_run_id", memoryCandidate.sourceGateRunId() == null ? "" : memoryCandidate.sourceGateRunId(),
                                     "source_gating_batch_id", memoryCandidate.sourceGatingBatchId() == null ? "" : memoryCandidate.sourceGatingBatchId(),

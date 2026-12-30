@@ -132,8 +132,7 @@ class RagServiceTest {
                 responses,
                 new AgenticChatService(responses, traceRepository, agenticTracePersistenceService, agenticRetrievalService, objectMapper),
                 domainScopedRetrievalService,
-                ragRetrievalExecutionService,
-                objectMapper
+                ragRetrievalExecutionService
         );
     }
 

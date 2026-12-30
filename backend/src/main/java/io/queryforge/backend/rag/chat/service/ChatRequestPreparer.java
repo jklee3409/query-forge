@@ -79,6 +79,11 @@ class ChatRequestPreparer {
             return "raw_only".equals(mode);
         }
 
+        /** The settings API does not accept this mode, so in practice only the router starts an agentic chat. */
+        boolean agenticMode() {
+            return "agentic_multi_query".equals(mode);
+        }
+
         String memoryPreset() {
             return "memory_only_ungated".equals(mode) ? "ungated" : gatingPreset;
         }
