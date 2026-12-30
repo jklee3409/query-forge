@@ -259,6 +259,9 @@ class DomainBuildIntegrationTest {
                 SELECT stage_config_json ->> 'utility_chunk_scope' FROM quality_gating_batch WHERE gating_batch_id = ?
                 """, String.class, jobs.findJob(gatingJob).orElseThrow().gatingBatchId())).isEqualTo("domain");
 
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM synthetic_query_registry WHERE domain_id = ?", Long.class,
+                domainId)).isEqualTo(2);
+
         finishGating(buildId, 3);
         BuildView memory = builds.get(buildId);
         assertThat(memory.status()).isEqualTo("building_memory");

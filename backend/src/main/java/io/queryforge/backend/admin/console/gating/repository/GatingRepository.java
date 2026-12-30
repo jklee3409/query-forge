@@ -413,6 +413,16 @@ public class GatingRepository {
         );
     }
 
+    /** The pipeline does not store the domain of a result, and the memory takes the domain from here. */
+    public void assignResultDomain(UUID gatingBatchId, UUID domainId) {
+        for (String tableName : List.of(
+                "synthetic_queries_gated", "synthetic_query_gating_result", "synthetic_query_gating_history")) {
+            jdbcTemplate.update(
+                    "UPDATE " + tableName + " SET domain_id = :domainId WHERE gating_batch_id = :gatingBatchId",
+                    Map.of("domainId", domainId, "gatingBatchId", gatingBatchId));
+        }
+    }
+
     public Optional<GatingDtos.GatingBatchRow> findGatingBatch(UUID gatingBatchId) {
         String sql = """
                 WITH live_count AS (

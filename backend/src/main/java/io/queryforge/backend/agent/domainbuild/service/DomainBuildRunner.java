@@ -17,8 +17,8 @@ import io.queryforge.backend.admin.console.jobs.service.LlmJobService;
 import io.queryforge.backend.admin.console.runtime.service.AdminRetrieverConfiguration;
 import io.queryforge.backend.admin.console.synthetic.dto.SyntheticGenerationDtos.SyntheticBatchRunRequest;
 import io.queryforge.backend.admin.console.synthetic.dto.SyntheticGenerationDtos.SyntheticGenerationBatchRow;
+import io.queryforge.backend.admin.console.synthetic.repository.SyntheticGenerationRepository;
 import io.queryforge.backend.admin.console.synthetic.service.SyntheticGenerationService;
-import io.queryforge.backend.admin.corpus.run.dto.CorpusRunDtos.RunDetail;
 import io.queryforge.backend.admin.corpus.run.dto.CorpusRunDtos.RunSummary;
 import io.queryforge.backend.admin.pipeline.execution.dto.PipelineExecutionDtos.PipelineRunRequest;
 import io.queryforge.backend.admin.pipeline.execution.service.PipelineAdminService;
@@ -77,6 +77,7 @@ public class DomainBuildRunner {
     private final DomainBuildProperties properties;
     private final PipelineAdminService pipelineService;
     private final SyntheticGenerationService generationService;
+    private final SyntheticGenerationRepository generationRepository;
     private final GatingService gatingService;
     private final GatingRepository gatingRepository;
     private final LlmJobService jobService;
@@ -141,8 +142,7 @@ public class DomainBuildRunner {
 
     private void afterCollection(DomainBuild build) {
         BuildStep step = step(build);
-        RunDetail detail = pipelineService.getRun(step.pipelineRunId());
-        RunSummary run = detail.run();
+        RunSummary run = pipelineService.getRun(step.pipelineRunId()).run();
         switch (run.runStatus()) {
             case "queued", "running" -> {
             }
@@ -154,6 +154,8 @@ public class DomainBuildRunner {
                 ObjectNode result = objectMapper.createObjectNode().put("run_status", run.runStatus());
                 DomainChunkEmbeddingStatus index = indexStatus(build.domainId());
                 result.put("chunks", index.domainChunkCount());
+                // For example "docs:max_pages" when the site has more pages than were allowed.
+                result.set("stopped_sources", run.summaryJson().path("collect").path("stopped_sources"));
                 repository.finishStep(build.buildId(), COLLECTING, "completed", result, null);
                 waitForApproval(build);
             }
@@ -196,6 +198,7 @@ public class DomainBuildRunner {
     }
 
     private void startGating(DomainBuild build) {
+        generationRepository.assignQueryDomain(build.generationBatchId(), build.domainId());
         BuildPlan plan = repository.findLatestApproval(build.buildId()).orElseThrow().plan();
         Map<String, Object> config = llmConfig(plan);
         config.put("utility_chunk_scope", "domain");
@@ -217,6 +220,7 @@ public class DomainBuildRunner {
     }
 
     private void startMemoryBuild(DomainBuild build) {
+        gatingRepository.assignResultDomain(build.gatingBatchId(), build.domainId());
         GatingBatchRow gating = gatingRepository.findGatingBatch(build.gatingBatchId()).orElseThrow();
         if (gating.acceptedCount() == 0) {
             repository.markFailed(build.buildId(), GATING, NO_ACCEPTED_QUERIES,

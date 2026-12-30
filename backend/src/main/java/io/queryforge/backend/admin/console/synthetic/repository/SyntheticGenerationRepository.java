@@ -101,6 +101,23 @@ public class SyntheticGenerationRepository {
         );
     }
 
+    /** The pipeline does not store the domain of a query. */
+    @Transactional
+    public void assignQueryDomain(UUID batchId, UUID domainId) {
+        MapSqlParameterSource params = new MapSqlParameterSource("batchId", batchId).addValue("domainId", domainId);
+        for (String tableName : AdminConsoleStrategyTables.RAW_TABLES) {
+            jdbcTemplate.update(
+                    "UPDATE " + tableName + " SET domain_id = :domainId WHERE generation_batch_id = :batchId", params);
+        }
+        jdbcTemplate.update("""
+                UPDATE synthetic_query_registry r
+                SET domain_id = :domainId
+                FROM synthetic_queries_raw_all q
+                WHERE q.synthetic_query_id = r.synthetic_query_id
+                  AND q.generation_batch_id = :batchId
+                """, params);
+    }
+
     @Transactional
     public void syncSyntheticQueryBatchProvenance(UUID batchId, UUID sourceGenerationRunId) {
         for (String tableName : AdminConsoleStrategyTables.RAW_TABLES) {
