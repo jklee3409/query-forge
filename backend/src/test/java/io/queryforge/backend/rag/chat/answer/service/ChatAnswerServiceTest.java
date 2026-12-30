@@ -12,6 +12,7 @@ import io.queryforge.backend.rag.provider.chat.gateway.ChatModelGateway;
 import io.queryforge.backend.rag.provider.chat.gateway.HttpChatClient;
 import io.queryforge.backend.rag.provider.chat.gateway.SpringAiChatClient;
 import io.queryforge.backend.rag.provider.environment.service.RuntimeEnvService;
+import io.queryforge.backend.rag.provider.usage.service.LlmUsageService;
 import io.queryforge.backend.rag.retrieval.candidate.model.RetrievalDoc;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -28,6 +29,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -133,7 +135,8 @@ class ChatAnswerServiceTest {
 
     private ChatAnswerService geminiAnswerService() {
         return new ChatAnswerService(objectMapper, runtimeEnvService,
-                new ChatModelGateway(runtimeEnvService, new HttpChatClient(objectMapper), new SpringAiChatClient()));
+                new ChatModelGateway(runtimeEnvService, new HttpChatClient(objectMapper), new SpringAiChatClient(),
+                        mock(LlmUsageService.class)));
     }
 
     private void configureGemini(HttpServer server) {

@@ -33,6 +33,10 @@ public class RuntimeEnvService {
         return value == null || value.isBlank() ? fallback : value;
     }
 
+    public Path projectFile(String relativePath) {
+        return resolveRepoRoot().resolve(relativePath).normalize();
+    }
+
     private String readFromDotEnv(String key) {
         Path envPath = resolveRepoRoot().resolve(".env").normalize();
         if (!Files.exists(envPath)) {

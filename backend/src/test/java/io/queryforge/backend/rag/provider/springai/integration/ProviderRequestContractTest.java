@@ -13,6 +13,7 @@ import io.queryforge.backend.rag.provider.chat.gateway.HttpChatClient;
 import io.queryforge.backend.rag.provider.chat.gateway.SpringAiChatClient;
 import io.queryforge.backend.rag.provider.environment.model.RewriteModelSelection;
 import io.queryforge.backend.rag.provider.environment.service.RuntimeEnvService;
+import io.queryforge.backend.rag.provider.usage.service.LlmUsageService;
 import io.queryforge.backend.rag.retrieval.agentic.planning.service.AgenticQueryPlannerService;
 import io.queryforge.backend.rag.retrieval.candidate.model.RetrievalDoc;
 import io.queryforge.backend.rag.retrieval.rewrite.dto.RewriteDtos.CandidateTemplate;
@@ -398,7 +399,8 @@ class ProviderRequestContractTest {
     }
 
     private ChatModelGateway shortTimeoutGateway(RuntimeEnvService environment, int expectedSeconds) {
-        return new ChatModelGateway(environment, new HttpChatClient(mapper), new SpringAiChatClient()) {
+        return new ChatModelGateway(environment, new HttpChatClient(mapper), new SpringAiChatClient(),
+                mock(LlmUsageService.class)) {
             @Override
             public ChatCompletionResult complete(ChatCompletionRequest request) {
                 assertThat(request.timeout()).isEqualTo(Duration.ofSeconds(expectedSeconds));
@@ -428,7 +430,8 @@ class ProviderRequestContractTest {
     }
 
     private ChatModelGateway gateway(RuntimeEnvService environment) {
-        return new ChatModelGateway(environment, new HttpChatClient(mapper), new SpringAiChatClient());
+        return new ChatModelGateway(environment, new HttpChatClient(mapper), new SpringAiChatClient(),
+                mock(LlmUsageService.class));
     }
 
     private static Stream<Arguments> providerFailures() {

@@ -8,6 +8,7 @@ import io.queryforge.backend.rag.provider.chat.gateway.ChatModelGateway;
 import io.queryforge.backend.rag.provider.chat.gateway.HttpChatClient;
 import io.queryforge.backend.rag.provider.chat.gateway.SpringAiChatClient;
 import io.queryforge.backend.rag.provider.environment.service.RuntimeEnvService;
+import io.queryforge.backend.rag.provider.usage.service.LlmUsageService;
 import io.queryforge.backend.rag.retrieval.agentic.planning.dto.AgenticPlanningDtos;
 import io.queryforge.backend.rag.runtime.configuration.dto.ChatConfigDtos;
 import org.junit.jupiter.api.BeforeEach;
@@ -24,6 +25,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -41,7 +43,8 @@ class AgenticQueryPlannerServiceTest {
     @BeforeEach
     void setUp() {
         plannerService = new AgenticQueryPlannerService(objectMapper, runtimeEnvService,
-                new ChatModelGateway(runtimeEnvService, new HttpChatClient(objectMapper), new SpringAiChatClient()));
+                new ChatModelGateway(runtimeEnvService, new HttpChatClient(objectMapper), new SpringAiChatClient(),
+                        mock(LlmUsageService.class)));
         lenient().when(runtimeEnvService.getOrDefault(anyString(), anyString()))
                 .thenAnswer(invocation -> invocation.getArgument(1));
         lenient().when(runtimeEnvService.get(anyString())).thenReturn(null);

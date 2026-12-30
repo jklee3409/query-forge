@@ -11,6 +11,7 @@ import io.queryforge.backend.rag.provider.chat.gateway.HttpChatClient;
 import io.queryforge.backend.rag.provider.chat.gateway.SpringAiChatClient;
 import io.queryforge.backend.rag.provider.environment.model.ChatModelSettings.Stage;
 import io.queryforge.backend.rag.provider.environment.service.RuntimeEnvService;
+import io.queryforge.backend.rag.provider.usage.service.LlmUsageService;
 import io.queryforge.backend.rag.retrieval.agentic.planning.service.AgenticQueryPlannerService;
 import io.queryforge.backend.rag.retrieval.candidate.model.RetrievalDoc;
 import io.queryforge.backend.rag.retrieval.memory.model.MemoryCandidate;
@@ -123,7 +124,8 @@ class RealProviderCheckTest {
     }
 
     private ChatModelGateway gateway(RuntimeEnvService environment) {
-        return new ChatModelGateway(environment, new HttpChatClient(mapper), new SpringAiChatClient()) {
+        return new ChatModelGateway(environment, new HttpChatClient(mapper), new SpringAiChatClient(),
+                mock(LlmUsageService.class)) {
             @Override
             public ChatCompletionResult complete(ChatCompletionRequest request) {
                 if (request.openAi() || !MODEL.equals(request.model()) || request.maxOutputTokens() > 384

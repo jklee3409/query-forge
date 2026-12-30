@@ -8,6 +8,7 @@ import io.queryforge.backend.rag.provider.chat.gateway.HttpChatClient;
 import io.queryforge.backend.rag.provider.chat.gateway.SpringAiChatClient;
 import io.queryforge.backend.rag.provider.environment.model.ChatModelSettings.Stage;
 import io.queryforge.backend.rag.provider.environment.service.RuntimeEnvService;
+import io.queryforge.backend.rag.provider.usage.service.LlmUsageService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -112,7 +113,8 @@ class ChatFailureLogTest {
                     case "QUERY_FORGE_LLM_GEMINI_VERIFIED_TOP_P" -> "model-1=0.95";
                     default -> call.getArgument(1);
                 });
-        return new ChatModelGateway(environment, new HttpChatClient(new ObjectMapper()), new SpringAiChatClient());
+        return new ChatModelGateway(environment, new HttpChatClient(new ObjectMapper()), new SpringAiChatClient(),
+                mock(LlmUsageService.class));
     }
 
     private ChatCompletionRequest request(String provider) {

@@ -7,7 +7,10 @@ import io.queryforge.backend.rag.chat.service.RagService;
 import io.queryforge.backend.rag.eval.report.controller.EvalReportController;
 import io.queryforge.backend.rag.eval.report.dto.EvalReportDtos;
 import io.queryforge.backend.rag.eval.report.service.EvalReportService;
+import io.queryforge.backend.rag.provider.usage.exception.LlmCallBlockedException;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.http.MediaType;
@@ -101,6 +104,21 @@ class RagControllerWebTest {
                 .andExpect(jsonPath("$.model").value("gemini-2.5-flash-lite"))
                 .andExpect(jsonPath("$.statusCode").value(503))
                 .andExpect(jsonPath("$.code").doesNotHaveJsonPath());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"DAILY_LIMIT_REACHED, 429, llm_daily_limit_reached", "PRICE_NOT_CONFIGURED, 503, llm_price_not_configured"})
+    void blockedLlmCallReturnsItsReason(LlmCallBlockedException.Reason reason, int status, String code) throws Exception {
+        when(ragService.ask(any())).thenThrow(new LlmCallBlockedException(reason, "모델을 부르지 않았습니다.", null));
+
+        mockMvc.perform(post("/api/chat/ask")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"query":"filter chain"}
+                                """))
+                .andExpect(status().is(status))
+                .andExpect(jsonPath("$.code").value(code))
+                .andExpect(jsonPath("$.detail").value("모델을 부르지 않았습니다."));
     }
 
     @Test

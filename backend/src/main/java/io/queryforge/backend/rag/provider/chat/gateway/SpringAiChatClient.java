@@ -10,6 +10,7 @@ import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionRequest;
 import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionResult;
 import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionResult.Failure;
 import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionResult.FailureType;
+import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionResult.Usage;
 import io.queryforge.backend.rag.provider.chat.dto.ChatTransport;
 import okhttp3.HttpUrl;
 import okhttp3.Interceptor;
@@ -166,8 +167,9 @@ public class SpringAiChatClient {
     }
 
     private ChatCompletionResult result(ChatResponse response, boolean openAi) {
+        Usage usage = response == null ? null : usage(response.getMetadata().getUsage());
         if (response == null || response.getResult() == null) {
-            return failed(1, FailureType.NO_RESULT, null, null);
+            return unusable(FailureType.NO_RESULT, usage);
         }
         // Spring AI returns one generation per Gemini content part.
         String text = openAi
@@ -179,12 +181,25 @@ public class SpringAiChatClient {
                 .collect(Collectors.joining("\n"))
                 .trim();
         if (text.isBlank()) {
-            return failed(1, FailureType.EMPTY_CONTENT, null, null);
+            return unusable(FailureType.EMPTY_CONTENT, usage);
         }
         String model = response.getMetadata().getModel();
         return new ChatCompletionResult(
-                text, model == null || model.isBlank() ? null : model, ChatTransport.SPRING_AI, 1, null
+                text, model == null || model.isBlank() ? null : model, ChatTransport.SPRING_AI, 1, null, usage
         );
+    }
+
+    private Usage usage(org.springframework.ai.chat.metadata.Usage usage) {
+        return usage == null ? null
+                : Usage.of(tokens(usage.getPromptTokens()), tokens(usage.getCompletionTokens()), tokens(usage.getTotalTokens()));
+    }
+
+    private long tokens(Integer count) {
+        return count == null ? 0 : count;
+    }
+
+    private ChatCompletionResult unusable(FailureType type, Usage usage) {
+        return new ChatCompletionResult(null, null, ChatTransport.SPRING_AI, 1, new Failure(type, null, null), usage);
     }
 
     private Integer statusCode(Throwable exception) {

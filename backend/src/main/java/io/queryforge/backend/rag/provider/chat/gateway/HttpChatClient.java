@@ -8,6 +8,7 @@ import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionRequest;
 import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionResult;
 import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionResult.Failure;
 import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionResult.FailureType;
+import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionResult.Usage;
 import io.queryforge.backend.rag.provider.chat.dto.ChatTransport;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -111,17 +112,23 @@ public class HttpChatClient {
     }
 
     private ChatCompletionResult openAiResult(JsonNode root) {
+        JsonNode usageNode = root.path("usage");
+        Usage usage = Usage.of(usageNode.path("prompt_tokens").asLong(), usageNode.path("completion_tokens").asLong(),
+                usageNode.path("total_tokens").asLong());
         JsonNode choices = root.path("choices");
         if (!choices.isArray() || choices.isEmpty()) {
-            return failed(1, FailureType.NO_RESULT, null, null);
+            return unusable(FailureType.NO_RESULT, usage);
         }
-        return completed(choices.get(0).path("message").path("content").asText(""), root.path("model"));
+        return completed(choices.get(0).path("message").path("content").asText(""), root.path("model"), usage);
     }
 
     private ChatCompletionResult geminiResult(JsonNode root) {
+        JsonNode usageNode = root.path("usageMetadata");
+        Usage usage = Usage.of(usageNode.path("promptTokenCount").asLong(),
+                usageNode.path("candidatesTokenCount").asLong(), usageNode.path("totalTokenCount").asLong());
         JsonNode candidates = root.path("candidates");
         if (!candidates.isArray() || candidates.isEmpty()) {
-            return failed(1, FailureType.NO_RESULT, null, null);
+            return unusable(FailureType.NO_RESULT, usage);
         }
         StringBuilder text = new StringBuilder();
         for (JsonNode part : candidates.get(0).path("content").path("parts")) {
@@ -133,17 +140,21 @@ public class HttpChatClient {
                 text.append(partText);
             }
         }
-        return completed(text.toString().trim(), root.path("modelVersion"));
+        return completed(text.toString().trim(), root.path("modelVersion"), usage);
     }
 
-    private ChatCompletionResult completed(String text, JsonNode model) {
+    private ChatCompletionResult completed(String text, JsonNode model, Usage usage) {
         if (text.isBlank()) {
-            return failed(1, FailureType.EMPTY_CONTENT, null, null);
+            return unusable(FailureType.EMPTY_CONTENT, usage);
         }
         String responseModel = model.asText("");
         return new ChatCompletionResult(
-                text, responseModel.isBlank() ? null : responseModel, ChatTransport.HTTP, 1, null
+                text, responseModel.isBlank() ? null : responseModel, ChatTransport.HTTP, 1, null, usage
         );
+    }
+
+    private ChatCompletionResult unusable(FailureType type, Usage usage) {
+        return new ChatCompletionResult(null, null, ChatTransport.HTTP, 1, new Failure(type, null, null), usage);
     }
 
     private ChatCompletionResult failed(int httpCalls, FailureType type, Integer statusCode, Exception cause) {

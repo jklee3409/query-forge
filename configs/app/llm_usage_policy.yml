@@ -1,0 +1,22 @@
+# 하루 LLM 비용 한도와 모델 단가. backend와 pipeline이 LLM을 부르기 전에 읽는다.
+# 한도가 비어 있거나 단가가 없는 모델이면 부르지 않는다.
+
+# QUERY_FORGE_LLM_DAILY_COST_LIMIT_USD가 있으면 그 값을 쓴다.
+daily_cost_limit_usd: 1.0
+# 하루가 바뀌는 기준 시간대
+timezone: Asia/Seoul
+
+# 표준 요금(배치·우선 처리 할인과 할증 제외), 텍스트 100만 토큰당 달러. 요금은 바뀔 수 있으니 모델을 추가하거나
+# 오래 지난 값을 쓸 때는 공식 페이지에서 다시 확인한다. 중계 서비스를 쓰면 그 서비스의 요금을 적는다.
+# gemini-2.5-flash는 2026-12-30에 공식 가격 페이지에서 찾지 못해 비워 두었다.
+model_prices:
+  gemini-2.5-flash-lite:
+    input_usd_per_million_tokens: 0.10
+    output_usd_per_million_tokens: 0.40
+    source: https://ai.google.dev/gemini-api/docs/pricing
+    checked_at: "2026-12-30"
+  gpt-4.1-mini:
+    input_usd_per_million_tokens: 0.40
+    output_usd_per_million_tokens: 1.60
+    source: https://developers.openai.com/api/docs/pricing
+    checked_at: "2026-12-30"

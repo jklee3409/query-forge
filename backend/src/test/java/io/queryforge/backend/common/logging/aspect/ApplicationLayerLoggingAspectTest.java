@@ -56,7 +56,7 @@ class ApplicationLayerLoggingAspectTest {
 
     @Test
     void logsModelRequestsWithoutTheApiKey(CapturedOutput output) {
-        ChatModelGateway gateway = proxy(new ChatModelGateway(null, null, null) {
+        ChatModelGateway gateway = proxy(new ChatModelGateway(null, null, null, null) {
             @Override
             public ChatCompletionResult complete(ChatCompletionRequest request) {
                 return null;

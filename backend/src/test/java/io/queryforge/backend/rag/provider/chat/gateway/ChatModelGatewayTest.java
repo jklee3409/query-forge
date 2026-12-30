@@ -5,6 +5,9 @@ import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionResult;
 import io.queryforge.backend.rag.provider.chat.dto.ChatTransport;
 import io.queryforge.backend.rag.provider.environment.model.ChatModelSettings.Stage;
 import io.queryforge.backend.rag.provider.environment.service.RuntimeEnvService;
+import io.queryforge.backend.rag.provider.usage.exception.LlmCallBlockedException;
+import io.queryforge.backend.rag.provider.usage.exception.LlmCallBlockedException.Reason;
+import io.queryforge.backend.rag.provider.usage.service.LlmUsageService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -29,7 +32,9 @@ class ChatModelGatewayTest {
     private final Map<String, String> values = new HashMap<>();
     private final HttpChatClient httpChatClient = mock(HttpChatClient.class);
     private final SpringAiChatClient springAiChatClient = mock(SpringAiChatClient.class);
-    private final ChatModelGateway gateway = new ChatModelGateway(environment(), httpChatClient, springAiChatClient);
+    private final LlmUsageService llmUsageService = mock(LlmUsageService.class);
+    private final ChatModelGateway gateway =
+            new ChatModelGateway(environment(), httpChatClient, springAiChatClient, llmUsageService);
 
     @ParameterizedTest
     @EnumSource(Stage.class)
@@ -158,6 +163,16 @@ class ChatModelGatewayTest {
                 .isExactlyInstanceOf(IllegalStateException.class)
                 .hasMessageStartingWith(TOP_P_KEY + " has an invalid entry '")
                 .hasMessageEndingWith("'; use model=value,model=value");
+        verifyNoInteractions(httpChatClient, springAiChatClient);
+    }
+
+    @Test
+    void doesNotCallTheModelWhenTheUsageLimitBlocksIt() {
+        ChatCompletionRequest request = request(Stage.REWRITE, "openai");
+        LlmCallBlockedException blocked = new LlmCallBlockedException(Reason.DAILY_LIMIT_REACHED, "blocked", null);
+        when(llmUsageService.reserve(request)).thenThrow(blocked);
+
+        assertThatThrownBy(() -> gateway.complete(request)).isSameAs(blocked);
         verifyNoInteractions(httpChatClient, springAiChatClient);
     }
 

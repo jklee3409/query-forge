@@ -6,6 +6,7 @@ import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionResult.Failure;
 import io.queryforge.backend.rag.provider.chat.dto.ChatTransport;
 import io.queryforge.backend.rag.provider.environment.model.ChatModelSettings.Stage;
 import io.queryforge.backend.rag.provider.environment.service.RuntimeEnvService;
+import io.queryforge.backend.rag.provider.usage.service.LlmUsageService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -13,6 +14,7 @@ import org.springframework.stereotype.Component;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Supplier;
 
 @Slf4j
 @Component
@@ -26,9 +28,20 @@ public class ChatModelGateway {
     private final RuntimeEnvService runtimeEnvService;
     private final HttpChatClient httpChatClient;
     private final SpringAiChatClient springAiChatClient;
+    private final LlmUsageService llmUsageService;
 
+    /** Throws {@code LlmCallBlockedException} instead of calling the model when the daily cost limit does not allow it. */
     public ChatCompletionResult complete(ChatCompletionRequest request) {
-        ChatCompletionResult result = send(request);
+        Supplier<ChatCompletionResult> call = route(request);
+        ChatCompletionResult result;
+        if (request.apiKey() == null || request.apiKey().isBlank()) {
+            // The client reports the missing key without calling the provider.
+            result = call.get();
+        } else {
+            LlmUsageService.Reservation reservation = llmUsageService.reserve(request);
+            result = call.get();
+            llmUsageService.settle(reservation, result);
+        }
         if (result != null && !result.succeeded()) {
             logFailure(request, result);
         }
@@ -45,16 +58,17 @@ public class ChatModelGateway {
                 failure.cause() == null ? null : failure.cause().getClass().getSimpleName(), failure.providerError());
     }
 
-    private ChatCompletionResult send(ChatCompletionRequest request) {
+    private Supplier<ChatCompletionResult> route(ChatCompletionRequest request) {
         if (transport(request.stage()) == ChatTransport.HTTP) {
-            return httpChatClient.complete(request);
+            return () -> httpChatClient.complete(request);
         }
         if (request.openAi()) {
-            return springAiChatClient.complete(request, null);
+            return () -> springAiChatClient.complete(request, null);
         }
         // Spring AI always sends topP to Gemini, so a model without a verified default stays on direct HTTP.
         Double topP = verifiedGeminiTopP().get(request.model());
-        return topP == null ? httpChatClient.complete(request) : springAiChatClient.complete(request, topP);
+        return topP == null
+                ? () -> httpChatClient.complete(request) : () -> springAiChatClient.complete(request, topP);
     }
 
     public void requireSupportedClient(Stage stage) {

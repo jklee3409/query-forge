@@ -9,12 +9,14 @@ import io.queryforge.backend.rag.chat.answer.service.ChatAnswerService;
 import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionRequest;
 import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionResult;
 import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionResult.FailureType;
+import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionResult.Usage;
 import io.queryforge.backend.rag.provider.chat.dto.ChatTransport;
 import io.queryforge.backend.rag.provider.chat.gateway.ChatModelGateway;
 import io.queryforge.backend.rag.provider.chat.gateway.HttpChatClient;
 import io.queryforge.backend.rag.provider.chat.gateway.SpringAiChatClient;
 import io.queryforge.backend.rag.provider.environment.model.RewriteModelSelection;
 import io.queryforge.backend.rag.provider.environment.service.RuntimeEnvService;
+import io.queryforge.backend.rag.provider.usage.service.LlmUsageService;
 import io.queryforge.backend.rag.retrieval.agentic.planning.service.AgenticQueryPlannerService;
 import io.queryforge.backend.rag.retrieval.candidate.model.RetrievalDoc;
 import io.queryforge.backend.rag.retrieval.rewrite.dto.RewriteDtos.GenerationDiagnostics;
@@ -229,6 +231,32 @@ class ChatTransportEquivalenceTest {
         assertThat(springAi.requests()).isEqualTo(http.requests());
     }
 
+    @ParameterizedTest
+    @CsvSource({"openai, http, 100, 20", "openai, spring_ai, 100, 20", "gemini, http, 100, 45", "gemini, spring_ai, 100, 45"})
+    void readsTheReportedTokens(String provider, String client, long input, long output) throws Exception {
+        reply = withUsage(provider, success(provider, Feature.REWRITE.content));
+        assertThat(run(Feature.REWRITE, provider, client).completions()).singleElement()
+                .extracting(ChatCompletionResult::usage).isEqualTo(new Usage(input, output));
+
+        // The provider bills a response without text as well.
+        reply = withUsage(provider, success(provider, ""));
+        assertThat(run(Feature.REWRITE, provider, client).completions()).singleElement().satisfies(completion -> {
+            assertThat(completion.succeeded()).isFalse();
+            assertThat(completion.usage()).isEqualTo(new Usage(input, output));
+        });
+    }
+
+    private Reply withUsage(String provider, Reply reply) throws IOException {
+        ObjectNode envelope = (ObjectNode) mapper.readTree(reply.body());
+        if ("openai".equals(provider)) {
+            envelope.putObject("usage").put("prompt_tokens", 100).put("completion_tokens", 20).put("total_tokens", 120);
+        } else {
+            envelope.putObject("usageMetadata").put("promptTokenCount", 100).put("candidatesTokenCount", 20)
+                    .put("thoughtsTokenCount", 25).put("totalTokenCount", 145);
+        }
+        return new Reply(reply.status(), envelope.toString());
+    }
+
     private static Stream<Arguments> combinations() {
         return Stream.of(Feature.values())
                 .flatMap(feature -> Stream.of("openai", "gemini").map(provider -> Arguments.of(feature, provider)));
@@ -319,7 +347,8 @@ class ChatTransportEquivalenceTest {
     }
 
     private ChatModelGateway recordingGateway() {
-        return new ChatModelGateway(environment(), new HttpChatClient(mapper), new SpringAiChatClient()) {
+        return new ChatModelGateway(environment(), new HttpChatClient(mapper), new SpringAiChatClient(),
+                mock(LlmUsageService.class)) {
             @Override
             public ChatCompletionResult complete(ChatCompletionRequest request) {
                 ChatCompletionResult result = super.complete(shortTimeout == null ? request : new ChatCompletionRequest(
