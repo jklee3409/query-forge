@@ -85,9 +85,11 @@ Base path: `/api/admin/corpus`
 
 ## Example calls
 
+[인증 문서](authentication.md)의 방법으로 로그인해 받은 `cookies.txt`를 씁니다.
+
 ```bash
-curl "http://localhost:8080/api/admin/corpus/documents?product_name=spring-framework&search=bean&active_only=true"
-curl "http://localhost:8080/api/admin/corpus/chunks?document_id=doc_test_1&code_presence=true"
-curl "http://localhost:8080/api/admin/corpus/anchors?document_id=doc_test_1&limit=20"
-curl "http://localhost:8080/api/admin/corpus/documents/doc_test_1/preview/chunk-boundaries"
+curl -b cookies.txt "http://localhost:8080/api/admin/corpus/documents?product_name=spring-framework&search=bean&active_only=true"
+curl -b cookies.txt "http://localhost:8080/api/admin/corpus/chunks?document_id=doc_test_1&code_presence=true"
+curl -b cookies.txt "http://localhost:8080/api/admin/corpus/anchors?document_id=doc_test_1&limit=20"
+curl -b cookies.txt "http://localhost:8080/api/admin/corpus/documents/doc_test_1/preview/chunk-boundaries"
 ```

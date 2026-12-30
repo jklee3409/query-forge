@@ -22,7 +22,9 @@ Spring Boot backend for Admin Console APIs, RAG APIs, pipeline command orchestra
 - For a missing or malformed v2 retrieval context, the worker checks the recorded retrieval configuration hash and reopens that retrieval item under the job row lock. The existing retry flow preserves completed memory and the old retrieval result in item history, then hands the new run ID to answer evaluation.
 - Java retrieval evaluation resolves recorded rewrite models through the runtime catalog and passes top-level Agentic limits to the planner and RRF merger.
 - `RagTracePersistenceService` writes the completed non-Agentic rewrite log and its memory and candidate rows after the answer. Live chat reuses the loaded runtime config for readiness and reuses the query features when updating routing with retrieval evidence.
-- `src/main/java/io/queryforge/backend/{common,ui}/`: shared logging and React routes
+- `src/main/java/io/queryforge/backend/rag/provider/usage/`: LLM usage records in `llm_usage` and the daily cost limit checked before every online call
+- `src/main/java/io/queryforge/backend/common/security/`: administrator login, and the access tokens of MCP clients and the pipeline
+- `src/main/java/io/queryforge/backend/{common/logging,ui}/`: shared logging and React routes
 - `src/test/java/io/queryforge/backend/`: unit and MVC tests in their corresponding feature and role packages, and cross-role tests in `integration`
 - `src/main/resources/db/migration/*`: Flyway schema migrations
 - `src/main/resources/static/react/*`: bundled admin UI assets

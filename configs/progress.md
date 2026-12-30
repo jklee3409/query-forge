@@ -3,6 +3,10 @@
 ## Overview
 High-level progress tracking for the project.
 
+## [2026-12-30] LLM 비용 한도와 단가
+
+- `app/llm_usage_policy.yml`에 하루 한도와 모델 단가를 둔다. `gemini-2.5-flash-lite`와 `gpt-4.1-mini`의 단가는 공식 가격 페이지에서 확인했다. `gemini-2.5-flash`는 찾지 못해 비워 두었고, 단가를 넣기 전에는 호출되지 않는다.
+
 ## [2026-06-01] Session Summary (Compact Rewrite Prompt Calibration)
 - What was done: Tightened `prompts/rewrite/selective_rewrite_v3.md` so `memory_expanded` candidates use short exact anchors from trusted memory and `raw_standalone` avoids broad domain-only rewrites.
 - Key decisions: Preserved the prompt schema and LLM model; changes are prompt-only controls for compact anchor-bearing retrieval queries.

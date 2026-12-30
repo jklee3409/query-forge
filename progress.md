@@ -1,5 +1,9 @@
 # progress.md
 
+## [2026-12-30] LLM 비용 한도와 관리자 로그인
+
+- LLM 호출의 토큰과 비용을 기록하고 하루 1달러를 넘기지 않는다. 제공자가 거절한 작업은 다시 시도하지 않는다. 화면과 API는 로그인, MCP는 접근 토큰이 필요하다. 로그에 남던 API 키도 제거했다. [backend 기록](backend/progress.md), [pipeline 기록](pipeline/progress.md), [인증 문서](docs/api/authentication.md)
+
 ## [2026-12-28] 등록한 문서의 한국어 검색
 
 - 등록한 사이트를 수집하면 색인과 의미 검색 설정까지 이어진다. 새 도메인이 기존 도메인의 실험을 막던 문제와 용어를 덮어쓰던 문제를 고쳤다. 질문 임베딩 프로세스를 재사용해 첫 질문 뒤에는 바로 검색된다. 기존 도메인의 데이터와 검색 결과는 전과 같다. [backend 기록](backend/progress.md), [pipeline 기록](pipeline/progress.md)

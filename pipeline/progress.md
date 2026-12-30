@@ -1,5 +1,11 @@
 # progress.md
 
+## [2026-12-30] LLM 하루 한도와 backend 접근 토큰
+
+- 생성, 게이팅, 평가의 LLM 호출이 backend와 같은 `llm_usage`와 하루 한도를 쓴다. Gemini Batch는 제출 전에 묶음 전체의 비용을 예약한다. 제공자가 거절한 요청은 다른 모델로 넘기거나 재시도하지 않는다.
+- 검색 평가는 `QUERY_FORGE_PIPELINE_TOKEN`으로 backend를 부른다. backend가 시작한 작업은 자동으로 받고, 명령을 직접 실행할 때만 넣는다.
+- `test_llm_usage` 8건, `test_llm_client` 22건, `test_java_retrieval_client` 25건을 포함해 바뀐 모듈의 테스트를 통과했다. 임시 PostgreSQL에서 10개를 동시에 불러 한도 안의 4개만 실행되는 것을 확인했다.
+
 ## [2026-12-28] 등록한 사이트의 색인, 이어받기, 반복 문구 제거
 
 - `embed-domain-chunks`는 한 도메인에서 색인되지 않았거나 내용이 바뀐 청크만 처리한다. 배치마다 저장해 끊겨도 남은 청크부터 이어 간다. `common/embedding_worker.py`는 질문 임베딩 요청을 계속 받는 프로세스다.

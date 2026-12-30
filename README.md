@@ -320,9 +320,13 @@ Windows PowerShell:
 .\scripts\run-backend.ps1
 ```
 
-Backend는 기본적으로 `http://localhost:8080`에서 실행되며, React production bundle이 준비되어 있으면 `/admin` 경로로 Admin Console을 서빙합니다. API에 로그인이 없으므로 같은 컴퓨터에서 보낸 요청만 받습니다. 다른 컴퓨터의 접속을 허용하려면 `SERVER_ADDRESS=0.0.0.0`을 지정합니다.
+Backend는 기본적으로 `http://localhost:8080`에서 실행되며, React production bundle이 준비되어 있으면 `/admin` 경로로 Admin Console을 서빙합니다. 화면과 API를 쓰려면 관리자 로그인이 필요합니다. `.env`의 `QUERY_FORGE_ADMIN_PASSWORD`에 비밀번호를 넣고 backend를 시작합니다. 값이 없으면 로그인할 수 없고 API도 잠깁니다. 아이디는 `QUERY_FORGE_ADMIN_USERNAME`이며 비워 두면 `admin`입니다. 인증 방식은 [인증 문서](docs/api/authentication.md)에 있습니다.
 
-MCP 클라이언트에서 문서를 검색하려면 `QUERY_FORGE_MCP_ENABLED=true`로 실행하고 `http://localhost:8080/mcp`에 연결합니다. 도구 목록과 한계는 [MCP 도구 문서](docs/api/mcp_tools.md)에 있습니다.
+기본 설정에서는 같은 컴퓨터에서 보낸 요청만 받습니다. 다른 컴퓨터의 접속을 허용하려면 `SERVER_ADDRESS=0.0.0.0`을 지정합니다. HTTP는 비밀번호를 암호화하지 않으므로 믿을 수 있는 네트워크에서만 씁니다.
+
+LLM 비용은 backend와 pipeline을 합쳐 하루 1달러까지 쓸 수 있습니다. 한도를 넘거나 단가가 등록되지 않은 모델은 호출하지 않습니다. 한도와 단가는 `configs/app/llm_usage_policy.yml`에 있고, 한도는 `QUERY_FORGE_LLM_DAILY_COST_LIMIT_USD`로도 바꿀 수 있습니다.
+
+MCP 클라이언트에서 문서를 검색하려면 `QUERY_FORGE_MCP_ENABLED=true`와 `QUERY_FORGE_MCP_TOKEN`을 지정해 실행하고 `http://localhost:8080/mcp`에 연결합니다. 도구 목록과 한계는 [MCP 도구 문서](docs/api/mcp_tools.md)에 있습니다.
 
 ### 3. Frontend 개발 서버 실행
 

@@ -11,6 +11,7 @@ Python pipeline for data processing, synthetic query generation, quality gating,
 - `memory/build_memory.py`: memory entry construction
 - `datasets/import_eval_jsonl.py`: adds and updates evaluation samples from JSONL without deleting others
 - `eval/*`: retrieval/answer evaluation stages
+- `common/llm_usage.py`: LLM usage records in `llm_usage` and the daily cost limit checked before every call
 - `eval/java_retrieval_client.py`: optional Java retrieval eval endpoint client for `POST /api/rag/eval/retrieval`
 - The Java retrieval client forwards recorded rewrite model identifiers and Agentic execution limits with the other Java runtime overrides. Server-side configuration supplies provider credentials.
 - `eval/official_retrieval_eval.py` maps official v2 rows to Java modes and verifies their snapshots and traces. `eval/retrieval_context.py` passes Java's ordered chunk IDs to answer evaluation using the retrieval run ID.

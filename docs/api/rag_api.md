@@ -35,6 +35,15 @@
 - `rerankedDocs`
 - `latencyBreakdown`
 
+LLM을 부르지 않고 막은 경우에는 `ProblemDetail`의 `code`로 이유를 알린다. 재작성과 답변, 검색 평가 API에 똑같이 적용된다.
+
+| 상태 | `code` | 뜻 |
+| --- | --- | --- |
+| 429 | `llm_daily_limit_reached` | 이번 호출의 최대 예상 비용을 더하면 하루 한도를 넘는다 |
+| 503 | `llm_daily_limit_not_configured` | 하루 한도가 비어 있거나 읽을 수 없다 |
+| 503 | `llm_price_not_configured` | 모델의 단가가 `configs/app/llm_usage_policy.yml`에 없다 |
+| 503 | `llm_usage_store_unavailable` | 사용량을 DB에 기록할 수 없다 |
+
 ## 2. POST `/api/rewrite/preview`
 
 실제 답변 생성 없이 rewrite 후보와 후보 confidence를 미리 확인한다.
@@ -97,7 +106,7 @@ chunk/memory 임베딩 재색인.
 
 ## 9. POST `/api/rag/eval/retrieval`
 
-검색 전용 평가 API는 `persistPolicy=NONE`, `answerGeneration=false`로 실행한다. 공식 평가 v2는 `runtimeConfig.eval_policy_version=2`를 사용한다.
+검색 전용 평가 API는 `persistPolicy=NONE`, `answerGeneration=false`로 실행한다. 파이프라인은 접근 토큰으로 이 주소만 부를 수 있다([인증](authentication.md)). 공식 평가 v2는 `runtimeConfig.eval_policy_version=2`를 사용한다.
 
 - 공식 `selective_rewrite`와 `anchor_aware_rewrite`는 `source_gating_batch_id`와 `source_gating_run_id` 또는 각 복수 필드에 명시된 UUID가 필요하다. 누락·형식 오류는 HTTP 400 `invalid_eval_snapshot`으로 응답한다. 지정 스냅샷이 현재 도메인·게이팅 preset·생성 전략과 일치하고 메모리 및 readiness 조건이 충족되어야 한다. 준비 실패는 검색 전에 HTTP 400 `eval_snapshot_not_ready`로 응답한다. 공식 `raw_only`는 스냅샷을 사용하지 않는다.
 - 재작성을 실행하는 평가 요청은 `runtimeConfig.llm_rewrite_model`, `llm_model` 순으로 모델을 지정할 수 있다. 활성화된 카탈로그 모델과 공급자를 사용하며, 비허용 모델은 HTTP 400 `invalid_eval_rewrite_model`로 응답한다. 명시한 모델은 해당 공급자 HTTP 요청에 적용된다. 접속 주소와 자격 증명은 서버 설정에서 읽는다.

@@ -6,6 +6,7 @@
 
 | 영역 | 구현 controller | 문서 |
 | --- | --- | --- |
+| 로그인과 접근 토큰 | `AuthSessionController`, `SecurityConfiguration` | `authentication.md` |
 | Corpus Admin | `CorpusAdminController` | `corpus_admin_api.md` |
 | Pipeline Admin | `PipelineAdminController` | `admin_pipeline_api.md` |
 | Online RAG / Experiment API | `RagController` | `rag_api.md` |

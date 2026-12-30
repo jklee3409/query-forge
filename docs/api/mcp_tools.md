@@ -4,14 +4,15 @@ MCP 클라이언트에서 기술 문서를 찾는 읽기 전용 도구입니다.
 
 ## 켜는 방법
 
-기본값은 꺼짐이고, 꺼져 있으면 `/mcp`는 404입니다. `QUERY_FORGE_MCP_ENABLED=true`로 backend를 실행한 뒤 MCP 클라이언트에 아래 주소를 등록합니다.
+기본값은 꺼짐입니다. `QUERY_FORGE_MCP_ENABLED=true`와 접근 토큰 `QUERY_FORGE_MCP_TOKEN`을 지정해 backend를 실행한 뒤 MCP 클라이언트에 아래 주소와 헤더를 등록합니다. 토큰은 추측하기 어려운 긴 임의의 값으로 정합니다. 토큰이 없으면 모든 요청을 401로 거부합니다.
 
 - 주소: `http://localhost:8080/mcp`
+- 헤더: `Authorization: Bearer <QUERY_FORGE_MCP_TOKEN 값>`
 - 전송 방식: Streamable HTTP. 세션을 유지하지 않는 stateless 서버입니다.
 
 기본 목록은 문서 도구 `list_domains`, `search_documents`, `get_chunk` 3개입니다. `QUERY_FORGE_MCP_EXPERIMENT_TOOLS_ENABLED=true`를 함께 지정하면 실험 조회 도구 4개를 더해 7개가 됩니다.
 
-MCP Inspector에서는 전송 방식으로 Streamable HTTP를 고르고 같은 주소를 넣습니다. 인증이 없으므로 `localhost`, `127.0.0.1`, `[::1]`로 온 요청만 받습니다. 다른 Host는 421, 다른 웹페이지의 Origin은 403으로 거부합니다. `SERVER_ADDRESS`를 바꿔도 이 제한은 그대로입니다. 브라우저가 아닌 프로그램은 Host를 꾸밀 수 있으므로, 서버를 외부에 공개하려면 인증을 먼저 추가해야 합니다.
+MCP Inspector에서는 전송 방식으로 Streamable HTTP를 고르고 같은 주소와 헤더를 넣습니다. 토큰이 맞아도 `localhost`, `127.0.0.1`, `[::1]`로 온 요청만 받습니다. 다른 Host는 421, 다른 웹페이지의 Origin은 403으로 거부합니다. `SERVER_ADDRESS`를 바꿔도 이 제한은 그대로입니다. 인증 방식 전체는 [인증 문서](authentication.md)에 있습니다.
 
 ## 도구
 

@@ -3,6 +3,10 @@
 ## Overview
 High-level progress tracking for the `docs` directory.
 
+## [2026-12-30] 인증 문서
+
+- `api/authentication.md`에 로그인, 접근 토큰, 오류 코드를 정리하고 MCP와 RAG API 문서를 맞췄다. 문서의 `curl` 로그인 예시를 실행해 확인했다.
+
 ## [2026-12-27] 작업용 설계 문서 추적 제외
 
 - 특정 변경을 위한 설계 문서를 저장소 추적에서 빼고, 문서 목차와 읽는 순서를 현재 구조를 설명하는 문서 기준으로 맞췄다.

@@ -10,6 +10,7 @@
 - `app/application.yml`, `app/application-docker.yml`: 애플리케이션 공통 및 Docker 프로파일 설정
 - `app/chunking.yml`: 문서 청킹 파라미터
 - `app/model_catalog.yml`: Admin runtime options/model allowlist 카탈로그 (`llm_providers`, `llm_models`, `dense_embedding_models`, `retrieval_backends`, `retriever_modes`, `rewrite_failure_policies`, `rewrite_query_profiles`, `default_parameter_ranges`)
+- `app/llm_usage_policy.yml`: 하루 LLM 비용 한도와 모델별 단가. backend와 pipeline이 함께 읽음
 - `app/sources/*.yaml`: 수집 대상 소스 정의(Spring Boot/Data/Framework/Security, PostgreSQL current docs, PostGIS docs)
 - `experiments/*.yaml`: generation/gating/eval 실험 프리셋(`gen_*`, `e2e_*`, `rule_*`, `rewrite_*` 등)
 - `prompts/query_generation/gen_[a-g]_v1.md`: 전략별 합성 질의 프롬프트
