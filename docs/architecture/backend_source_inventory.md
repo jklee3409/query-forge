@@ -798,6 +798,12 @@
 | --- | --- | --- |
 | [QueryForgeApplication](../../backend/src/main/java/io/queryforge/backend/QueryForgeApplication.java#L7) | — | — |
 
+### `rag.chat.advice`
+
+| Type | Named nested types | Backend type references |
+| --- | --- | --- |
+| [ChatApiExceptionHandler](../../backend/src/main/java/io/queryforge/backend/rag/chat/advice/ChatApiExceptionHandler.java#L27) | `InvalidField` | `AnswerGenerationException`, `ChatDomainNotFoundException`, `ChatUnavailableException`, `GeminiServiceUnavailableException`, `RagController` |
+
 ### `rag.chat.answer.dto`
 
 | Type | Named nested types | Backend type references |
@@ -808,6 +814,7 @@
 
 | Type | Named nested types | Backend type references |
 | --- | --- | --- |
+| [AnswerGenerationException](../../backend/src/main/java/io/queryforge/backend/rag/chat/answer/exception/AnswerGenerationException.java#L4) | — | — |
 | [GeminiServiceUnavailableException](../../backend/src/main/java/io/queryforge/backend/rag/chat/answer/exception/GeminiServiceUnavailableException.java#L3) | — | — |
 
 ### `rag.chat.answer.prompt`
@@ -834,6 +841,12 @@
 | Type | Named nested types | Backend type references |
 | --- | --- | --- |
 | [ChatDtos](../../backend/src/main/java/io/queryforge/backend/rag/chat/dto/ChatDtos.java#L13) | `AskRequest`, `AskResponse` | `AgenticRetrievalDtos`, `ChatConfigDtos`, `RetrievalDtos`, `RewriteDtos` |
+
+### `rag.chat.exception`
+
+| Type | Named nested types | Backend type references |
+| --- | --- | --- |
+| [ChatUnavailableException](../../backend/src/main/java/io/queryforge/backend/rag/chat/exception/ChatUnavailableException.java#L9) | `Reason` | — |
 
 ### `rag.chat.routing.service`
 
@@ -1166,6 +1179,12 @@
 | --- | --- | --- |
 | [ChatConfigDtos](../../backend/src/main/java/io/queryforge/backend/rag/runtime/configuration/dto/ChatConfigDtos.java#L9) | `ChatDomainOption`, `ChatRuntimeConfigResponse`, `ChatRuntimeConfigRequest`, `ChatRuntimeConfigProvenanceRow` | — |
 
+### `rag.runtime.configuration.exception`
+
+| Type | Named nested types | Backend type references |
+| --- | --- | --- |
+| [ChatDomainNotFoundException](../../backend/src/main/java/io/queryforge/backend/rag/runtime/configuration/exception/ChatDomainNotFoundException.java#L6) | — | — |
+
 ### `rag.runtime.configuration.repository`
 
 | Type | Named nested types | Backend type references |
@@ -1297,7 +1316,7 @@
 
 | Type | Named nested types | Backend type references |
 | --- | --- | --- |
-| [RagApiExceptionHandler](../../backend/src/main/java/io/queryforge/backend/rag/web/advice/RagApiExceptionHandler.java#L10) | — | `GeminiServiceUnavailableException`, `RagRetrievalEvalException` |
+| [RagApiExceptionHandler](../../backend/src/main/java/io/queryforge/backend/rag/web/advice/RagApiExceptionHandler.java#L10) | — | `RagRetrievalEvalException` |
 
 ### `ui.controller`
 
@@ -1373,6 +1392,12 @@
 | Type | Named nested types | Backend type references |
 | --- | --- | --- |
 | [RagControllerWebTest](../../backend/src/test/java/io/queryforge/backend/rag/chat/controller/RagControllerWebTest.java#L28) | — | `ChatDtos`, `EvalReportController`, `EvalReportDtos`, `EvalReportService`, `GeminiServiceUnavailableException`, `RagController`, `RagService` |
+
+### `rag.chat.integration`
+
+| Type | Named nested types | Backend type references |
+| --- | --- | --- |
+| [ChatErrorResponseIntegrationTest](../../backend/src/test/java/io/queryforge/backend/rag/chat/integration/ChatErrorResponseIntegrationTest.java#L41) | — | `ChatCompletionResult`, `ChatModelGateway`, `ChatTransport`, `DenseEmbeddingService` |
 
 ### `rag.chat.service`
 

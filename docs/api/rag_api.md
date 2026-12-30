@@ -9,20 +9,25 @@
 ```json
 {
   "query": "Spring Security 인증 필터 체인 순서가 뭐야?",
+  "domainId": "11111111-1111-1111-1111-111111111111",
   "sessionId": "session-1",
   "sessionContext": {
     "previous_user_question": "로그인 설정은 했어",
     "previous_assistant_summary": "기본 보안 설정은 완료됨"
-  },
-  "mode": "selective_rewrite",
-  "retrievalTopK": 20,
-  "rerankTopN": 5,
-  "memoryTopN": 5,
-  "rewriteCandidateCount": 3,
-  "rewriteThreshold": 0.05,
-  "gatingPreset": "full_gating"
+  }
 }
 ```
+
+| 필드 | 필수 | 조건 |
+| --- | --- | --- |
+| `query` | 예 | 빈 값이 아니고 1,000자 이하 |
+| `domainId` | 예 | 활성 도메인의 UUID |
+| `sessionId` | 아니요 | 200자 이하 |
+| `sessionContext` | 아니요 | 도메인 설정에서 이전 대화 사용을 켰을 때만 읽는다 |
+
+검색 개수, 재작성 방식, 게이팅 조건은 요청이 아니라 도메인의 Chat Settings에서 정한다. 요청에 넣어도 쓰지 않는다. `rewriteQueryProfile`도 받지만 쓰지 않는다.
+
+질문 길이는 임베딩 모델의 한도에 맞췄다. 모델은 512토큰까지만 읽고 나머지는 알리지 않고 버린다. 한국어 1,000자는 390토큰쯤이다.
 
 응답 필수 필드:
 
@@ -35,7 +40,33 @@
 - `rerankedDocs`
 - `latencyBreakdown`
 
-LLM을 부르지 않고 막은 경우에는 `ProblemDetail`의 `code`로 이유를 알린다. 재작성과 답변, 검색 평가 API에 똑같이 적용된다.
+요청을 처리하지 못하면 `ProblemDetail`(RFC 9457)로 답하고 `code`로 원인을 알린다. `detail`은 화면에 보여 줄 수 있는 고정된 안내이며, 서버 내부의 원인은 로그에만 남는다.
+
+| 상태 | `code` | 뜻 |
+| --- | --- | --- |
+| 400 | `invalid_request` | 필드 값이 잘못됐다. `errors`에 `field`와 `message`가 있다 |
+| 400 | `malformed_request` | 본문을 JSON으로 읽을 수 없다 |
+| 404 | `chat_domain_not_found` | 활성 도메인이 아니다 |
+| 409 | `chat_not_configured` | 저장된 채팅 설정이 없다 |
+| 409 | `chat_disabled` | 채팅이 꺼져 있다 |
+| 409 | `chat_not_ready` | 스냅샷이나 메모리가 준비되지 않았다. `blockingReasons`에 이유가 있다 |
+| 502 | `answer_generation_failed` | 답변 모델이 오류를 냈거나, 시간을 넘겼거나, 쓸 수 없는 답을 보냈다 |
+| 500 | `chat_failed` | 그 밖의 서버 오류 |
+
+Gemini가 재시도 뒤에도 503이면 503과 `errorCode: GEMINI_SERVICE_UNAVAILABLE`로 답한다.
+
+```json
+{
+  "title": "Invalid request",
+  "status": 400,
+  "detail": "요청 값을 확인해 주세요.",
+  "instance": "/api/chat/ask",
+  "code": "invalid_request",
+  "errors": [{"field": "query", "message": "질문을 입력해 주세요."}]
+}
+```
+
+LLM을 부르지 않고 막은 경우에도 `code`로 이유를 알린다. 재작성과 답변, 검색 평가 API에 똑같이 적용된다.
 
 | 상태 | `code` | 뜻 |
 | --- | --- | --- |

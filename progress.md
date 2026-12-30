@@ -1,5 +1,9 @@
 # progress.md
 
+## [2026-12-30] 채팅 API의 입력 검증과 오류 응답
+
+- 채팅 API가 틀린 필드와 이유를 알리고, 서버 내부의 오류 메시지는 응답에 넣지 않는다. 없는 도메인은 404, 채팅 설정 문제는 409, 답변 모델의 실패는 502로 답한다. [backend 기록](backend/progress.md), [RAG API 문서](docs/api/rag_api.md)
+
 ## [2026-12-30] GitHub Actions로 테스트 자동 실행
 
 - `main`에 올리거나 PR을 열면 backend와 pipeline의 전체 테스트, frontend의 lint와 빌드를 돌린다. 커밋된 화면이 소스와 다르면 실패한다. 설정은 `.github/workflows/ci.yml`에 있다.
