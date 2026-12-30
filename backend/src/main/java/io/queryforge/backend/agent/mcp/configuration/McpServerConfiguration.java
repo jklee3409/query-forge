@@ -6,6 +6,9 @@ import io.modelcontextprotocol.server.McpStatelessServerFeatures.SyncToolSpecifi
 import io.modelcontextprotocol.server.transport.DefaultServerTransportSecurityValidator;
 import io.queryforge.backend.agent.analysis.service.DocumentLookupService;
 import io.queryforge.backend.agent.analysis.service.ExperimentAnalysisService;
+import io.queryforge.backend.agent.domainbuild.service.DocumentSiteRegistrationService;
+import io.queryforge.backend.agent.domainbuild.service.DomainBuildService;
+import io.queryforge.backend.agent.mcp.tool.McpBuildTools;
 import io.queryforge.backend.agent.mcp.tool.McpDocumentTools;
 import io.queryforge.backend.agent.mcp.tool.McpExperimentTools;
 import io.queryforge.backend.agent.mcp.tool.McpToolResponses;
@@ -31,11 +34,14 @@ public class McpServerConfiguration {
     List<SyncToolSpecification> mcpToolSpecifications(
             ExperimentAnalysisService experiments,
             DocumentLookupService documents,
+            DocumentSiteRegistrationService sites,
+            DomainBuildService builds,
             ObjectMapper objectMapper,
             @Value("${query-forge.mcp.experiment-tools-enabled:false}") boolean experimentToolsEnabled
     ) {
         McpToolResponses responses = new McpToolResponses(objectMapper);
-        List<Object> tools = new ArrayList<>(List.of(new McpDocumentTools(documents, responses)));
+        List<Object> tools = new ArrayList<>(List.of(
+                new McpDocumentTools(documents, responses), new McpBuildTools(sites, builds, responses)));
         if (experimentToolsEnabled) {
             tools.add(new McpExperimentTools(experiments, responses));
         }

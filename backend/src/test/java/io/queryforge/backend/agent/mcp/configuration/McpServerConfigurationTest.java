@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.modelcontextprotocol.server.McpStatelessServerFeatures.SyncToolSpecification;
 import io.queryforge.backend.agent.analysis.service.DocumentLookupService;
 import io.queryforge.backend.agent.analysis.service.ExperimentAnalysisService;
+import io.queryforge.backend.agent.domainbuild.service.DocumentSiteRegistrationService;
+import io.queryforge.backend.agent.domainbuild.service.DomainBuildService;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.mcp.server.common.autoconfigure.properties.McpServerStreamableHttpProperties;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
@@ -25,14 +27,17 @@ class McpServerConfigurationTest {
             .withUserConfiguration(McpServerConfiguration.class)
             .withBean(ExperimentAnalysisService.class, () -> mock(ExperimentAnalysisService.class))
             .withBean(DocumentLookupService.class, () -> mock(DocumentLookupService.class))
+            .withBean(DocumentSiteRegistrationService.class, () -> mock(DocumentSiteRegistrationService.class))
+            .withBean(DomainBuildService.class, () -> mock(DomainBuildService.class))
             .withBean(ObjectMapper.class, ObjectMapper::new)
             .withBean("mcpServerJsonMapper", JsonMapper.class, JsonMapper::shared)
             .withBean(McpServerStreamableHttpProperties.class, McpServerStreamableHttpProperties::new);
 
     @Test
-    void offersOnlyDocumentToolsByDefault() {
+    void offersDocumentAndBuildToolsByDefault() {
         runner.run(context -> assertThat(toolNames(context))
-                .containsExactlyInAnyOrder("list_domains", "search_documents", "get_chunk"));
+                .containsExactlyInAnyOrder("list_domains", "search_documents", "get_chunk",
+                        "register_document_site", "start_build", "get_build_status", "cancel_build"));
     }
 
     @Test
@@ -40,6 +45,7 @@ class McpServerConfigurationTest {
         runner.withPropertyValues("QUERY_FORGE_MCP_EXPERIMENT_TOOLS_ENABLED=true")
                 .run(context -> assertThat(toolNames(context)).containsExactlyInAnyOrder(
                         "list_domains", "search_documents", "get_chunk",
+                        "register_document_site", "start_build", "get_build_status", "cancel_build",
                         "list_experiments", "get_experiment", "compare_experiments", "list_regressed_queries"));
     }
 

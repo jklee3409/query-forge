@@ -5,6 +5,11 @@ import io.queryforge.backend.admin.console.evaluation.run.service.RagTestService
 import io.queryforge.backend.admin.console.jobs.service.LlmJobService;
 import io.queryforge.backend.rag.provider.chat.gateway.ChatModelGateway;
 import io.queryforge.backend.rag.retrieval.rerank.service.CohereRerankService;
+import io.queryforge.backend.admin.console.gating.service.GatingService;
+import io.queryforge.backend.admin.console.synthetic.service.SyntheticGenerationService;
+import io.queryforge.backend.agent.domainbuild.service.DomainBuildApprovalService;
+import io.queryforge.backend.agent.domainbuild.service.DomainBuildRunner;
+import io.queryforge.backend.agent.domainbuild.service.DomainBuildService;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Field;
@@ -18,8 +23,18 @@ import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Tools must not reach a model call or a service that starts or deletes runs, not even through another service. */
+/** Follows the fields of the tools, so a call through another service is found too. */
 class McpToolDependencyTest {
+
+    /** Approving a paid step stays with the administrator who is logged in. */
+    @Test
+    void buildToolsCannotApproveOrCallAModel() {
+        Set<Class<?>> reachable = reachable(List.of(McpBuildTools.class));
+
+        assertThat(reachable).contains(DomainBuildService.class).doesNotContain(
+                DomainBuildApprovalService.class, DomainBuildRunner.class, ChatModelGateway.class,
+                SyntheticGenerationService.class, GatingService.class);
+    }
 
     @Test
     void toolsCannotReachModelCallsOrRunChanges() {

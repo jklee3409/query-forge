@@ -13,6 +13,20 @@ public final class DomainBuildDtos {
     private DomainBuildDtos() {
     }
 
+    /** @param allowPrefixes null collects the pages under the folder of the start URL */
+    public record SiteRegistration(
+            String domainKey,
+            String displayName,
+            String url,
+            List<String> allowPrefixes,
+            Integer maxPages,
+            Boolean collectionPermitted
+    ) {
+    }
+
+    public record SiteView(UUID domainId, String domainKey, String displayName, String url) {
+    }
+
     /** @param requestKey the same key starts a build only once */
     public record BuildStartRequest(String requestKey) {
     }

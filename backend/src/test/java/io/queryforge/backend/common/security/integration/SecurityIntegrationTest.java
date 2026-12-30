@@ -22,6 +22,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -137,6 +138,24 @@ class SecurityIntegrationTest {
         assertThat(listTools("").statusCode()).isEqualTo(401);
         login("tester", PASSWORD);
         assertThat(listTools("").statusCode()).as("the browser session does not open /mcp").isEqualTo(401);
+    }
+
+    @Test
+    void letsOnlyALoggedInAdministratorApproveABuild() throws Exception {
+        String approve = "/api/admin/builds/00000000-0000-0000-0000-000000000001/approve";
+        String[] json = {"Content-Type", "application/json"};
+
+        for (String token : List.of(MCP_TOKEN, PIPELINE_TOKEN)) {
+            assertThat(post(approve, "{}", "Content-Type", "application/json", "Authorization", "Bearer " + token)
+                    .statusCode()).isIn(401, 403);
+        }
+        assertThat(post(approve, "{}", json).statusCode()).isIn(401, 403);
+
+        login("tester", PASSWORD);
+        assertThat(post(approve, "{}", json).statusCode()).as("without the CSRF token").isEqualTo(403);
+        var unknown = post(approve, "{}", "Content-Type", "application/json", "X-XSRF-TOKEN", csrfToken());
+        assertThat(unknown.statusCode()).isEqualTo(404);
+        assertThat(code(unknown)).isEqualTo("not_found");
     }
 
     private HttpResponse<String> login(String username, String password) throws Exception {

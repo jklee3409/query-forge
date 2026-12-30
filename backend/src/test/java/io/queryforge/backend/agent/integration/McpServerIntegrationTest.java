@@ -12,6 +12,7 @@ import io.queryforge.backend.rag.retrieval.rerank.service.CohereRerankService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -25,10 +26,14 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
+import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -60,8 +65,17 @@ class McpServerIntegrationTest {
     static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>(
             DockerImageName.parse("pgvector/pgvector:pg16").asCompatibleSubstituteFor("postgres"));
 
+    /** Registering a site writes a file under the project root. */
+    @TempDir
+    static Path repoRoot;
+
     @DynamicPropertySource
-    static void registerProperties(DynamicPropertyRegistry registry) {
+    static void registerProperties(DynamicPropertyRegistry registry) throws IOException {
+        for (String marker : List.of("pipeline/cli.py", "backend/settings.gradle")) {
+            Files.createDirectories(repoRoot.resolve(marker).getParent());
+            Files.writeString(repoRoot.resolve(marker), "");
+        }
+        registry.add("query-forge.admin.pipeline.repo-root", () -> repoRoot.toString());
         registry.add("spring.datasource.url", postgres::getJdbcUrl);
         registry.add("spring.datasource.username", postgres::getUsername);
         registry.add("spring.datasource.password", postgres::getPassword);
@@ -106,16 +120,17 @@ class McpServerIntegrationTest {
     }
 
     @Test
-    void exposesOnlyTheReadOnlyTools() {
+    void marksTheToolsThatChangeSomething() {
         var tools = client.listTools().tools();
 
         assertThat(tools).extracting(McpSchema.Tool::name).containsExactlyInAnyOrder(
                 "list_experiments", "get_experiment", "compare_experiments", "list_regressed_queries",
-                "list_domains", "search_documents", "get_chunk");
-        assertThat(tools).allSatisfy(tool -> {
-            assertThat(tool.annotations().readOnlyHint()).isTrue();
-            assertThat(tool.annotations().destructiveHint()).isFalse();
-        });
+                "list_domains", "search_documents", "get_chunk",
+                "register_document_site", "start_build", "get_build_status", "cancel_build");
+        assertThat(tools).filteredOn(tool -> !tool.annotations().readOnlyHint()).extracting(McpSchema.Tool::name)
+                .containsExactlyInAnyOrder("register_document_site", "start_build", "cancel_build");
+        assertThat(tools).filteredOn(tool -> tool.annotations().destructiveHint()).extracting(McpSchema.Tool::name)
+                .containsExactly("cancel_build");
     }
 
     @Test
@@ -157,6 +172,38 @@ class McpServerIntegrationTest {
 
         assertThat(rowCounts()).isEqualTo(before);
         verifyNoInteractions(chatModelGateway, rerankService, executor);
+    }
+
+    /** The address is never opened here: collection starts later, in the scheduler, which is off in tests. */
+    @Test
+    void registersASiteAndStartsItsBuildOnce() throws Exception {
+        String key = "mcp-site-" + UUID.randomUUID().toString().substring(0, 8);
+        Map<String, Object> site = Map.of("domainKey", key, "displayName", "MCP 문서",
+                "url", "https://93.184.215.14/docs/", "collectionPermitted", true);
+
+        assertThat(errorCode("register_document_site", with(site, "collectionPermitted", false))).isEqualTo("invalid_argument");
+        assertThat(errorCode("register_document_site", with(site, "url", "http://127.0.0.1/docs/"))).isEqualTo("invalid_argument");
+        assertThat(errorCode("register_document_site", with(site, "domainKey", "spring"))).isEqualTo("conflict");
+        String domainId = call("register_document_site", site).path("domainId").asText();
+        assertThat(errorCode("register_document_site", site)).isEqualTo("conflict");
+
+        Map<String, Object> start = Map.of("domainId", domainId, "requestKey", "first");
+        JsonNode build = call("start_build", start);
+        assertThat(build.path("status").asText()).isEqualTo("registered");
+        assertThat(call("start_build", start).path("buildId")).isEqualTo(build.path("buildId"));
+        assertThat(errorCode("start_build", with(start, "requestKey", "second"))).isEqualTo("conflict");
+        assertThat(errorCode("start_build", with(start, "domainId", DOMAIN.toString()))).isEqualTo("invalid_argument");
+
+        Map<String, Object> id = Map.of("buildId", build.path("buildId").asText());
+        assertThat(call("get_build_status", id).path("nextAction").asText()).isNotBlank();
+        assertThat(call("cancel_build", id).path("status").asText()).isEqualTo("cancelled");
+        verifyNoInteractions(chatModelGateway, executor);
+    }
+
+    private Map<String, Object> with(Map<String, Object> arguments, String name, Object value) {
+        Map<String, Object> changed = new HashMap<>(arguments);
+        changed.put(name, value);
+        return changed;
     }
 
     @Test
