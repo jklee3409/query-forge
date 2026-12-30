@@ -1,5 +1,11 @@
 # progress.md
 
+## [2026-12-31] 평가의 재작성 채택 규칙을 Java로 통일
+
+- 새 평가는 Java 응답의 `rewriteRule`을 확인하고 행, 요약, 실행 기록에 남긴다. 요청한 규칙과 다르면 채점하지 않는다. Python 규칙은 `retrieval_eval_backend: legacy`와 `rewrite_rule: legacy_python_score`를 함께 적은 재현 실행에서만 돈다.
+- `eval-answer`는 정책 버전과 관계없이 `eval-retrieval`이 저장한 검색 결과를 채점한다. 전에는 버전이 없으면 Python으로 다시 검색하고 다른 규칙으로 골랐다. 직접 실행할 때 `--retrieval-run-id`가 필요하다.
+- 관련 Python 테스트를 통과했다. 실제 DB와 모델로는 실행하지 않았다.
+
 ## [2026-12-30] 실제 Gemini로 구축 확인
 
 - DB 사본에서 FastAPI 청크 10개로 질문 20개를 만들었다. `gemini-3.5-flash-lite`를 60번 불러 15개가 게이팅을 통과했고 메모리 15개를 만들었다. 503이 한 번 있었고 재시도로 이어졌다. 한도 초과(429)는 없었다.

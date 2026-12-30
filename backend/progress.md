@@ -1,5 +1,12 @@
 # progress.md
 
+## [2026-12-31] 평가 API의 재작성 채택 규칙을 채팅과 통일
+
+- `eval_policy_version`이 없는 검색 평가도 `RewriteDecisionPolicy.decide`로 채택을 정한다. 전에는 원 질문보다 나쁜 후보도 그대로 썼다. 예전 동작은 `rewrite_rule=legacy_best_candidate`를 적은 요청에만 남겼다. 임계값과 계산식, 채팅의 동작은 그대로다.
+- 응답의 `rewriteRule`, Admin 결과의 `metric_contribution.rewrite_rule`, 실행 설정에 규칙을 남기고, 실험 비교가 설정 차이로 보여 준다. Admin 작업은 버전이 없는 평가에서도 검색 실행 ID를 `eval-answer`에 넘긴다. 스키마 변경은 없다.
+- 남은 문제: 원 질문과 재작성 질문의 confidence는 각 질문의 단어로 계산해서 엄밀히 비교할 수 없다. 버전이 없는 Admin 실행은 `forced_retrieval_mode`가 모든 행에 적용돼 `raw_only` 행도 재작성으로 실행된다.
+- 같은 질문을 채팅과 평가 API에 보내 결론을 비교하는 테스트를 추가했고 관련 테스트를 통과했다. 전체 테스트와 실제 모델 호출은 하지 않았다.
+
 ## [2026-12-30] 요청 추적 번호와 채팅 지표
 
 - 요청마다 추적 번호 하나를 만들어 로그, 응답의 `X-Trace-Id`, `online_queries.metadata`에 남긴다. Micrometer Tracing을 쓰고 외부로 보내지 않는다. 예외의 스택은 한 번만 찍고 인자와 결과는 기록하지 않는다. 모든 컨트롤러와 서비스의 로그 모양이 바뀐다.

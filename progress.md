@@ -1,5 +1,9 @@
 # progress.md
 
+## [2026-12-31] 재작성 채택 규칙 통일
+
+- 채팅과 평가가 서로 다른 규칙으로 재작성을 채택하던 것을 Java 규칙 하나로 맞추고, 결과에 규칙의 이름과 버전을 남긴다. 예전 규칙 두 개는 재현용으로만 남겼다. [평가 API](docs/api/rag_api.md), [backend 기록](backend/progress.md), [pipeline 기록](pipeline/progress.md)
+
 ## [2026-12-30] 요청 추적과 지표
 
 - 요청 하나의 로그를 추적 번호로 묶고, 채팅 단계와 모델 호출의 시간과 결과를 지표로 본다. 보는 방법은 [backend README](backend/README.md)에 있다. [backend 기록](backend/progress.md)
