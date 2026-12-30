@@ -3,10 +3,12 @@ import { ChatPage } from './pages/ChatPage.jsx'
 import { ChatSettingsPage } from './pages/ChatSettingsPage.jsx'
 import { DomainHomePage } from './pages/DomainHomePage.jsx'
 import { GatingPage } from './pages/GatingPage.jsx'
+import { LoginPage } from './pages/LoginPage.jsx'
 import { PipelinePage } from './pages/PipelinePage.jsx'
 import { PromptStudioPage } from './pages/PromptStudioPage.jsx'
 import { RagPage } from './pages/RagPage.jsx'
 import { SyntheticPage } from './pages/SyntheticPage.jsx'
+import { LOGIN_REQUIRED_EVENT, fetchSession, logout, requestJson } from './lib/api.js'
 
 const THEME_STORAGE_KEY = 'query-forge-theme'
 
@@ -117,6 +119,20 @@ function App() {
   const deferredPath = useDeferredValue(path)
   const [toasts, setToasts] = useState([])
   const [theme, setTheme] = useState(readInitialTheme)
+  const [session, setSession] = useState(null)
+  const [sessionError, setSessionError] = useState('')
+
+  const loadSession = useCallback(() => {
+    setSessionError('')
+    fetchSession().then(setSession).catch((error) => setSessionError(error.message))
+  }, [])
+
+  useEffect(() => {
+    loadSession()
+    // The session ends after a long pause or a backend restart.
+    window.addEventListener(LOGIN_REQUIRED_EVENT, loadSession)
+    return () => window.removeEventListener(LOGIN_REQUIRED_EVENT, loadSession)
+  }, [loadSession])
 
   const notify = useCallback((message, tone = 'success') => {
     const id = crypto.randomUUID()
@@ -168,10 +184,28 @@ function App() {
     startTransition(() => setPath(nextPath))
   }
 
+  const handleLogout = () => {
+    logout().then(setSession).catch((error) => notify(error.message, 'danger'))
+  }
+
+  if (!session && !sessionError) return null
+  if (!session?.authenticated) {
+    return <LoginPage session={session} loadError={sessionError} onSessionChange={setSession} onRetry={loadSession} />
+  }
+
   return (
     <Fragment>
       {deferredPath.startsWith('/admin')
-        ? <AdminApp path={deferredPath} navigate={navigate} notify={notify} theme={theme} onToggleTheme={toggleTheme} />
+        ? (
+          <AdminApp
+            path={deferredPath}
+            navigate={navigate}
+            notify={notify}
+            theme={theme}
+            onToggleTheme={toggleTheme}
+            onLogout={handleLogout}
+          />
+        )
         : <ChatPage navigate={navigate} notify={notify} />}
       <div className="toast-stack">
         {toasts.map((toast) => (
@@ -184,7 +218,7 @@ function App() {
   )
 }
 
-function AdminApp({ path, navigate, notify, theme, onToggleTheme }) {
+function AdminApp({ path, navigate, notify, theme, onToggleTheme, onLogout }) {
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [domainSummary, setDomainSummary] = useState(null)
   const route = useMemo(() => parseAdminRoute(path), [path])
@@ -313,6 +347,7 @@ function AdminApp({ path, navigate, notify, theme, onToggleTheme }) {
             >
               Run Retrieval Eval
             </button>
+            <button type="button" className="button button--ghost" onClick={onLogout}>로그아웃</button>
           </div>
         </header>
         <main className="admin-content">
@@ -352,13 +387,7 @@ function DomainWorkspaceBanner({ domainKey, notify, onSummary }) {
 
   useEffect(() => {
     let cancelled = false
-    fetch(`/api/admin/domains/${domainKey}/summary`)
-      .then(async (response) => {
-        const text = await response.text()
-        const payload = text ? JSON.parse(text) : null
-        if (!response.ok) throw new Error(payload?.message || payload?.error || `요청 실패 (${response.status})`)
-        return payload
-      })
+    requestJson(`/api/admin/domains/${domainKey}/summary`)
       .then((payload) => {
         if (!cancelled) {
           setSummary(payload)

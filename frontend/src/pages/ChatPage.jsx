@@ -26,7 +26,16 @@ function metadataFlag(metadata, keys) {
   return keys.some((key) => metadata[key] === true || metadata[key] === 'true')
 }
 
+// The backend explains in Korean why it did not call the model.
+const LLM_CALL_BLOCKED_CODES = new Set([
+  'llm_daily_limit_reached',
+  'llm_daily_limit_not_configured',
+  'llm_price_not_configured',
+  'llm_usage_store_unavailable',
+])
+
 function chatAskErrorMessage(error) {
+  if (LLM_CALL_BLOCKED_CODES.has(error?.errorCode)) return error.message
   if (error?.errorCode === GEMINI_SERVICE_UNAVAILABLE_CODE) {
     return GEMINI_SERVICE_UNAVAILABLE_MESSAGE
   }

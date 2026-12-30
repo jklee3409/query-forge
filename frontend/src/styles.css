@@ -438,6 +438,34 @@ textarea:focus-visible,
   box-shadow: var(--shadow);
 }
 
+.login-page {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+
+.login-panel {
+  width: min(380px, 100%);
+  padding: 28px;
+}
+
+.login-panel h1 {
+  margin: 0 0 20px;
+  font-size: 20px;
+}
+
+.login-panel__form {
+  display: grid;
+  gap: 16px;
+}
+
+.login-panel__error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 13px;
+}
+
 .panel-subtitle {
   color: var(--text-soft);
   font-size: 13px;
