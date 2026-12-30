@@ -21,7 +21,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Collectors;
 
-/** Exception messages stay out of the response. ApplicationLayerLoggingAspect logs what the controller throws. */
+/** Exception messages stay out of the response. ApplicationLayerLoggingAspect logs what the controller throws, with the trace ID of the response. */
 @Order(1)
 @RestControllerAdvice(assignableTypes = RagController.class)
 public class ChatApiExceptionHandler {
