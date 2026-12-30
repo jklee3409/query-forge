@@ -38,7 +38,6 @@ public final class QueryRouteContexts {
                 containsTechnicalAnchor(rawQuery),
                 false,
                 false,
-                null,
                 agenticSubquery
         );
     }

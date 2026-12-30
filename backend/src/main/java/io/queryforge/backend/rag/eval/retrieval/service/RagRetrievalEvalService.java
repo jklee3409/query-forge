@@ -197,8 +197,7 @@ public class RagRetrievalEvalService {
                 normalizedRewriteProfile(config.rewriteQueryProfile()),
                 config.rewriteAnchorInjectionEnabled(),
                 true,
-                !memoryCandidates.isEmpty(),
-                null
+                !memoryCandidates.isEmpty()
         ));
         QueryRouteDecision routed = routeDecision.withLatency(elapsedMs(started));
         return switch (routed.strategy()) {
@@ -640,8 +639,7 @@ public class RagRetrievalEvalService {
             String rewriteQueryProfile,
             boolean anchorInjectionEnabled,
             boolean memoryCandidatesKnown,
-            boolean memoryCandidatesAvailable,
-            Double rawRetrievalConfidence
+            boolean memoryCandidatesAvailable
     ) {
         return new QueryRouteContext(
                 rawQuery,
@@ -658,7 +656,6 @@ public class RagRetrievalEvalService {
                 false,
                 memoryCandidatesKnown,
                 memoryCandidatesAvailable,
-                rawRetrievalConfidence,
                 false
         );
     }

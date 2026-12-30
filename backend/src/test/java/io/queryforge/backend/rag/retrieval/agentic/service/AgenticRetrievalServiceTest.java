@@ -380,6 +380,8 @@ class AgenticRetrievalServiceTest {
         AgenticRetrievalDtos.SubqueryRetrievalTrace trace = result.traces().getFirst();
         assertThat(trace.routeStrategy()).isEqualTo("SYNTHETIC_SELECTIVE_REWRITE");
         assertThat(trace.metadata().path("route_metadata").path("agenticSubquery").asBoolean()).isTrue();
+        assertThat(trace.metadata().path("route_metadata").path("rawRetrievalConfidence"))
+                .isEqualTo(trace.metadata().path("raw_confidence"));
         assertThat(trace.metadata().path("route_metadata").path("agenticCandidate").asBoolean()).isTrue();
         assertThat(trace.metadata().path("route_metadata").path("agenticCandidateSuppressed").asText())
                 .isEqualTo("agentic_subquery_recursion_guard");

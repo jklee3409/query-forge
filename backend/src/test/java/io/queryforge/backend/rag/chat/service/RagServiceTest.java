@@ -24,6 +24,7 @@ import io.queryforge.backend.rag.retrieval.memory.repository.RagMemoryRepository
 import io.queryforge.backend.rag.retrieval.rerank.service.CohereRerankService;
 import io.queryforge.backend.rag.retrieval.rewrite.dto.RewriteDtos;
 import io.queryforge.backend.rag.retrieval.rewrite.service.RewriteCandidateService;
+import io.queryforge.backend.rag.retrieval.rewrite.service.RewriteScoring;
 import io.queryforge.backend.rag.retrieval.routing.service.QueryStrategyRouter;
 import io.queryforge.backend.rag.runtime.configuration.dto.ChatConfigDtos;
 import io.queryforge.backend.rag.runtime.configuration.service.ChatRuntimeConfigService;
@@ -588,6 +589,9 @@ class RagServiceTest {
         assertThat(router.path("enabled").asBoolean()).isTrue();
         assertThat(router.path("strategy").asText()).isEqualTo("SYNTHETIC_SELECTIVE_REWRITE");
         assertThat(router.path("anchorInjectionEnabled").asBoolean()).isFalse();
+        assertThat(router.path("metadata").path("rawRetrievalConfidence").isNumber()).isTrue();
+        assertThat(router.path("metadata").path("rawRetrievalConfidence").asDouble())
+                .isEqualTo(RewriteScoring.confidence(rawDocs, memories.getFirst().similarity()));
     }
 
     @Test
@@ -962,6 +966,7 @@ class RagServiceTest {
         assertThat(router.path("reason").asText()).isEqualTo("agentic_multi_query_candidate");
         assertThat(router.path("metadata").path("agenticMultiQueryEnabled").asBoolean()).isTrue();
         assertThat(router.path("metadata").path("agenticSubquery").asBoolean()).isFalse();
+        assertThat(router.path("metadata").has("rawRetrievalConfidence")).isFalse();
         assertThat(router.path("metadata").path("memoryCandidatesKnown").asBoolean()).isTrue();
         assertThat(router.path("metadata").path("memoryCandidatesAvailable").asBoolean()).isTrue();
 

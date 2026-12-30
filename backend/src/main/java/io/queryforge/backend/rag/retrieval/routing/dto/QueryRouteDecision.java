@@ -37,8 +37,17 @@ public record QueryRouteDecision(
     }
 
     public QueryRouteDecision withLatency(long latencyMs) {
+        return withMetadata("latencyMs", latencyMs);
+    }
+
+    /** Only recorded with the decision. The router does not use it. */
+    public QueryRouteDecision withRawRetrievalConfidence(double rawRetrievalConfidence) {
+        return withMetadata("rawRetrievalConfidence", rawRetrievalConfidence);
+    }
+
+    private QueryRouteDecision withMetadata(String name, Object value) {
         Map<String, Object> updated = new LinkedHashMap<>(metadata);
-        updated.put("latencyMs", latencyMs);
+        updated.put(name, value);
         return new QueryRouteDecision(
                 strategy,
                 reason,

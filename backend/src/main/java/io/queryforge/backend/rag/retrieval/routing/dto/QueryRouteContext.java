@@ -20,14 +20,13 @@ public record QueryRouteContext(
         boolean containsTechnicalAnchor,
         boolean memoryCandidatesKnown,
         boolean memoryCandidatesAvailable,
-        Double rawRetrievalConfidence,
         boolean agenticSubquery
 ) {
-    public QueryRouteContext withRetrievalEvidence(boolean memoryAvailable, Double rawConfidence) {
+    public QueryRouteContext withMemoryAvailability(boolean memoryAvailable) {
         return new QueryRouteContext(
                 rawQuery, domainId, config, readiness, runtimeMode, rewriteQueryProfile, anchorInjectionEnabled,
                 queryLength, queryTokenCount, containsKorean, containsEnglish, containsTechnicalAnchor,
-                true, memoryAvailable, rawConfidence, agenticSubquery
+                true, memoryAvailable, agenticSubquery
         );
     }
 }

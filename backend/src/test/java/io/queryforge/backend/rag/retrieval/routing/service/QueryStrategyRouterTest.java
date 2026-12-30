@@ -274,7 +274,6 @@ class QueryStrategyRouterTest {
                 false,
                 memoryCandidatesKnown,
                 memoryCandidatesAvailable,
-                null,
                 agenticSubquery
         );
     }

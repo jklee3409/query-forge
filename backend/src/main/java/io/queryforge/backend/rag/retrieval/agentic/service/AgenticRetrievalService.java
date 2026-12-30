@@ -168,10 +168,10 @@ public class AgenticRetrievalService {
         if (routeDecision.routerEnabled() && !rawOnlyRoute) {
             routeStarted = System.nanoTime();
             QueryRouteDecision refined = queryStrategyRouter.route(
-                    routeContext.withRetrievalEvidence(!memories.isEmpty(), rawConfidence)
+                    routeContext.withMemoryAvailability(!memories.isEmpty())
             );
             routeLatency += elapsedMs(routeStarted);
-            routeDecision = refined.withLatency(routeLatency);
+            routeDecision = refined.withRawRetrievalConfidence(rawConfidence).withLatency(routeLatency);
             rawOnlyRoute = routeDecision.strategy() == QueryStrategy.RAW_ONLY;
         }
 

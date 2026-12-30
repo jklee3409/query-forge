@@ -150,7 +150,7 @@ public class RagService {
         if (routeDecision.routerEnabled() && routeDecision.strategy() == QueryStrategy.AGENTIC_MULTI_QUERY) {
             routeStarted = System.nanoTime();
             QueryRouteDecision memoryAwareAgenticDecision =
-                    queryStrategyRouter.route(routingContext.withRetrievalEvidence(memoryAvailable, null));
+                    queryStrategyRouter.route(routingContext.withMemoryAvailability(memoryAvailable));
             routeLatency += responses.elapsedMs(routeStarted);
             routeDecision = memoryAwareAgenticDecision.withLatency(routeLatency);
             rawOnlyRoute = routeDecision.routerEnabled() && routeDecision.strategy() == QueryStrategy.RAW_ONLY;
@@ -235,9 +235,9 @@ public class RagService {
         if (routeDecision.routerEnabled() && !rawOnlyRoute) {
             routeStarted = System.nanoTime();
             QueryRouteDecision refinedRouteDecision =
-                    queryStrategyRouter.route(routingContext.withRetrievalEvidence(memoryAvailable, rawConfidence));
+                    queryStrategyRouter.route(routingContext.withMemoryAvailability(memoryAvailable));
             routeLatency += responses.elapsedMs(routeStarted);
-            routeDecision = refinedRouteDecision.withLatency(routeLatency);
+            routeDecision = refinedRouteDecision.withRawRetrievalConfidence(rawConfidence).withLatency(routeLatency);
             rawOnlyRoute = routeDecision.strategy() == QueryStrategy.RAW_ONLY;
         }
 

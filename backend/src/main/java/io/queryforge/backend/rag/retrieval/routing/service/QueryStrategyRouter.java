@@ -209,9 +209,6 @@ public class QueryStrategyRouter {
         metadata.put("containsTechnicalAnchor", technicalAnchor);
         metadata.put("memoryCandidatesKnown", context.memoryCandidatesKnown());
         metadata.put("memoryCandidatesAvailable", context.memoryCandidatesAvailable());
-        if (context.rawRetrievalConfidence() != null) {
-            metadata.put("rawRetrievalConfidence", context.rawRetrievalConfidence());
-        }
         return metadata;
     }
 
