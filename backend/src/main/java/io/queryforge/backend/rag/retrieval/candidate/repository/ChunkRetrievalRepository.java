@@ -1,5 +1,6 @@
 package io.queryforge.backend.rag.retrieval.candidate.repository;
 
+import io.queryforge.backend.rag.persistence.support.TextSearchSql;
 import io.queryforge.backend.rag.retrieval.candidate.model.RetrievalDoc;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.RowMapper;
@@ -88,16 +89,7 @@ public class ChunkRetrievalRepository {
             int limit,
             UUID domainId
     ) {
-        if (patterns == null || patterns.isEmpty()) {
-            return List.of();
-        }
-        MapSqlParameterSource parameters = new MapSqlParameterSource()
-                .addValue("embedding", queryEmbeddingLiteral)
-                .addValue("embeddingModel", embeddingModel)
-                .addValue("limit", Math.max(1, limit))
-                .addValue("domainId", domainId);
-        String patternFilter = chunkPatternFilter(patterns, parameters, "chunkPattern");
-        String sql = """
+        String searchableChunks = """
                 SELECT c.document_id,
                        c.chunk_id,
                        c.chunk_text,
@@ -107,22 +99,16 @@ public class ChunkRetrievalRepository {
                 LEFT JOIN corpus_documents d ON d.document_id = c.document_id
                 WHERE ce.embedding_model = :embeddingModel
                   AND (:domainId IS NULL OR c.domain_id = :domainId)
-                  AND (%s)
-                ORDER BY c.chunk_id
-                LIMIT :limit
-                """.formatted(patternFilter);
-        return jdbcTemplate.query(sql, parameters, retrievalDocRowMapper());
+                """;
+        MapSqlParameterSource parameters = new MapSqlParameterSource()
+                .addValue("embedding", queryEmbeddingLiteral)
+                .addValue("embeddingModel", embeddingModel)
+                .addValue("domainId", domainId);
+        return findTextPool(searchableChunks, parameters, patterns, Math.max(1, limit));
     }
 
     public List<RetrievalDoc> findChunkTextPool(List<String> patterns, int limit, UUID domainId) {
-        if (patterns == null || patterns.isEmpty()) {
-            return List.of();
-        }
-        MapSqlParameterSource parameters = new MapSqlParameterSource()
-                .addValue("limit", Math.max(1, limit))
-                .addValue("domainId", domainId);
-        String patternFilter = chunkPatternFilter(patterns, parameters, "localChunkPattern");
-        String sql = """
+        String searchableChunks = """
                 SELECT c.document_id,
                        c.chunk_id,
                        c.chunk_text,
@@ -130,11 +116,59 @@ public class ChunkRetrievalRepository {
                 FROM corpus_chunks c
                 LEFT JOIN corpus_documents d ON d.document_id = c.document_id
                 WHERE (:domainId IS NULL OR c.domain_id = :domainId)
-                  AND (%s)
-                ORDER BY c.chunk_id
+                """;
+        MapSqlParameterSource parameters = new MapSqlParameterSource().addValue("domainId", domainId);
+        return findTextPool(searchableChunks, parameters, patterns, Math.max(1, limit));
+    }
+
+    /** Full text search goes first. LIKE fills the remaining places with matches it misses, such as Korean words or parts of a word. */
+    private List<RetrievalDoc> findTextPool(
+            String searchableChunks,
+            MapSqlParameterSource parameters,
+            List<String> patterns,
+            int limit
+    ) {
+        if (patterns == null || patterns.isEmpty()) {
+            return List.of();
+        }
+        String termQuery = TextSearchSql.anyTermQuery(patterns, parameters);
+        List<RetrievalDoc> pool = new ArrayList<>(findByFullText(searchableChunks, parameters, termQuery, limit));
+        if (pool.size() < limit) {
+            pool.addAll(findByPattern(searchableChunks, parameters, termQuery, patterns, limit - pool.size()));
+        }
+        return pool;
+    }
+
+    private List<RetrievalDoc> findByFullText(
+            String searchableChunks,
+            MapSqlParameterSource parameters,
+            String termQuery,
+            int limit
+    ) {
+        String sql = searchableChunks + """
+                  AND c.search_vector @@ %1$s
+                ORDER BY ts_rank(c.search_vector, %1$s) DESC, c.chunk_id
                 LIMIT :limit
-                """.formatted(patternFilter);
-        return jdbcTemplate.query(sql, parameters, retrievalDocRowMapper());
+                """.formatted(termQuery);
+        return jdbcTemplate.query(sql, parameters.addValue("limit", limit), retrievalDocRowMapper());
+    }
+
+    private List<RetrievalDoc> findByPattern(
+            String searchableChunks,
+            MapSqlParameterSource parameters,
+            String termQuery,
+            List<String> patterns,
+            int limit
+    ) {
+        List<String> conditions = patternConditions(patterns, parameters);
+        // Chunks that full text search matches are already in the pool.
+        String sql = searchableChunks + """
+                  AND NOT c.search_vector @@ %s
+                  AND %s
+                ORDER BY %s DESC, c.chunk_id
+                LIMIT :limit
+                """.formatted(termQuery, TextSearchSql.anyMatch(conditions), TextSearchSql.matchCount(conditions));
+        return jdbcTemplate.query(sql, parameters.addValue("limit", limit), retrievalDocRowMapper());
     }
 
     private RowMapper<RetrievalDoc> retrievalDocRowMapper() {
@@ -146,17 +180,17 @@ public class ChunkRetrievalRepository {
         );
     }
 
-    private String chunkPatternFilter(List<String> patterns, MapSqlParameterSource parameters, String prefix) {
-        List<String> clauses = new ArrayList<>();
+    private List<String> patternConditions(List<String> patterns, MapSqlParameterSource parameters) {
+        List<String> conditions = new ArrayList<>();
         for (int index = 0; index < patterns.size(); index++) {
-            String name = prefix + index;
+            String name = "chunkPattern" + index;
             parameters.addValue(name, "%" + patterns.get(index).toLowerCase() + "%");
-            clauses.add("""
-                    LOWER(COALESCE(c.chunk_text, '')) LIKE :%1$s
+            conditions.add("""
+                    (LOWER(COALESCE(c.chunk_text, '')) LIKE :%1$s
                     OR LOWER(COALESCE(c.section_path_text, '')) LIKE :%1$s
-                    OR LOWER(COALESCE(d.title, '')) LIKE :%1$s
+                    OR LOWER(COALESCE(d.title, '')) LIKE :%1$s)
                     """.formatted(name));
         }
-        return String.join(" OR ", clauses);
+        return conditions;
     }
 }
