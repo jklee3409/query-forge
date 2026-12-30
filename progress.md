@@ -1,5 +1,9 @@
 # progress.md
 
+## [2026-12-30] 문서 등록부터 메모리까지 잇는 구축
+
+- 등록한 문서 사이트로 한국어 합성 질의 메모리를 만드는 과정을 한 작업으로 이었다. 비용이 드는 단계는 관리자가 예상 비용을 보고 승인해야 시작하고, MCP로는 승인할 수 없다. 가짜 LLM 서버로 끝까지 실행했으며 실제 LLM의 품질과 비용은 확인하지 않았다. [backend 기록](backend/progress.md), [pipeline 기록](pipeline/progress.md), [구축 API 문서](docs/api/domain_build_api.md)
+
 ## [2026-12-30] LLM 비용 한도와 관리자 로그인
 
 - LLM 호출의 토큰과 비용을 기록하고 하루 1달러를 넘기지 않는다. 제공자가 거절한 작업은 다시 시도하지 않는다. 화면과 API는 로그인, MCP는 접근 토큰이 필요하다. 로그에 남던 API 키도 제거했다. [backend 기록](backend/progress.md), [pipeline 기록](pipeline/progress.md), [인증 문서](docs/api/authentication.md)

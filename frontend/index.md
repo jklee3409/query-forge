@@ -12,9 +12,10 @@
 - `src/main.jsx`: 앱 부트스트랩
 - `src/App.jsx`: 페이지 조합/라우팅 진입
 - `src/pages/ChatPage.jsx`, `ChatSettingsPage.jsx`, `PipelinePage.jsx`, `SyntheticPage.jsx`, `GatingPage.jsx`, `RagPage.jsx`: 관리자 화면 페이지
+- `src/pages/BuildPage.jsx`: 문서 사이트 구축의 단계별 진행, 예상 비용 확인과 승인, 지난 구축
 - `src/pages/LoginPage.jsx`: 로그인 화면과 비밀번호 미설정 안내
 - `src/components/AdminUi.jsx`, `Common.jsx`, `LlmJobsTable.jsx`: admin card/section/metric/dialog primitives and shared UI components
-- `src/lib/api.js`, `format.js`, `hooks.js`: API 호출/포맷/커스텀 훅 유틸
+- `src/lib/api.js`, `format.js`, `hooks.js`, `failures.js`: API 호출/포맷/커스텀 훅 유틸, 실패와 수집 중단 원인의 문구
 - `src/styles.css`: 전역 스타일
 
 ---

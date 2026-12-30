@@ -1,6 +1,6 @@
 # MCP 도구
 
-MCP 클라이언트에서 기술 문서를 찾는 읽기 전용 도구입니다. 저장된 RAG 실험을 비교하는 도구는 설정으로 추가합니다. 점수 차이와 설정 차이는 서버가 계산하므로 모델이 직접 계산하지 않습니다. 구현은 `backend/src/main/java/io/queryforge/backend/agent/`에 있습니다.
+MCP 클라이언트에서 기술 문서를 찾고, 새 문서 사이트를 등록해 구축을 시작하는 도구입니다. 비용이 드는 단계는 도구로 시작할 수 없습니다. 저장된 RAG 실험을 비교하는 도구는 설정으로 추가합니다. 점수 차이와 설정 차이는 서버가 계산하므로 모델이 직접 계산하지 않습니다. 구현은 `backend/src/main/java/io/queryforge/backend/agent/`에 있습니다.
 
 ## 켜는 방법
 
@@ -10,13 +10,13 @@ MCP 클라이언트에서 기술 문서를 찾는 읽기 전용 도구입니다.
 - 헤더: `Authorization: Bearer <QUERY_FORGE_MCP_TOKEN 값>`
 - 전송 방식: Streamable HTTP. 세션을 유지하지 않는 stateless 서버입니다.
 
-기본 목록은 문서 도구 `list_domains`, `search_documents`, `get_chunk` 3개입니다. `QUERY_FORGE_MCP_EXPERIMENT_TOOLS_ENABLED=true`를 함께 지정하면 실험 조회 도구 4개를 더해 7개가 됩니다.
+기본 목록은 문서 도구 3개와 구축 도구 4개입니다. `QUERY_FORGE_MCP_EXPERIMENT_TOOLS_ENABLED=true`를 함께 지정하면 실험 조회 도구 4개를 더해 11개가 됩니다.
 
 MCP Inspector에서는 전송 방식으로 Streamable HTTP를 고르고 같은 주소와 헤더를 넣습니다. 토큰이 맞아도 `localhost`, `127.0.0.1`, `[::1]`로 온 요청만 받습니다. 다른 Host는 421, 다른 웹페이지의 Origin은 403으로 거부합니다. `SERVER_ADDRESS`를 바꿔도 이 제한은 그대로입니다. 인증 방식 전체는 [인증 문서](authentication.md)에 있습니다.
 
 ## 도구
 
-기본 도구:
+문서 도구:
 
 | 이름 | 입력 | 출력 |
 | --- | --- | --- |
@@ -25,6 +25,17 @@ MCP Inspector에서는 전송 방식으로 Streamable HTTP를 고르고 같은 �
 | `get_chunk` | `chunkId` | 본문(최대 4,000자), 문서 안의 위치, 앞뒤 청크 ID |
 
 `domainId`는 `list_domains`에서 확인합니다.
+
+구축 도구:
+
+| 이름 | 입력 | 동작 |
+| --- | --- | --- |
+| `register_document_site` | `domainKey`, `displayName`, `url`, `collectionPermitted`, `allowPrefixes`(생략 가능), `maxPages`(기본이자 최대 300) | 문서 사이트를 새 도메인으로 등록한다. 수집이 허용된 사이트인지 사용자가 확인해야 한다 |
+| `start_build` | `domainId`, `requestKey` | 수집과 색인까지 진행하고 승인 앞에서 멈춘다. 같은 `requestKey`는 한 번만 시작한다 |
+| `get_build_status` | `buildId` | 단계별 상태, 예상 호출 수와 비용, 쓴 비용, 실패 원인, 다음에 할 일 |
+| `cancel_build` | `buildId` | 진행 중인 구축을 멈춘다 |
+
+질의 생성과 게이팅은 사용자가 `approvalUrl`의 관리 화면에 로그인해 승인해야 시작합니다. 승인하는 도구는 없고, MCP 토큰으로 승인 API를 부르면 401로 거부합니다. 구축의 단계와 비용 계산은 [구축 API 문서](domain_build_api.md)에 있습니다.
 
 설정으로 추가하는 실험 조회 도구:
 
@@ -67,6 +78,7 @@ MCP Inspector에서는 전송 방식으로 Streamable HTTP를 고르고 같은 �
 | --- | --- |
 | `not_found` | ID에 해당하는 실험, 도메인, 청크가 없다 |
 | `invalid_argument` | 인자의 형식이나 범위가 맞지 않는다 |
+| `conflict` | 같은 도메인에서 다른 구축이 진행 중이거나 지금 상태에서 할 수 없는 요청이다 |
 | `not_comparable` | 데이터셋이 다르거나, 질문이 모두 다르거나, 완료되지 않은 실험이거나, 비교할 질의별 결과가 없다 |
 | `unavailable` | 서버 문제로 조회하지 못했다. 원인은 서버 로그에만 남긴다 |
 
@@ -74,7 +86,7 @@ MCP Inspector에서는 전송 방식으로 Streamable HTTP를 고르고 같은 �
 
 ## 읽기 전용 보장과 한계
 
-- 조회는 PostgreSQL의 읽기 전용 트랜잭션에서 실행하므로 쓰기를 시도하면 DB가 거부합니다. 도구가 LLM 호출, 외부 리랭커, 실험 실행·삭제 서비스를 참조하지 않는지는 테스트로 검사합니다.
+- 문서 도구와 실험 조회 도구는 읽기 전용입니다. 조회는 PostgreSQL의 읽기 전용 트랜잭션에서 실행하므로 쓰기를 시도하면 DB가 거부합니다. 도구가 LLM 호출, 외부 리랭커, 실험 실행·삭제 서비스를 참조하지 않는지는 테스트로 검사합니다.
 - `search_documents`는 원 질의로만 검색하고 재작성과 리랭크를 하지 않습니다. 채팅이나 평가의 순위와 다를 수 있습니다.
 - 질의 임베딩을 로컬 Python 프로세스로 만드는 기본 설정에서는 첫 검색 때 모델을 읽습니다. 개발용 노트북에서 첫 검색은 33초, 그다음 새 질의는 0.2초 안에 끝났습니다. 10분 동안 검색하지 않으면 모델을 내리므로 다음 검색이 다시 느려집니다(`QUERY_FORGE_EMBEDDING_WORKER_IDLE_TIMEOUT`). 클라이언트의 제한 시간이 이보다 짧으면 제한 시간을 늘리거나 같은 질의를 다시 보냅니다.
 - 임베딩을 외부 공급자로 설정했다면 검색할 문장이 그 공급자로 전송됩니다.

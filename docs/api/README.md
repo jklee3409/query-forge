@@ -10,7 +10,8 @@
 | Corpus Admin | `CorpusAdminController` | `corpus_admin_api.md` |
 | Pipeline Admin | `PipelineAdminController` | `admin_pipeline_api.md` |
 | Online RAG / Experiment API | `RagController` | `rag_api.md` |
-| MCP 도구 | `McpExperimentTools`, `McpDocumentTools` | `mcp_tools.md` |
+| 문서 사이트 구축과 승인 | `DomainBuildController` | `domain_build_api.md` |
+| MCP 도구 | `McpDocumentTools`, `McpBuildTools`, `McpExperimentTools` | `mcp_tools.md` |
 | Admin Console | `AdminConsoleController` | 이 README와 backend README를 함께 참고 |
 | Domain Admin | `DomainAdminController` | 현재는 controller와 architecture/domain 문서를 기준으로 확인 |
 | Prompt Admin | `PromptAdminController` | 현재는 controller와 frontend Prompt Studio 구현을 기준으로 확인 |

@@ -237,7 +237,8 @@ Backend runtime은 Spring Data JPA가 아니라 Spring Web/JDBC/Flyway 중심입
 | Runtime Options | `/api/admin/console/runtime/options`가 `model_catalog.yml` 기반 provider/model/retriever/retrieval backend/rewrite profile/default range를 반환하고, backend가 out-of-catalog 값을 거부합니다. |
 | DB ANN | `chunk_embeddings` materialization/status API, `halfvec(384)` + HNSW index 기반 chunk retrieval, memory ANN lookup, hybrid lexical/technical candidate union을 지원합니다. |
 | Online RAG API | `/api/chat/ask`, `/api/rewrite/preview`, `/api/queries/{id}/trace`, eval report 조회, admin reindex/experiment command endpoint가 있습니다. |
-| MCP 도구 | 등록된 도메인을 찾고 기술 문서를 검색해 본문을 읽는 읽기 전용 도구 3개를 제공합니다. 저장된 실험을 비교하는 도구 4개는 설정으로 추가합니다. 기본값은 꺼짐입니다. [MCP 도구 문서](docs/api/mcp_tools.md) |
+| 문서 사이트 구축 | 등록한 사이트의 수집, 색인, 합성 질의 생성, 게이팅, 메모리 구축을 한 작업으로 잇습니다. 비용이 드는 단계는 예상 비용을 보고 관리자가 승인해야 시작하며, 실패한 단계부터 이어서 할 수 있습니다. [구축 API 문서](docs/api/domain_build_api.md) |
+| MCP 도구 | 기술 문서를 검색해 읽는 도구 3개와 문서 사이트를 등록하고 구축을 시작하는 도구 4개를 제공합니다. 유료 단계의 승인은 도구로 할 수 없습니다. 저장된 실험을 비교하는 도구 4개는 설정으로 추가합니다. 기본값은 꺼짐입니다. [MCP 도구 문서](docs/api/mcp_tools.md) |
 | Frontend Admin | React 19 + Vite 기반 backoffice로, RAG compare dock, query-by-query detail modal, ETA component, dark/light theme, domain-scoped pages, runtime-driven retriever defaults를 제공합니다. |
 
 ---
@@ -326,7 +327,9 @@ Backend는 기본적으로 `http://localhost:8080`에서 실행되며, React pro
 
 LLM 비용은 backend와 pipeline을 합쳐 하루 1달러까지 쓸 수 있습니다. 한도를 넘거나 단가가 등록되지 않은 모델은 호출하지 않습니다. 한도와 단가는 `configs/app/llm_usage_policy.yml`에 있고, 한도는 `QUERY_FORGE_LLM_DAILY_COST_LIMIT_USD`로도 바꿀 수 있습니다.
 
-MCP 클라이언트에서 문서를 검색하려면 `QUERY_FORGE_MCP_ENABLED=true`와 `QUERY_FORGE_MCP_TOKEN`을 지정해 실행하고 `http://localhost:8080/mcp`에 연결합니다. 도구 목록과 한계는 [MCP 도구 문서](docs/api/mcp_tools.md)에 있습니다.
+자신의 문서 사이트를 쓰려면 Admin Console에서 도메인과 사이트를 등록하고 Domain Build 화면에서 구축을 시작합니다. 수집과 색인이 끝나면 예상 호출 수와 비용이 나오고, 승인하면 질의 생성부터 메모리 구축까지 이어집니다.
+
+MCP 클라이언트에서 문서를 검색하거나 사이트를 등록하려면 `QUERY_FORGE_MCP_ENABLED=true`와 `QUERY_FORGE_MCP_TOKEN`을 지정해 실행하고 `http://localhost:8080/mcp`에 연결합니다. 도구 목록과 한계는 [MCP 도구 문서](docs/api/mcp_tools.md)에 있습니다.
 
 ### 3. Frontend 개발 서버 실행
 

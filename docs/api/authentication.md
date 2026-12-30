@@ -5,7 +5,7 @@
 | 호출하는 쪽 | 여는 주소 | 인증 | 환경 변수 | 값이 없을 때 |
 | --- | --- | --- | --- | --- |
 | 브라우저 화면 | `/api/**` 전체. 채팅도 포함 | 로그인 세션과 CSRF 토큰 | `QUERY_FORGE_ADMIN_USERNAME`(비우면 `admin`), `QUERY_FORGE_ADMIN_PASSWORD` | 로그인할 수 없고 API가 잠긴다 |
-| MCP 클라이언트 | `/mcp` | `Authorization: Bearer <토큰>` | `QUERY_FORGE_MCP_TOKEN` | `/mcp`가 모든 요청을 거부한다 |
+| MCP 클라이언트 | `/mcp`. 구축의 승인은 할 수 없다 | `Authorization: Bearer <토큰>` | `QUERY_FORGE_MCP_TOKEN` | `/mcp`가 모든 요청을 거부한다 |
 | Python 파이프라인 | `/api/rag/eval/retrieval` | `Authorization: Bearer <토큰>` | `QUERY_FORGE_PIPELINE_TOKEN` | backend가 시작할 때마다 만들어, 자신이 실행하는 작업에 넘긴다 |
 
 환경 변수가 없으면 저장소의 `.env`에서 같은 이름을 찾습니다. backend는 시작할 때 한 번만 읽으므로 값을 바꾸면 다시 시작해야 합니다. 비밀번호와 MCP 토큰이 없으면 시작 로그에 넣어야 할 변수 이름이 나옵니다. 비밀번호는 bcrypt 해시로 바꿔 메모리에만 둡니다.
