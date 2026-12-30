@@ -1,5 +1,12 @@
 # progress.md
 
+## [2026-12-30] GitHub Actions로 테스트 자동 실행
+
+- `main`에 올리거나 PR을 열면 backend와 pipeline의 전체 테스트, frontend의 lint와 빌드를 돌린다. 커밋된 화면이 소스와 다르면 실패한다. 설정은 `.github/workflows/ci.yml`에 있다.
+- 빈 Linux 환경에서 드러난 문제를 고쳤다. `gradlew`에 실행 권한이 없었고, Python 임베딩 작업 테스트의 뒷정리가 Linux에서 실패했다. Java의 Anchor 재추출 테스트는 Python 파이프라인을 실행하므로 backend 작업에도 Python 패키지를 설치한다.
+- 언어 모델은 내려받지 않고 실제 LLM도 부르지 않는다. 검색과 답변의 품질은 CI가 확인하지 않는다.
+- GitHub에서 세 작업이 모두 통과했다. Linux 컨테이너에서 센 수는 Java 650건(실제 LLM 확인 3건은 건너뜀), Python 257건이다.
+
 ## [2026-12-30] 숨은 대체 동작 정리
 
 - 저장된 벡터와 맞지 않는 모델로 질문을 임베딩할 수 있던 Spring AI 경로를 제거했다. 라우터의 점수 인자와 계획기의 가중치처럼 받기만 하고 쓰지 않던 값도 정리했다. 기본 설정의 동작, API 필드, 저장 형식은 같다. [backend 기록](backend/progress.md)
