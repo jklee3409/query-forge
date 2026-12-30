@@ -72,12 +72,6 @@ public class RagService {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public ChatDtos.AskResponse ask(ChatDtos.AskRequest request) {
         String rawQuery = normalizedText(request.query());
-        if (rawQuery.isBlank()) {
-            throw new IllegalArgumentException("query must not be blank");
-        }
-        if (request.domainId() == null) {
-            throw new IllegalArgumentException("domainId is required for chat");
-        }
         ChatConfigDtos.ChatRuntimeConfigResponse config = chatRuntimeConfigService.getConfig(request.domainId());
         ChatReadinessDtos.ChatDomainReadinessResponse readiness = chatReadinessService.evaluateReadiness(config);
         if (!readiness.activeConfigPresent()) {
