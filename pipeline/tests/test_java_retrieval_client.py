@@ -27,6 +27,10 @@ from pipeline.eval.java_retrieval_client import (
 from pipeline.eval.runtime import EvalSample, RetrievalCandidate
 
 
+def _rewrite_rule(mode: str) -> dict | None:
+    return None if mode == "raw_only" else {"name": "confidence_delta", "version": 1, "threshold": 0.05}
+
+
 class _FakeResponse:
     def __init__(self, *, status_code: int, body: dict | None = None, text: str = "") -> None:
         self.status_code = status_code
@@ -84,6 +88,7 @@ class _RecordingJavaClient:
                     "totalCalls": 0,
                 },
                 "warnings": ["diagnostic warning"],
+                "rewriteRule": _rewrite_rule(kwargs["forced_mode"]),
             }
         )
 
@@ -489,6 +494,7 @@ class RetrievalEvalJavaAdapterTests(unittest.TestCase):
                     "forcedMode": mode,
                     "selectedMode": mode,
                     "retrievedChunkIds": ["chunk-1"],
+                    "rewriteRule": _rewrite_rule(mode),
                 }))
                 metrics, info, _ = _evaluate_java_row(mode, config, settings, session)
 

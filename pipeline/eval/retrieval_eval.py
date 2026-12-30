@@ -14,6 +14,8 @@ from typing import Any
 import psycopg
 from psycopg.types.json import Jsonb
 
+from .retrieval_context import answer_snapshot, resolve_answer_mode, write_retrieval_context
+
 try:
     from common.anchor_normalization import canonical_anchor_version_payload
     from common.experiment_config import load_experiment_config
@@ -45,6 +47,13 @@ try:
         official_forced_mode,
         official_rewrite_diagnostics,
         official_runtime_config,
+    )
+    from eval.rewrite_rule import (
+        SHARED_RULE,
+        java_rewrite_rule,
+        legacy_python_rule,
+        resolve_rewrite_rule,
+        rule_of_rows,
     )
     from eval.java_retrieval_client import (
         JAVA_RETRIEVAL_BLOCKED_FORCED_MODES,
@@ -92,6 +101,13 @@ except ModuleNotFoundError:  # pragma: no cover
         official_forced_mode,
         official_rewrite_diagnostics,
         official_runtime_config,
+    )
+    from pipeline.eval.rewrite_rule import (
+        SHARED_RULE,
+        java_rewrite_rule,
+        legacy_python_rule,
+        resolve_rewrite_rule,
+        rule_of_rows,
     )
     from pipeline.eval.java_retrieval_client import (
         JAVA_RETRIEVAL_BLOCKED_FORCED_MODES,
@@ -773,6 +789,9 @@ def _evaluate_mode(
         if official_policy:
             rewrite_info.update(official_rewrite_diagnostics(result, mode=mode, runtime=runtime_config))
             rewrite_info["java_round_trip_latency_ms"] = round_trip_ms
+        rewrite_info["rewrite_rule"] = java_rewrite_rule(
+            result, (runtime_config or {}).get("rewrite_rule") or SHARED_RULE,
+        )
         retrieval = result.to_retrieval_candidates()
         metrics = retrieval_metrics(
             expected_chunk_ids=sample.expected_chunk_ids,
@@ -1128,6 +1147,8 @@ def _evaluate_sample_mode(
         java_settings=java_settings,
     )
     rewrite_info = _with_llm_trace_defaults(mode, rewrite_info)
+    if java_settings is None and mode != "raw_only" and not mode.startswith("memory_only"):
+        rewrite_info["rewrite_rule"] = legacy_python_rule(config.rewrite_threshold)
     elapsed_ms = (time.perf_counter() - started) * 1000.0
     return {
         "sample": sample,
@@ -1160,6 +1181,7 @@ def run_retrieval_eval(
     java_settings = java_settings or java_retrieval_settings_from_config(config.raw)
     actual_eval_backend = RETRIEVAL_EVAL_BACKEND_JAVA if java_settings else configured_eval_backend
     eval_backend_metadata = _retrieval_eval_backend_metadata(actual_eval_backend)
+    rewrite_rule = resolve_rewrite_rule(config.raw, backend=actual_eval_backend)
     policy_version = java_settings.eval_policy_version if java_settings else None
     if config.raw.get("eval_policy_version") == 2 and policy_version is None:
         raise ValueError("eval_policy_version=2 requires official Java evaluation without a forced-mode override")
@@ -1189,6 +1211,7 @@ def run_retrieval_eval(
                 "retriever_config": config.retriever_config.to_metadata(),
                 "retrieval_backend": retrieval_backend,
                 **eval_backend_metadata,
+                "rewrite_rule": rewrite_rule,
                 **({"eval_policy_version": policy_version} if policy_version is not None else {}),
             },
             run_label="eval-retrieval",
@@ -1226,8 +1249,8 @@ def run_retrieval_eval(
         active_modes = active_modes or list(JAVA_DEFAULT_MODES if java_settings else LEGACY_DEFAULT_MODES)
         if synthetic_free_baseline:
             active_modes = ["raw_only"]
-        answer_mode = config.raw.get("answer_eval_mode")
-        if policy_version is not None and (not isinstance(answer_mode, str) or answer_mode not in active_modes):
+        answer_mode = resolve_answer_mode(config.raw)
+        if java_settings and answer_mode not in active_modes:
             raise ValueError(f"answer_eval_mode {answer_mode!r} is not an evaluated retrieval mode")
         eval_concurrency = _resolve_eval_concurrency(config.raw)
         if java_settings:
@@ -1562,6 +1585,7 @@ def run_retrieval_eval(
                     "confidence_delta": confidence_delta,
                     "final_query": rewrite_info["final_query"],
                     "rewrite_reason": rewrite_info["rewrite_reason"],
+                    "rewrite_rule": rewrite_info.get("rewrite_rule"),
                     "selected_rewrite": rewrite_info.get("selected_rewrite"),
                     "raw_rank": raw_rank,
                     "final_rank": final_rank,
@@ -1838,6 +1862,7 @@ def run_retrieval_eval(
             "java_error_policy": "fail_fast_run_level" if java_settings else None,
             "phase_8d_comparison_readiness_criteria": list(PHASE_8D_COMPARISON_READINESS_CRITERIA),
             "active_modes": active_modes,
+            "rewrite_rule": rule_of_rows([row["rewrite_info"].get("rewrite_rule") for row in evaluated]),
             "raw_retrieval_cache_path": str(raw_cache_path) if policy_version is None else None,
             "raw_retrieval_empty_sample_ids": empty_raw_sample_ids,
             "rewrite_llm_attempted_count": rewrite_llm_attempted_total,
@@ -1867,8 +1892,8 @@ def run_retrieval_eval(
             "category_summary": category_rows,
         }
         report_paths = {}
-        if policy_version is not None:
-            context_path = _write_official_answer_context(
+        if java_settings:
+            context_path = _write_answer_context(
                 output_root=output_root,
                 config=config,
                 run_id=run_context.experiment_run_id,
@@ -1879,10 +1904,13 @@ def run_retrieval_eval(
             context_path = str(context_path)
             report_paths["java_retrieval_context"] = context_path
             summary_payload.update({
-                "eval_policy_version": policy_version,
                 "config_hash": config.config_hash,
                 "answer_eval_mode": answer_mode,
                 "java_retrieval_context_path": context_path,
+            })
+        if policy_version is not None:
+            summary_payload.update({
+                "eval_policy_version": policy_version,
                 "multi_source_anchor_expansion_supported": False,
                 "multi_source_anchor_expansion_requested": _is_multi_source_anchor_expansion_enabled(config.raw),
             })
@@ -2008,7 +2036,7 @@ def run_retrieval_eval(
         connection.close()
 
 
-def _write_official_answer_context(
+def _write_answer_context(
     *,
     output_root: Path,
     config: Any,
@@ -2016,12 +2044,7 @@ def _write_official_answer_context(
     dataset_id: str | None,
     mode: str,
     evaluated: list[dict[str, Any]],
-) -> tuple[Path, str]:
-    if __package__ == "pipeline.eval":
-        from pipeline.eval.retrieval_context import answer_snapshot, write_retrieval_context
-    else:
-        from eval.retrieval_context import answer_snapshot, write_retrieval_context
-
+) -> Path:
     rows = []
     for row in evaluated:
         if row["mode"] != mode:
@@ -2038,7 +2061,7 @@ def _write_official_answer_context(
             ],
             "rewrite": rewrite,
         })
-    path = write_retrieval_context(
+    return write_retrieval_context(
         output_root,
         retrieval_run_id=run_id,
         experiment_key=config.experiment_key,
@@ -2047,8 +2070,8 @@ def _write_official_answer_context(
         mode=mode,
         snapshot=answer_snapshot(config.raw, mode),
         rows=rows,
+        policy_version=config.raw.get("eval_policy_version"),
     )
-    return path, mode
 
 
 def run_retrieval_eval_from_env(experiment: str) -> dict[str, Any]:

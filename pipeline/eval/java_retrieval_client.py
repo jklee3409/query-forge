@@ -36,7 +36,7 @@ RETRIEVAL_EVAL_BACKEND_KEYS = (
 
 
 _RUNTIME_CONFIG_KEYS = frozenset("""
-    eval_policy_version
+    eval_policy_version rewrite_rule
     routerEnabled router_enabled query_router_enabled
     agenticMultiQueryEnabled agentic_multi_query_enabled query_router_agentic_enabled
     agenticMaxSubqueries agentic_max_subqueries strategyRouterAgenticMaxSubqueries strategy_router_agentic_max_subqueries

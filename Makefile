@@ -46,4 +46,4 @@ eval-retrieval:
 	python pipeline/cli.py eval-retrieval --experiment $(EXPERIMENT)
 
 eval-answer:
-	python pipeline/cli.py eval-answer --experiment $(EXPERIMENT)
+	python pipeline/cli.py eval-answer --experiment $(EXPERIMENT) --retrieval-run-id $(RETRIEVAL_RUN_ID)

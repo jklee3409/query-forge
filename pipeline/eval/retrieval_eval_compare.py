@@ -23,6 +23,7 @@ try:
         normalize_forced_mode,
     )
     from eval.retrieval_eval import METRIC_KEYS, run_retrieval_eval
+    from eval.rewrite_rule import LEGACY_PYTHON_RULE, SHARED_RULE
 except ModuleNotFoundError:  # pragma: no cover
     from pipeline.common.experiment_config import load_experiment_config
     from pipeline.eval.java_retrieval_client import (
@@ -36,6 +37,7 @@ except ModuleNotFoundError:  # pragma: no cover
         normalize_forced_mode,
     )
     from pipeline.eval.retrieval_eval import METRIC_KEYS, run_retrieval_eval
+    from pipeline.eval.rewrite_rule import LEGACY_PYTHON_RULE, SHARED_RULE
 
 
 COMPARISON_SUPPORTED_MODES = (
@@ -445,6 +447,7 @@ def _variant_raw(
     raw["retrieval_eval_backend"] = (
         RETRIEVAL_EVAL_BACKEND_JAVA if use_java_backend else RETRIEVAL_EVAL_BACKEND_LEGACY
     )
+    raw["rewrite_rule"] = SHARED_RULE if use_java_backend else LEGACY_PYTHON_RULE
     if not use_java_backend:
         raw["java_backend_enabled"] = False
         raw["retrieval_eval_java_backend_enabled"] = False

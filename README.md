@@ -363,8 +363,10 @@ make generate-queries EXPERIMENT=gen_a
 make gate-queries EXPERIMENT=full_gating
 make build-memory EXPERIMENT=e2e_eval_a
 make eval-retrieval EXPERIMENT=e2e_eval_a
-make eval-answer EXPERIMENT=e2e_eval_a
+make eval-answer EXPERIMENT=e2e_eval_a RETRIEVAL_RUN_ID=<eval-retrieval이 출력한 experiment_run_id>
 ```
+
+`eval-answer`는 다시 검색하지 않고 `eval-retrieval`이 저장한 검색 결과를 채점하므로 그 실행의 ID가 필요하다.
 
 CLI 직접 호출:
 

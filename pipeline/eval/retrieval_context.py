@@ -14,6 +14,7 @@ POLICY_VERSION = 2
 _REWRITE_FIELDS = {
     "rewrite_applied",
     "rewrite_reason",
+    "rewrite_rule",
     "raw_confidence",
     "best_candidate_confidence",
     "rewrite_llm_attempted",
@@ -30,8 +31,20 @@ class RetrievalContextError(ValueError):
         self.recovery_config_hash = recovery_config_hash
 
 
+def resolve_answer_mode(config: dict[str, Any]) -> str:
+    """The evaluated mode whose search results the answers are scored on."""
+    mode = str(config.get("answer_eval_mode") or "").strip()
+    if mode or config.get("eval_policy_version") == POLICY_VERSION:
+        return mode
+    if config.get("synthetic_free_baseline"):
+        return "raw_only"
+    modes = [str(item).strip() for item in config.get("retrieval_modes") or [] if str(item).strip()]
+    return modes[-1] if modes else "selective_rewrite"
+
+
 def answer_snapshot(config: dict[str, Any], mode: str) -> str | None:
-    if mode == "raw_only":
+    # Java reports the snapshot it used only under the evaluation policy. config_hash still covers the configured one.
+    if mode == "raw_only" or config.get("eval_policy_version") != POLICY_VERSION:
         return None
     preset = GATING_COMPARISON_MODES.get(mode)
     if preset is not None:
@@ -51,6 +64,7 @@ def _identity(
     dataset_id: str | None,
     mode: str,
     snapshot: str | None,
+    policy_version: int | None,
 ) -> dict[str, Any]:
     if not experiment_key or not config_hash or not mode:
         raise RetrievalContextError("Retrieval context requires experiment key, configuration hash and answer mode.")
@@ -59,7 +73,7 @@ def _identity(
     except ValueError as exception:
         raise RetrievalContextError(f"Invalid retrieval run ID: {retrieval_run_id}.") from exception
     return {
-        "eval_policy_version": POLICY_VERSION,
+        "eval_policy_version": policy_version,
         "retrieval_run_id": canonical_run_id,
         "experiment_key": experiment_key,
         "config_hash": config_hash,
@@ -79,8 +93,9 @@ def write_retrieval_context(
     mode: str,
     snapshot: str | None,
     rows: list[dict[str, Any]],
+    policy_version: int | None = POLICY_VERSION,
 ) -> Path:
-    identity = _identity(retrieval_run_id, experiment_key, config_hash, dataset_id, mode, snapshot)
+    identity = _identity(retrieval_run_id, experiment_key, config_hash, dataset_id, mode, snapshot, policy_version)
     path = _context_path(output_root, identity["retrieval_run_id"])
     projected_rows = [
         {
@@ -117,8 +132,9 @@ def load_retrieval_context(
     mode: str,
     snapshot: str | None,
     sample_queries: dict[str, str],
+    policy_version: int | None = POLICY_VERSION,
 ) -> dict[str, dict[str, Any]]:
-    identity = _identity(retrieval_run_id, experiment_key, config_hash, dataset_id, mode, snapshot)
+    identity = _identity(retrieval_run_id, experiment_key, config_hash, dataset_id, mode, snapshot, policy_version)
     path = _context_path(output_root, identity["retrieval_run_id"])
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))

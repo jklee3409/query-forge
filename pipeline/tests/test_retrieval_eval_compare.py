@@ -114,6 +114,8 @@ class RetrievalEvalCompareTests(unittest.TestCase):
         self.assertEqual(java["retrieval_eval_backend"], "java")
         self.assertEqual(java["official_eval_backend"], "java")
         self.assertTrue(java["use_java_backend"])
+        self.assertEqual(legacy["rewrite_rule"], "legacy_python_score")
+        self.assertEqual(java["rewrite_rule"], "confidence_delta")
 
     def test_legacy_and_java_rows_are_joined_by_sample_and_mode(self) -> None:
         rows = build_sample_comparison_report(

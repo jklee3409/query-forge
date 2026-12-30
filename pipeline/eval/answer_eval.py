@@ -15,7 +15,9 @@ from typing import Any
 import psycopg
 from psycopg.types.json import Jsonb
 
-from .retrieval_context import POLICY_VERSION, RetrievalContextError, answer_snapshot, load_retrieval_context
+from .java_retrieval_client import java_backend_enabled
+from .retrieval_context import RetrievalContextError, answer_snapshot, load_retrieval_context, resolve_answer_mode
+from .rewrite_rule import legacy_python_rule, resolve_rewrite_rule, rule_of_rows
 
 try:
     from common.anchor_normalization import canonical_anchor_version_payload
@@ -510,6 +512,7 @@ def _evaluate_retrieved_answers(
             mode=mode,
             snapshot=answer_snapshot(config.raw, mode),
             sample_queries={sample.sample_id: sample.query_text for sample in samples},
+            policy_version=config.raw.get("eval_policy_version"),
         )
         chunk_ids = sorted({item["chunk_id"] for row in rows.values() for item in row["retrieved"]})
         chunks = {}
@@ -557,6 +560,7 @@ def _evaluate_retrieved_answers(
             best_candidate_confidence=rewrite.get("best_candidate_confidence"),
             retrieval_run_id=retrieval_run_id,
             retrieval_mode=mode,
+            rewrite_rule=rewrite.get("rewrite_rule"),
         )
         results.append(scored)
     return results
@@ -577,11 +581,13 @@ def run_answer_eval(
     retrieval_run_id: str | None = None,
 ) -> dict[str, Any]:
     config = load_experiment_config(experiment, experiment_root=experiment_root)
-    reuse_retrieval = config.raw.get("eval_policy_version") == POLICY_VERSION
+    # Only a config that names the old Python rule searches again here. Every other run scores what Java found.
+    resolve_rewrite_rule(config.raw)
+    reuse_retrieval = java_backend_enabled(config.raw)
     if reuse_retrieval and retrieval_run_id is None:
-        raise RetrievalContextError("Answer evaluation policy 2 requires a completed --retrieval-run-id.")
+        raise RetrievalContextError("Answer evaluation requires the completed eval-retrieval run in --retrieval-run-id.")
     if retrieval_run_id is not None and not reuse_retrieval:
-        raise RetrievalContextError("--retrieval-run-id requires answer evaluation policy 2.")
+        raise RetrievalContextError("--retrieval-run-id cannot be used with retrieval_eval_backend=legacy.")
     options = type(
         "DbOptions",
         (),
@@ -633,7 +639,7 @@ def run_answer_eval(
         eval_query_language = str(config.raw.get("eval_query_language") or "ko").strip().lower()
         samples = load_eval_samples(connection, dataset_id=dataset_id, query_language=eval_query_language)
         if retrieval_run_id is not None:
-            mode = str(config.raw.get("answer_eval_mode") or "").strip()
+            mode = resolve_answer_mode(config.raw)
             evaluated = _evaluate_retrieved_answers(
                 connection,
                 config=config,
@@ -647,9 +653,12 @@ def run_answer_eval(
             retriever_metadata = {
                 "retrieval_run_id": retrieval_run_id,
                 "retrieval_mode": mode,
-                "eval_policy_version": POLICY_VERSION,
+                "eval_policy_version": config.raw.get("eval_policy_version"),
             }
-            context_summary = {"memory_entry_count_loaded": None}
+            context_summary = {
+                "memory_entry_count_loaded": None,
+                "rewrite_rule": rule_of_rows([row["sample_row"]["rewrite_rule"] for row in evaluated]),
+            }
         else:
             LOGGER.info(
                 "answer_eval_parallelism samples=%s concurrency=%s",
@@ -770,6 +779,7 @@ def run_answer_eval(
             rerank_model = f"cohere-or-{runtime_retriever_label(retriever_config=config.retriever_config, retrieval_adapter=retrieval_adapter)}"
             context_summary = {
                 "memory_entry_count_loaded": None if retrieval_backend == "db_ann" else len(memories),
+                "rewrite_rule": legacy_python_rule(config.rewrite_threshold) if rewrite_enabled else None,
                 "raw_retrieval_cache_path": str(_raw_retrieval_cache_path(output_root, config.experiment_key)),
                 "raw_retrieval_cache_loaded": raw_cache_loaded,
                 "raw_retrieval_empty_sample_ids": empty_raw_sample_ids,

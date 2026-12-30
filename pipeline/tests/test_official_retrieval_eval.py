@@ -51,6 +51,7 @@ class _OfficialSession:
             "retrievedChunkIds": retrieved_ids,
             "retrievedDocs": [{"chunkId": item, "score": 0.5} for item in retrieved_ids],
             "latencyMs": 15,
+            "rewriteRule": None if raw else {"name": "confidence_delta", "version": 1, "threshold": 0.05},
         }
         if not self.omit_trace:
             body["trace"] = {"retrievalTrace": {
@@ -164,8 +165,8 @@ class OfficialRetrievalEvalTest(unittest.TestCase):
                     patch.object(retrieval_eval, "connect", return_value=MagicMock()),
                     patch.object(retrieval_eval, "ExperimentRunRecorder", return_value=recorder),
                     patch.object(retrieval_eval, "load_eval_samples", return_value=[_sample()]),
-                    patch.object(retrieval_eval, "_write_official_answer_context",
-                                 return_value=(directory / "artifact.json", comparison_mode)),
+                    patch.object(retrieval_eval, "_write_answer_context",
+                                 return_value=directory / "artifact.json"),
                 ):
                     summary = retrieval_eval.run_retrieval_eval(
                         experiment="official", output_root=directory, docs_root=directory,
@@ -194,8 +195,8 @@ class OfficialRetrievalEvalTest(unittest.TestCase):
                     patch.object(retrieval_eval, "load_eval_samples", return_value=[_sample()]),
                     patch.object(retrieval_eval, "load_chunk_items", side_effect=AssertionError),
                     patch.object(retrieval_eval, "_precompute_raw_retrieval", side_effect=AssertionError),
-                    patch.object(retrieval_eval, "_write_official_answer_context",
-                                 return_value=(directory / "artifact.json", comparison_mode)) as writer,
+                    patch.object(retrieval_eval, "_write_answer_context",
+                                 return_value=directory / "artifact.json") as writer,
                 ):
                     summary = retrieval_eval.run_retrieval_eval(
                         experiment="official", output_root=directory, docs_root=directory,
