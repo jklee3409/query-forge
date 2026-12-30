@@ -55,7 +55,7 @@ flowchart LR
 
 - `POST /api/chat/ask`의 일반 요청은 `RagService`에 남긴다. Agentic 채팅의 실행, RRF 결과의 온라인 이력 저장, 응답 생성은 `AgenticChatService`가 처리한다. 공통 응답 조립과 메타데이터와 답변 호출은 `ChatResponseAssembler`에 있다.
 - `POST /api/rag/eval/retrieval`은 기본 `persistPolicy=NONE`으로 raw, selective, anchor-aware, router, agentic 검색을 실행한다. Router의 Agentic 가드와 하위 질의 재귀 방지를 유지한다. 평가 요청의 runtime override는 요청 범위에서만 적용된다. 평가 진입점에서는 온라인 질의와 답변을 작성하지 않는다.
-- `DomainScopedRetrievalService`는 일반·agentic 경로에서 동일한 embedding literal, 검색 후보 풀, domain·strategy·snapshot 필터 및 dense/lexical/technical 점수를 적용한다. 구현이 같았던 Agentic 검색 보조 메서드를 공통 구현으로 연결했다. 하위 질의 계획, 개별 rewrite 판단과 RRF는 `rag.retrieval.agentic`에 남는다.
+- `DomainScopedRetrievalService`는 일반·agentic 경로에서 동일한 embedding literal, 검색 후보 풀, domain·strategy·snapshot 필터 및 dense/lexical/technical 점수를 적용한다. 청크의 순서는 두 검색의 순위를 가중 RRF로 합쳐 정하고, 점수는 재작성 채택과 표시에 쓴다. 메모리는 점수순이다. 구현이 같았던 Agentic 검색 보조 메서드를 공통 구현으로 연결했다. 하위 질의 계획, 개별 rewrite 판단과 RRF는 `rag.retrieval.agentic`에 남는다.
 - `rag.trace.query`가 온라인 기록을 조회한다. 일반 기록 정책은 `rag.trace.write`, Agentic 기록 정책은 `rag.trace.write.agentic`에서 적용한다. Agentic 평가에서 전달하는 `NONE`은 DB 쓰기를 건너뛴다.
 - `rag.runtime.configuration`의 도메인별 설정 검증과 `rag.runtime.readiness`는 `rag.runtime.snapshot`의 게이팅 스냅샷 조회를 공유한다. `rag.runtime.promotion`은 완료된 관리자 실험의 설정을 설정 저장 서비스에 전달한다.
 - Rewrite 미리보기, 실험 명령과 요약, 파일 기반 평가 리포트, 재색인은 각 기능의 컨트롤러·서비스를 통해 제공한다. `rag.retrieval`의 SQL 모델과 공개 응답 레코드를 해당 기능에 배치했다.
