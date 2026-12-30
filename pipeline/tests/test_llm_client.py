@@ -8,6 +8,7 @@ from unittest.mock import patch
 import requests
 
 from pipeline.common import llm_client
+from pipeline.common.llm_client import LlmCallBlockedError, LlmUsage
 
 
 class _FakeResponse:
@@ -85,6 +86,61 @@ def _config(
 
 
 class LlmClientTest(unittest.TestCase):
+    def setUp(self) -> None:
+        patcher = patch("pipeline.common.llm_client.usage_ledger")
+        self.ledger = patcher.start().return_value
+        self.addCleanup(patcher.stop)
+
+    @patch("pipeline.common.llm_client.requests.post")
+    def test_blocked_call_reaches_neither_the_model_nor_its_fallback(self, mock_post) -> None:
+        self.ledger.reserve.side_effect = LlmCallBlockedError("llm_daily_limit_reached", "limit")
+        client = llm_client.LlmClient(_config(max_retries=2, fallback_models=("gpt-4.1-mini",)))
+
+        with self.assertRaisesRegex(LlmCallBlockedError, r"\[category=llm_daily_limit_reached\]"):
+            client.chat_json(system_prompt="s", user_prompt="u")
+
+        self.assertEqual(self.ledger.reserve.call_count, 1)
+        mock_post.assert_not_called()
+
+    @patch("pipeline.common.llm_client.time.sleep", return_value=None)
+    @patch("pipeline.common.llm_client.requests.post")
+    def test_every_attempt_is_reserved_and_settled(self, mock_post, _mock_sleep) -> None:
+        success = _openai_success({"ok": True})
+        success._body["usage"] = {"prompt_tokens": 11, "completion_tokens": 7, "total_tokens": 18}
+        mock_post.side_effect = [_FakeResponse(status_code=503, text="busy"), requests.Timeout("slow"), success]
+
+        llm_client.LlmClient(_config(max_retries=2)).chat_json(
+            system_prompt="s", user_prompt="u", request_purpose="generate_query"
+        )
+
+        self.assertEqual(self.ledger.reserve.call_count, 3)
+        reserved = self.ledger.reserve.call_args.kwargs
+        self.assertEqual((reserved["purpose"], reserved["model"], reserved["output_tokens"]),
+                         ("generate_query", "gpt-4o-mini", 128))
+        self.assertEqual(
+            [call.kwargs for call in self.ledger.settle.call_args_list],
+            [
+                {"succeeded": False, "http_status": 503, "billed": False},
+                {"succeeded": False},
+                {"succeeded": True, "usage": LlmUsage(11, 7)},
+            ],
+        )
+
+    @patch("pipeline.common.llm_client.requests.post")
+    def test_rejected_request_names_its_category_without_the_url(self, mock_post) -> None:
+        for status in (401, 402, 403):
+            with self.subTest(status=status):
+                mock_post.reset_mock()
+                mock_post.return_value = _FakeResponse(status_code=status, text="no credit")
+                client = llm_client.LlmClient(_config(max_retries=4, fallback_models=("gpt-4.1-mini",)))
+
+                with self.assertRaises(llm_client.LlmRequestRejectedError) as raised:
+                    client.chat_json(system_prompt="s", user_prompt="u")
+
+                self.assertIn(f"[category=llm_request_rejected status={status}]", str(raised.exception))
+                self.assertNotIn("http", str(raised.exception).lower())
+                self.assertEqual(mock_post.call_count, 1)
+
     @patch("pipeline.common.llm_client.requests.post")
     def test_normal_json_response(self, mock_post) -> None:
         mock_post.return_value = _openai_success({"query_ko": "빈 생성 테스트는 어떻게 하나요?"})

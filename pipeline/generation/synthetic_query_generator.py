@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import psycopg
+import requests
 from psycopg import sql
 from psycopg.types.json import Jsonb
 
@@ -28,10 +29,12 @@ try:
         GeminiBatchAdapter,
         GeminiBatchExecutionError,
         GeminiBatchRequestItem,
+        GeminiBatchResult,
         build_gemini_generate_content_request,
         parse_gemini_json_response,
     )
-    from common.llm_client import LlmClient, load_stage_config
+    from common.llm_client import LlmClient, LlmRequestRejectedError, load_stage_config
+    from common.llm_usage import LlmUsage, estimate_tokens, usage_ledger
     from common.prompt_assets import PromptAsset, load_and_register_prompt
     from loaders.common import connect, default_database_args
 except ModuleNotFoundError:  # pragma: no cover - direct module execution fallback
@@ -47,10 +50,12 @@ except ModuleNotFoundError:  # pragma: no cover - direct module execution fallba
         GeminiBatchAdapter,
         GeminiBatchExecutionError,
         GeminiBatchRequestItem,
+        GeminiBatchResult,
         build_gemini_generate_content_request,
         parse_gemini_json_response,
     )
-    from pipeline.common.llm_client import LlmClient, load_stage_config
+    from pipeline.common.llm_client import LlmClient, LlmRequestRejectedError, load_stage_config
+    from pipeline.common.llm_usage import LlmUsage, estimate_tokens, usage_ledger
     from pipeline.common.prompt_assets import PromptAsset, load_and_register_prompt
     from pipeline.loaders.common import connect, default_database_args
 
@@ -2426,6 +2431,18 @@ def _usage_details_from_gemini_usage(usage_metadata: dict[str, Any]) -> dict[str
     return usage
 
 
+def _batch_usage(results: list[GeminiBatchResult]) -> LlmUsage | None:
+    """Returns None, which keeps the reserved cost, when a response came without its token counts."""
+    usages = [
+        LlmUsage.from_response({"usageMetadata": result.usage_metadata})
+        for result in results
+        if result.response is not None
+    ]
+    if any(usage is None for usage in usages):
+        return None
+    return LlmUsage(sum(usage.input_tokens for usage in usages), sum(usage.output_tokens for usage in usages))
+
+
 def _batch_failure(
     *,
     item_key: str,
@@ -2500,21 +2517,38 @@ def _execute_gemini_batch_json_requests(
             responses_by_key={},
         )
 
+    # Uses the standard price, so the recorded cost is an upper bound when the provider bills batches at a discount.
+    ledger = usage_ledger()
+    reservation = ledger.reserve(
+        purpose=request_purpose,
+        provider=stage_config.provider,
+        model=stage_config.model,
+        input_tokens=estimate_tokens(*(json.dumps(item.request, ensure_ascii=False) for item in items)),
+        output_tokens=stage_config.max_tokens * len(items),
+        call_count=len(items),
+    )
     jsonl_path: Path | None = None
-    if input_mode == "jsonl":
-        jsonl_path = work_dir / f"{display_name}.jsonl"
-        submitted_job = adapter.submit_jsonl(
-            model=stage_config.model,
-            items=items,
-            display_name=display_name,
-            jsonl_path=jsonl_path,
-        )
-    else:
-        submitted_job = adapter.submit_inline(
-            model=stage_config.model,
-            items=items,
-            display_name=display_name,
-        )
+    try:
+        if input_mode == "jsonl":
+            jsonl_path = work_dir / f"{display_name}.jsonl"
+            submitted_job = adapter.submit_jsonl(
+                model=stage_config.model,
+                items=items,
+                display_name=display_name,
+                jsonl_path=jsonl_path,
+            )
+        else:
+            submitted_job = adapter.submit_inline(
+                model=stage_config.model,
+                items=items,
+                display_name=display_name,
+            )
+    except requests.HTTPError as exc:
+        status = exc.response.status_code
+        ledger.settle(reservation, succeeded=False, http_status=status, billed=False)
+        if LlmRequestRejectedError.applies_to(status):
+            raise LlmRequestRejectedError(exc.response) from None
+        raise
     if not submitted_job.name:
         raise GeminiBatchExecutionError("Gemini batch submission did not return a job name.")
 
@@ -2546,6 +2580,7 @@ def _execute_gemini_batch_json_requests(
         )
 
     raw_results = adapter.fetch_results(job=final_job, expected_items=items)
+    ledger.settle(reservation, succeeded=True, usage=_batch_usage(raw_results))
     item_metadata_by_key = {item.key: item.metadata for item in items}
     expected_keys = [item.key for item in items]
     responses_by_key: dict[str, dict[str, Any]] = {}

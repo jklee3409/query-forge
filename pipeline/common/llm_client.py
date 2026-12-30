@@ -21,11 +21,13 @@ try:
         LlmTraceRecord,
         get_langfuse_llm_observer,
     )
+    from common.llm_usage import LlmCallBlockedError, LlmUsage, estimate_tokens, usage_ledger
 except ModuleNotFoundError:  # pragma: no cover - direct module execution fallback
     from pipeline.common.langfuse_observability import (
         LlmTraceRecord,
         get_langfuse_llm_observer,
     )
+    from pipeline.common.llm_usage import LlmCallBlockedError, LlmUsage, estimate_tokens, usage_ledger
 
 
 JSON_BLOCK_PATTERN = re.compile(r"\{.*\}", re.DOTALL)
@@ -37,6 +39,7 @@ RETRYABLE_HTTP_STATUS = {429, 500, 502, 503, 504}
 SUPPORTED_PROVIDERS = {"gemini-native", "gemini", "groq", "openai", "mock"}
 _WARNED_COMPAT_MODELS: set[str] = set()
 FAILURE_CATEGORY_REQUEST_FAILED = "request_failed"
+FAILURE_CATEGORY_REQUEST_REJECTED = "llm_request_rejected"
 FAILURE_CATEGORY_RESPONSE_EMPTY = "response_empty"
 FAILURE_CATEGORY_RESPONSE_BLOCKED = "response_blocked"
 FAILURE_CATEGORY_INVALID_JSON = "invalid_json"
@@ -169,6 +172,21 @@ class _RetryableLlmError(RuntimeError):
         return f"{base} [{suffix}]"
 
 
+class LlmRequestRejectedError(requests.HTTPError):
+    """The provider refused the request itself, such as for a wrong key or no credit. Sending it again cannot help."""
+
+    def __init__(self, response: requests.Response) -> None:
+        super().__init__(
+            "The LLM provider rejected the request. "
+            f"[category={FAILURE_CATEGORY_REQUEST_REJECTED} status={response.status_code}]",
+            response=response,
+        )
+
+    @staticmethod
+    def applies_to(status_code: int) -> bool:
+        return 400 <= status_code < 500 and status_code != 429
+
+
 class _SchemaValidationError(RuntimeError):
     pass
 
@@ -256,9 +274,39 @@ class LLMClient(ABC):
         raise NotImplementedError
 
 
+def _post_within_limit(
+    url: str,
+    *,
+    headers: dict[str, str],
+    payload: dict[str, Any],
+    config: LlmStageConfig,
+    purpose: str,
+) -> requests.Response:
+    """Every paid request goes through here, so each one is recorded and stays within the daily cost limit."""
+    ledger = usage_ledger()
+    reservation = ledger.reserve(
+        purpose=purpose,
+        provider=config.provider,
+        model=config.model,
+        input_tokens=estimate_tokens(json.dumps(payload, ensure_ascii=False)),
+        output_tokens=config.max_tokens,
+    )
+    try:
+        response = requests.post(url, headers=headers, json=payload, timeout=config.timeout_seconds)
+    except requests.RequestException:
+        ledger.settle(reservation, succeeded=False)
+        raise
+    if response.status_code >= 400:
+        ledger.settle(reservation, succeeded=False, http_status=response.status_code, billed=False)
+    else:
+        ledger.settle(reservation, succeeded=True, usage=LlmUsage.from_response(_safe_json_body(response)))
+    return response
+
+
 class OpenAICompatibleClient(LLMClient):
-    def __init__(self, config: LlmStageConfig) -> None:
+    def __init__(self, config: LlmStageConfig, purpose: str) -> None:
         self._config = config
+        self._purpose = purpose
 
     @property
     def provider_type(self) -> str:
@@ -288,14 +336,15 @@ class OpenAICompatibleClient(LLMClient):
         }
         concurrency_limiter = _resolve_concurrency_limiter(self._config)
         with concurrency_limiter.slot():
-            response = requests.post(
+            response = _post_within_limit(
                 f"{self._config.base_url.rstrip('/')}/chat/completions",
                 headers={
                     "Authorization": f"Bearer {self._config.api_key}",
                     "Content-Type": "application/json",
                 },
-                json=payload,
-                timeout=self._config.timeout_seconds,
+                payload=payload,
+                config=self._config,
+                purpose=self._purpose,
             )
         if (
             self._config.provider in {"gemini", "gemini-native"}
@@ -304,14 +353,15 @@ class OpenAICompatibleClient(LLMClient):
         ):
             payload.pop("response_format", None)
             with concurrency_limiter.slot():
-                response = requests.post(
+                response = _post_within_limit(
                     f"{self._config.base_url.rstrip('/')}/chat/completions",
                     headers={
                         "Authorization": f"Bearer {self._config.api_key}",
                         "Content-Type": "application/json",
                     },
-                    json=payload,
-                    timeout=self._config.timeout_seconds,
+                    payload=payload,
+                    config=self._config,
+                    purpose=self._purpose,
                 )
             if self._config.model not in _WARNED_COMPAT_MODELS:
                 LOGGER.warning(
@@ -344,8 +394,9 @@ class OpenAICompatibleClient(LLMClient):
 
 
 class GeminiNativeClient(LLMClient):
-    def __init__(self, config: LlmStageConfig) -> None:
+    def __init__(self, config: LlmStageConfig, purpose: str) -> None:
         self._config = config
+        self._purpose = purpose
 
     @property
     def provider_type(self) -> str:
@@ -384,12 +435,13 @@ class GeminiNativeClient(LLMClient):
         endpoint = f"{self._config.base_url.rstrip('/')}/models/{self._config.model}:generateContent"
         concurrency_limiter = _resolve_concurrency_limiter(self._config)
         with concurrency_limiter.slot():
-            response = requests.post(
+            response = _post_within_limit(
                 endpoint,
                 # A connection error message contains the URL and ends up in the job record, so the key is not in it.
                 headers={"x-goog-api-key": self._config.api_key, "Content-Type": "application/json"},
-                json=payload,
-                timeout=self._config.timeout_seconds,
+                payload=payload,
+                config=self._config,
+                purpose=self._purpose,
             )
         if response.status_code >= 400:
             return response, response.text or "", True
@@ -416,7 +468,7 @@ class LlmClient:
         self._langfuse_observer = get_langfuse_llm_observer()
 
     def capability(self) -> ModelCapability:
-        return _build_provider_client(self.config).capability
+        return _build_provider_client(self.config, "unspecified").capability
 
     def chat_json(
         self,
@@ -511,6 +563,8 @@ class LlmClient:
                         max(0, attempts_used - 1),
                     )
                 return parsed
+            except LlmCallBlockedError:
+                raise
             except requests.HTTPError as exc:
                 status = exc.response.status_code if exc.response is not None else None
                 if status is not None and 400 <= status < 500 and status != 429:
@@ -659,7 +713,7 @@ class LlmClient:
         request_purpose: str,
         trace_id: str | None,
     ) -> tuple[dict[str, Any], int, ModelCapability, bool, str, dict[str, int]]:
-        provider_client = _build_provider_client(config)
+        provider_client = _build_provider_client(config, request_purpose)
         capability = provider_client.capability
         provider_type = provider_client.provider_type
         use_structured_output = bool(response_schema) and capability.supportsStructuredOutput
@@ -832,7 +886,7 @@ class LlmClient:
                 _validate_against_schema(parsed, response_schema)
             except requests.HTTPError as exc:
                 status = exc.response.status_code if exc.response is not None else None
-                if status is not None and 400 <= status < 500 and status != 429:
+                if status is not None and LlmRequestRejectedError.applies_to(status):
                     LOGGER.error(
                         "llm_http_non_retryable status=%s purpose=%s trace_id=%s provider=%s provider_type=%s model=%s prompt=%s",
                         status,
@@ -843,7 +897,7 @@ class LlmClient:
                         config.model,
                         prompt_fingerprint,
                     )
-                    raise
+                    raise LlmRequestRejectedError(exc.response) from None
                 retryable_failure = exc
                 last_failure_details = _LlmFailureDetails(
                     category=FAILURE_CATEGORY_REQUEST_FAILED,
@@ -1083,11 +1137,11 @@ def _runtime_provider_type(config: LlmStageConfig) -> str:
     return "openai"
 
 
-def _build_provider_client(config: LlmStageConfig) -> LLMClient:
+def _build_provider_client(config: LlmStageConfig, purpose: str) -> LLMClient:
     provider_type = _runtime_provider_type(config)
     if provider_type == "gemini-native":
-        return GeminiNativeClient(config)
-    return OpenAICompatibleClient(config)
+        return GeminiNativeClient(config, purpose)
+    return OpenAICompatibleClient(config, purpose)
 
 
 def load_stage_config(

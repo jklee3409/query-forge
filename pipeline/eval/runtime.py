@@ -38,6 +38,7 @@ try:
         rank_with_precomputed_embeddings,
     )
     from common.llm_client import LlmClient, load_stage_config
+    from common.llm_usage import LlmCallBlockedError
 except ModuleNotFoundError:  # pragma: no cover
     from pipeline.common.anchor_quality import (
         extract_technical_tokens,
@@ -61,6 +62,7 @@ except ModuleNotFoundError:  # pragma: no cover
         rank_with_precomputed_embeddings,
     )
     from pipeline.common.llm_client import LlmClient, load_stage_config
+    from pipeline.common.llm_usage import LlmCallBlockedError
 
 
 @dataclass(slots=True)
@@ -3369,6 +3371,8 @@ def build_rewrite_candidates_v2(
             _build_payload(mode="raw_standalone", prompt_memory_items=[], output_label="standalone"),
             trace_suffix="standalone",
         )
+    except LlmCallBlockedError:
+        raise
     except Exception as exception:
         return _handle_failure(exception)
     candidates.extend(
@@ -3398,6 +3402,8 @@ def build_rewrite_candidates_v2(
                 ),
                 trace_suffix="expanded",
             )
+        except LlmCallBlockedError:
+            raise
         except Exception as exception:
             if failure_policy == "fail_run":
                 return _handle_failure(exception)
@@ -4628,6 +4634,8 @@ def build_agentic_query_plan(
                 "llm_meta": dict(meta) if isinstance(meta, Mapping) else {},
             },
         )
+    except LlmCallBlockedError:
+        raise
     except Exception as exception:  # noqa: BLE001 - planner must fail closed to original query.
         planner_latency_ms = (time.perf_counter() - started) * 1000.0
         return _fallback_agentic_query_plan(

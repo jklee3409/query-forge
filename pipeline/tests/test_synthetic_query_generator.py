@@ -2,10 +2,11 @@ from __future__ import annotations
 
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
+
+import requests
 
 from pipeline.common.experiment_config import ExperimentConfig
-from pipeline.common.gemini_batch import GeminiBatchExecutionError
 from pipeline.common.gemini_batch import GeminiBatchJob
 from pipeline.common.gemini_batch import GeminiBatchRequestItem
 from pipeline.common.gemini_batch import GeminiBatchResult
@@ -15,6 +16,8 @@ from pipeline.common.prompt_assets import PromptAsset
 from pipeline.common.llm_client import _validate_json_schema
 from pipeline.generation.synthetic_query_generator import BatchJsonExecution
 from pipeline.generation.synthetic_query_generator import ChunkRow
+from pipeline.generation.synthetic_query_generator import GeminiBatchExecutionError
+from pipeline.generation.synthetic_query_generator import LlmRequestRejectedError
 from pipeline.generation.synthetic_query_generator import PromptBundle
 from pipeline.generation.synthetic_query_generator import TRANSLATION_SEGMENTATION_VERSION
 from pipeline.generation.synthetic_query_generator import _b_summary_max_chars
@@ -656,7 +659,9 @@ class SyntheticQueryGeneratorSchemaTests(unittest.TestCase):
                     )
                 ]
 
-        with self.assertRaises(GeminiBatchExecutionError) as raised:
+        with patch(
+            "pipeline.generation.synthetic_query_generator.usage_ledger"
+        ) as usage_ledger, self.assertRaises(GeminiBatchExecutionError) as raised:
             _execute_gemini_batch_json_requests(
                 adapter=_Adapter(),
                 stage_config=_stage_config(),
@@ -678,6 +683,35 @@ class SyntheticQueryGeneratorSchemaTests(unittest.TestCase):
 
         self.assertEqual(raised.exception.failures[0]["category"], "batch_item_error")
         self.assertEqual(raised.exception.failures[0]["query_id"], "q1")
+        self.assertEqual(usage_ledger.return_value.reserve.call_args.kwargs["call_count"], 1)
+        usage_ledger.return_value.settle.assert_called_once()
+
+    def test_rejected_batch_is_recorded_as_unbilled(self) -> None:
+        response = requests.Response()
+        response.status_code = 402
+        adapter = MagicMock()
+        adapter.submit_inline.side_effect = requests.HTTPError("https://provider.invalid", response=response)
+
+        with patch(
+            "pipeline.generation.synthetic_query_generator.usage_ledger"
+        ) as usage_ledger, self.assertRaisesRegex(LlmRequestRejectedError, "category=llm_request_rejected status=402"):
+            _execute_gemini_batch_json_requests(
+                adapter=adapter,
+                stage_config=_stage_config(),
+                items=[GeminiBatchRequestItem(key="query:1", request={"contents": []}, metadata={})],
+                response_schema=_query_response_schema_for_strategy("B"),
+                display_name="rejected",
+                input_mode="inline",
+                work_dir=Path("tmp"),
+                poll_interval_seconds=1,
+                timeout_seconds=60,
+                request_purpose="generate_query",
+            )
+
+        self.assertEqual(
+            usage_ledger.return_value.settle.call_args.kwargs,
+            {"succeeded": False, "http_status": 402, "billed": False},
+        )
 
     def test_b_batch_translation_cache_hit_skips_translation_submission_and_preserves_query_lineage(self) -> None:
         chunk = _chunk()

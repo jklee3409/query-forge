@@ -13,7 +13,7 @@ from pipeline.common.embeddings import embed_text
 from pipeline.common import local_retriever
 from pipeline.common.local_retriever import build_canonical_lexical_text, build_retriever_config, get_local_text_retriever
 from pipeline.eval import runtime
-from pipeline.eval.runtime import ChunkItem, MemoryItem
+from pipeline.eval.runtime import ChunkItem, LlmCallBlockedError, MemoryItem
 
 
 class EvalRuntimeRewriteTests(unittest.TestCase):
@@ -1021,6 +1021,33 @@ class EvalRuntimeRewriteTests(unittest.TestCase):
         self.assertNotIn("UnresolvedAnchor", terms)
         self.assertNotIn("PendingCandidateAnchor", terms)
         self.assertTrue(all("canonical_term_id" not in item for item in hints["source_terms"]))
+
+    def test_blocked_llm_call_ends_the_run_instead_of_falling_back(self) -> None:
+        class _BlockedAfter:
+            def __init__(self, calls: int) -> None:
+                self.remaining = calls
+
+            def chat_json(self, **kwargs):
+                if self.remaining == 0:
+                    raise LlmCallBlockedError("llm_daily_limit_reached", "limit")
+                self.remaining -= 1
+                return {"candidates": [{"label": "standalone", "query": "DigestAuthenticationFilter 설정"}]}
+
+        for policy in ("heuristic_fallback", "skip_to_raw", "fail_run"):
+            for allowed_calls in (0, 1):
+                with self.subTest(policy=policy, allowed_calls=allowed_calls), patch.object(
+                    runtime, "_REWRITE_PROMPT_TEXT", "rewrite prompt for test"
+                ), patch.object(
+                    runtime, "_rewrite_client", return_value=_BlockedAfter(allowed_calls)
+                ), self.assertRaises(LlmCallBlockedError):
+                    runtime.build_rewrite_candidates_v2(
+                        "DigestAuthenticationFilter 설정 방법",
+                        [{"query_text": "DigestAuthenticationFilter 설정 방법"}],
+                        session_context={},
+                        candidate_count=2,
+                        query_language="ko",
+                        rewrite_failure_policy=policy,
+                    )
 
     def test_rewrite_failure_policy_fail_run_raises(self) -> None:
         class _FailingRewriteClient:

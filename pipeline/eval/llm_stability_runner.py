@@ -805,7 +805,11 @@ def _run_mock_fallback_probe(base_config: LlmStageConfig, spec: StrategySpec, pr
     client = LlmClient(config)
     payload = _sample_payload("A", "procedure", "single")
     with patch.dict(os.environ, {"OPENAI_API_KEY": "mock-openai-key"}, clear=False):
-        with patch("pipeline.common.llm_client.requests.post", side_effect=_fake_post):
+        with (
+            patch("pipeline.common.llm_client.requests.post", side_effect=_fake_post),
+            # No provider is called, so there is no cost to record.
+            patch(f"{LlmClient.__module__}.usage_ledger"),
+        ):
             response = client.chat_json(
                 system_prompt=prompt_text,
                 user_prompt=json.dumps(payload, ensure_ascii=False),
