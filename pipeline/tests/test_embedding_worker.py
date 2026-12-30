@@ -35,8 +35,8 @@ class EmbeddingWorkerTest(unittest.TestCase):
 
     @staticmethod
     def stop(process: subprocess.Popen) -> None:
-        process.kill()
-        process.communicate()
+        with process:
+            process.kill()
 
     @staticmethod
     def ask(process: subprocess.Popen, request_id: int, query: str) -> dict:
