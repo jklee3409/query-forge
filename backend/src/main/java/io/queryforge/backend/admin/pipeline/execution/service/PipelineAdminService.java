@@ -43,6 +43,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public class PipelineAdminService {
 
     private static final String RAW_FILE_NAME = "spring_docs_raw.jsonl";
+    private static final String ACTIVE_RUN_MESSAGE = "다른 파이프라인 실행이 아직 진행 중입니다. runId=";
 
     private final PipelineStepPlanFactory stepPlanFactory;
     private final AdminPipelineProperties properties;
@@ -191,7 +192,7 @@ public class PipelineAdminService {
         sourceCatalogService.syncSourcesFromConfig();
         Optional<UUID> activeRunId = repository.findActiveRunId();
         if (activeRunId.isPresent()) {
-            throw new IllegalStateException("다른 파이프라인 실행이 아직 진행 중입니다. runId=" + activeRunId.get());
+            throw new IllegalStateException(ACTIVE_RUN_MESSAGE + activeRunId.get());
         }
 
         UUID runId = UUID.randomUUID();
@@ -206,7 +207,7 @@ public class PipelineAdminService {
             repository.acquirePipelineStartLock();
             Optional<UUID> lockedActiveRunId = repository.findActiveRunId();
             if (lockedActiveRunId.isPresent()) {
-                throw new IllegalStateException("?ㅻⅨ ?뚯씠?꾨씪???ㅽ뻾???꾩쭅 吏꾪뻾 以묒엯?덈떎. runId=" + lockedActiveRunId.get());
+                throw new IllegalStateException(ACTIVE_RUN_MESSAGE + lockedActiveRunId.get());
             }
 
             repository.createRun(
