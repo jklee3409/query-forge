@@ -117,6 +117,7 @@ configs/experiments/admin_gen_*.yml
 configs/experiments/admin_eval_*.yaml
 configs/experiments/admin_eval_*.yml
 configs/experiments/admin_materialize_*.yaml
+configs/experiments/admin_memory_*.yaml
 
 # Frontend
 frontend/node_modules/

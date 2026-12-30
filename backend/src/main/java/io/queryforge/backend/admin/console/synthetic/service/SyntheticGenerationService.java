@@ -2,6 +2,7 @@ package io.queryforge.backend.admin.console.synthetic.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.queryforge.backend.admin.console.configuration.service.ConsoleExperimentConfig;
+import io.queryforge.backend.admin.console.jobs.model.ApprovedLlmJob;
 import io.queryforge.backend.admin.console.jobs.service.LlmJobService;
 import io.queryforge.backend.admin.console.runtime.dto.AdminRuntimeOptionsDtos.RuntimeCatalog;
 import io.queryforge.backend.admin.console.runtime.service.AdminRuntimeOptionsService;
@@ -152,6 +153,28 @@ public class SyntheticGenerationService {
 
     @Transactional
     public SyntheticGenerationDtos.SyntheticGenerationBatchRow runSyntheticGeneration(SyntheticGenerationDtos.SyntheticBatchRunRequest request) {
+        return startGeneration(request, Map.of(), null);
+    }
+
+    /**
+     * Runs what a person approved, such as the exact chunks.
+     *
+     * @param approvedConfig experiment settings that replace the ones built from the request
+     */
+    @Transactional
+    public SyntheticGenerationDtos.SyntheticGenerationBatchRow runApprovedGeneration(
+            SyntheticGenerationDtos.SyntheticBatchRunRequest request,
+            Map<String, Object> approvedConfig,
+            ApprovedLlmJob approved
+    ) {
+        return startGeneration(request, approvedConfig, approved);
+    }
+
+    private SyntheticGenerationDtos.SyntheticGenerationBatchRow startGeneration(
+            SyntheticGenerationDtos.SyntheticBatchRunRequest request,
+            Map<String, Object> approvedConfig,
+            ApprovedLlmJob approved
+    ) {
         String methodCode = normalizeMethodCode(request.methodCode());
         UUID domainId = request.domainId();
         scopeService.validateSyntheticSourceMethodRestriction(domainId, methodCode, request.sourceId(), request.sourceDocumentId());
@@ -199,6 +222,7 @@ public class SyntheticGenerationService {
         }
         applySyntheticExecutionMode(config, methodCode, request.llmExecutionMode(), request.geminiBatchInputMode());
         applySyntheticGenerationStrategyDefaults(config, methodCode);
+        config.putAll(approvedConfig);
 
         UUID batchId = generationRepository.createGenerationBatch(
                 method.generationMethodId(),
@@ -210,7 +234,7 @@ public class SyntheticGenerationService {
         );
         config.put("generation_batch_id", batchId.toString());
         experimentConfig.writeExperimentConfig(experimentName, config);
-        llmJobService.createGenerationJob(batchId, experimentName, defaultCreatedBy(request.createdBy()));
+        llmJobService.createGenerationJob(batchId, experimentName, defaultCreatedBy(request.createdBy()), approved);
         return generationRepository.findGenerationBatch(batchId)
                 .orElseThrow(() -> new IllegalStateException("generation batch not found after completion: " + batchId));
     }

@@ -7,6 +7,7 @@ public class AnalysisException extends RuntimeException {
         NOT_FOUND("not_found"),
         INVALID_ARGUMENT("invalid_argument"),
         NOT_COMPARABLE("not_comparable"),
+        CONFLICT("conflict"),
         UNAVAILABLE("unavailable");
 
         private final String value;

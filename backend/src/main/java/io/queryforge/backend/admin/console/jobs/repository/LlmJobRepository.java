@@ -15,6 +15,7 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -120,6 +121,18 @@ public class LlmJobRepository {
                         .addValue("maxRetries", normalizeMaxRetries(maxRetries))
         );
         return jobItemId;
+    }
+
+    public Optional<UUID> findJobIdByGenerationBatch(UUID generationBatchId) {
+        return jdbcTemplate.queryForList("""
+                SELECT job_id FROM llm_job WHERE generation_batch_id = :batchId ORDER BY created_at DESC LIMIT 1
+                """, Map.of("batchId", generationBatchId), UUID.class).stream().findFirst();
+    }
+
+    public Optional<UUID> findJobIdByGatingBatch(UUID gatingBatchId) {
+        return jdbcTemplate.queryForList("""
+                SELECT job_id FROM llm_job WHERE gating_batch_id = :batchId ORDER BY created_at DESC LIMIT 1
+                """, Map.of("batchId", gatingBatchId), UUID.class).stream().findFirst();
     }
 
     public Optional<LlmJobDtos.LlmJobRow> findJob(UUID jobId) {

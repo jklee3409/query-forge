@@ -87,6 +87,31 @@ query-forge:
       idle-timeout: ${QUERY_FORGE_EMBEDDING_WORKER_IDLE_TIMEOUT:10m}
   mcp:
     experiment-tools-enabled: ${QUERY_FORGE_MCP_EXPERIMENT_TOOLS_ENABLED:false}
+  # 문서 사이트 등록부터 합성 질의 메모리까지의 구축 작업. 토큰 수의 expected는 예상 비용에, max는 모델 호출에 쓴다.
+  build:
+    scheduler-enabled: ${QUERY_FORGE_BUILD_SCHEDULER_ENABLED:true}
+    poll-interval: 3s
+    approval-valid-for: 24h
+    pilot-chunks: 100
+    expansion-chunks: 1000
+    queries-per-chunk: 2
+    max-queries-per-chunk: 5
+    call-margin: 0.2
+    max-retries: 2
+    llm-rpm: ${QUERY_FORGE_BUILD_LLM_RPM:60}
+    utility-threshold: 0.70
+    final-score-threshold: 0.75
+    summary:
+      expected: 300
+      max: 2048
+    query:
+      expected: 150
+      max: 4096
+    self-eval:
+      expected: 150
+      max: 384
+    # MCP 클라이언트에 알려 줄 승인 화면의 주소
+    admin-base-url: ${QUERY_FORGE_ADMIN_BASE_URL:http://localhost:${server.port}}
   # 비어 있으면 저장소의 .env에서 같은 이름의 환경 변수를 찾는다(AccessCredentials).
   security:
     admin-username: ${QUERY_FORGE_ADMIN_USERNAME:}

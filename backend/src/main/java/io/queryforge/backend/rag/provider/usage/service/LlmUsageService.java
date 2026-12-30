@@ -21,7 +21,9 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.time.ZoneId;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.UUID;
 
 /** Keeps the daily cost limit shared with the pipeline by reserving the highest possible cost before each call. */
@@ -45,6 +47,17 @@ public class LlmUsageService {
         // The caller's transaction would keep the lock during the model call and drop the record on rollback.
         transaction = new TransactionTemplate(transactionManager);
         transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+    }
+
+    /** For showing the limit before calls are made. Empty when no limit is configured; every call is blocked then. */
+    public Optional<DailyBudget> findDailyBudget() {
+        LlmUsagePolicy policy = policy();
+        return policy == null || policy.dailyLimitUsd() == null ? Optional.empty() : Optional.of(new DailyBudget(
+                policy.dailyLimitUsd(), repository.costToday(policy.timezone()), policy.timezone()));
+    }
+
+    public Optional<Price> findPrice(String model) {
+        return Optional.ofNullable(policy()).flatMap(policy -> policy.price(model));
     }
 
     public Reservation reserve(ChatCompletionRequest request) {
@@ -128,6 +141,9 @@ public class LlmUsageService {
     /** Higher than the real count for both English and Korean text. */
     private long estimateTokens(String text) {
         return text == null ? 0 : text.getBytes(StandardCharsets.UTF_8).length / BYTES_PER_TOKEN + 1;
+    }
+
+    public record DailyBudget(BigDecimal limitUsd, BigDecimal usedTodayUsd, ZoneId timezone) {
     }
 
     public record Reservation(UUID usageId, Price price) {

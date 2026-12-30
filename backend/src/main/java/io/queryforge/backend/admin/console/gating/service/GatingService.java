@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.queryforge.backend.admin.console.configuration.service.ConsoleExperimentConfig;
 import io.queryforge.backend.admin.console.gating.dto.GatingDtos;
 import io.queryforge.backend.admin.console.gating.repository.GatingRepository;
+import io.queryforge.backend.admin.console.jobs.model.ApprovedLlmJob;
 import io.queryforge.backend.admin.console.jobs.service.LlmJobService;
 import io.queryforge.backend.admin.console.runtime.dto.AdminRuntimeOptionsDtos.RuntimeCatalog;
 import io.queryforge.backend.admin.console.runtime.service.AdminRetrieverConfiguration;
@@ -87,6 +88,20 @@ public class GatingService {
 
     @Transactional
     public GatingDtos.GatingBatchRow runGating(GatingDtos.GatingBatchRunRequest request) {
+        return startGating(request, Map.of(), null);
+    }
+
+    /** @param approvedConfig experiment settings that replace the ones built from the request */
+    @Transactional
+    public GatingDtos.GatingBatchRow runApprovedGating(
+            GatingDtos.GatingBatchRunRequest request, Map<String, Object> approvedConfig, ApprovedLlmJob approved
+    ) {
+        return startGating(request, approvedConfig, approved);
+    }
+
+    private GatingDtos.GatingBatchRow startGating(
+            GatingDtos.GatingBatchRunRequest request, Map<String, Object> approvedConfig, ApprovedLlmJob approved
+    ) {
         RuntimeCatalog runtimeCatalog = runtimeOptionsService.loadRuntimeCatalog();
         UUID domainId = request.domainId();
         List<UUID> selectedBatchIds = normalizeGenerationBatchIds(request.generationBatchIds(), request.generationBatchId());
@@ -235,6 +250,7 @@ public class GatingService {
         if (sourceGenerationRunIdStrings.size() == 1) {
             stageConfig.put("source_generation_run_id", sourceGenerationRunIdStrings.getFirst());
         }
+        stageConfig.putAll(approvedConfig);
 
         for (SyntheticGenerationDtos.SyntheticGenerationBatchRow batch : selectedBatches) {
             String batchMethodCode = normalizeMethodCode(batch.methodCode());
@@ -290,9 +306,10 @@ public class GatingService {
         config.put("utility_candidate_pool_k", retrieverConfig.get("retriever_candidate_pool_k"));
         retrieverConfiguration.attachRetrieverConfig(config, retrieverConfig);
         experimentConfig.applyLlmModelOverrides(config, request.llmModel());
+        config.putAll(approvedConfig);
         config.put("gating_batch_id", gatingBatchId.toString());
         experimentConfig.writeExperimentConfig(experimentName, config);
-        llmJobService.createGatingJob(gatingBatchId, experimentName, defaultCreatedBy(request.createdBy()));
+        llmJobService.createGatingJob(gatingBatchId, experimentName, defaultCreatedBy(request.createdBy()), approved);
         return gatingRepository.findGatingBatch(gatingBatchId)
                 .orElseThrow(() -> new IllegalStateException("gating batch not found after completion: " + gatingBatchId));
     }
