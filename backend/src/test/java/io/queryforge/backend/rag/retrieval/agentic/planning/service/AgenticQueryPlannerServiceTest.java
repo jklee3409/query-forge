@@ -2,6 +2,8 @@ package io.queryforge.backend.rag.retrieval.agentic.planning.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionRequest;
+import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionResult.Failure;
+import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionResult.FailureType;
 import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionResult;
 import io.queryforge.backend.rag.provider.chat.dto.ChatTransport;
 import io.queryforge.backend.rag.provider.chat.gateway.ChatModelGateway;
@@ -14,6 +16,9 @@ import io.queryforge.backend.rag.runtime.configuration.dto.ChatConfigDtos;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -21,12 +26,14 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -107,6 +114,82 @@ class AgenticQueryPlannerServiceTest {
         ArgumentCaptor<ChatCompletionRequest> request = ArgumentCaptor.forClass(ChatCompletionRequest.class);
         verify(chatModelGateway).complete(request.capture());
         assertThat(request.getValue().systemPrompt()).contains("\"intent\"").doesNotContain("weight");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("usableReplies")
+    void readsThePlan(String name, String reply, List<String> expected) {
+        AgenticPlanningDtos.AgenticQueryPlan plan = planFrom(new ChatCompletionResult(
+                reply, "gemini-test", ChatTransport.SPRING_AI, 1, null));
+
+        assertThat(plan.fallbackApplied()).isFalse();
+        assertThat(plan.fallbackReason()).isNull();
+        assertThat(plan.subqueries()).extracting(row -> row.index() + " " + row.query() + " / " + row.intent())
+                .isEqualTo(expected);
+    }
+
+    private static Stream<Arguments> usableReplies() {
+        String plan = "{\"subqueries\": [{\"query\": \"filter order\", \"intent\": \"order\"}]}";
+        List<String> planned = List.of("1 filter order / order");
+        return Stream.of(
+                Arguments.of("plain JSON", plan, planned),
+                Arguments.of("code block", "```json\n" + plan + "\n```", planned),
+                Arguments.of("text around the JSON", "Here is the plan:\n" + plan + "\nLet me know.", planned),
+                Arguments.of("unknown fields",
+                        "{\"note\": 1, \"subqueries\": [{\"query\": \"filter order\", \"intent\": \"order\", \"weight\": 0.8}]}",
+                        planned),
+                Arguments.of("missing intent", "{\"subqueries\": [{\"query\": \"filter order\"}]}",
+                        List.of("1 filter order / subquery_1")),
+                Arguments.of("items without a query",
+                        "{\"subqueries\": [{\"intent\": \"a\"}, {\"query\": \"  \"}, null, {\"query\": \" filter  order \", \"intent\": \"order\"}]}",
+                        planned),
+                Arguments.of("duplicates and more than the maximum",
+                        "{\"subqueries\": [{\"query\": \"a\"}, {\"query\": \"A\"}, {\"query\": \"b\"}, {\"query\": \"c\"}, {\"query\": \"d\"}]}",
+                        List.of("1 a / subquery_1", "2 b / subquery_2", "3 c / subquery_3")),
+                Arguments.of("text items", "{\"subqueries\": [\"filter order\"]}",
+                        List.of("1 filter order / subquery_1")),
+                Arguments.of("another field name", "{\"queries\": [{\"query\": \"filter order\", \"intent\": \"order\"}]}",
+                        planned)
+        );
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("unusableReplies")
+    void searchesTheOriginalQueryWithoutAUsablePlan(String name, ChatCompletionResult reply) {
+        AgenticPlanningDtos.AgenticQueryPlan plan = planFrom(reply);
+
+        assertThat(plan.fallbackApplied()).isTrue();
+        assertThat(plan.plannerModel()).isEqualTo("fallback-original-query");
+        assertThat(plan.subqueries()).extracting(AgenticPlanningDtos.AgenticSubquery::query).containsExactly("필터 순서는?");
+    }
+
+    private static Stream<Arguments> unusableReplies() {
+        return Stream.of(
+                Arguments.of("broken JSON", reply("{\"subqueries\": [{\"query\": \"filter")),
+                Arguments.of("no JSON", reply("I cannot split this query.")),
+                Arguments.of("blank text", reply(" ")),
+                Arguments.of("missing field", reply("{\"plan\": []}")),
+                Arguments.of("wrong type", reply("{\"subqueries\": \"filter order\"}")),
+                Arguments.of("empty list", reply("{\"subqueries\": []}")),
+                Arguments.of("only blank queries", reply("{\"subqueries\": [{\"query\": \"\"}, {\"intent\": \"order\"}]}")),
+                Arguments.of("provider error", new ChatCompletionResult(null, null, ChatTransport.SPRING_AI, 1,
+                        new Failure(FailureType.HTTP_STATUS, 503, null))),
+                Arguments.of("empty response", new ChatCompletionResult(null, null, ChatTransport.SPRING_AI, 1,
+                        new Failure(FailureType.EMPTY_CONTENT, null, null)))
+        );
+    }
+
+    private static ChatCompletionResult reply(String text) {
+        return new ChatCompletionResult(text, "gemini-test", ChatTransport.SPRING_AI, 1, null);
+    }
+
+    private AgenticPlanningDtos.AgenticQueryPlan planFrom(ChatCompletionResult reply) {
+        when(chatModelGateway.complete(any(ChatCompletionRequest.class))).thenReturn(reply);
+        var plan = new AgenticQueryPlannerService(objectMapper, runtimeEnvService, chatModelGateway)
+                .plan("필터 순서는?", config(UUID.randomUUID()), objectMapper.createObjectNode(), List.of(), 3);
+        // A reply that cannot be used is not requested again.
+        verify(chatModelGateway, times(1)).complete(any(ChatCompletionRequest.class));
+        return plan;
     }
 
     private ChatConfigDtos.ChatRuntimeConfigResponse config(UUID domainId) {
