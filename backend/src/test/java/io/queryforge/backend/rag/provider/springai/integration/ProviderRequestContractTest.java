@@ -34,7 +34,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
-import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -392,7 +391,7 @@ class ProviderRequestContractTest {
         assertThatThrownBy(() -> service.generateAnswer(RAW_QUERY, RAW_QUERY, "Spring", List.of()))
                 .isExactlyInstanceOf(AnswerGenerationException.class)
                 .hasMessage("chat answer generation failed")
-                .hasCauseInstanceOf(HttpTimeoutException.class);
+                .hasNoCause();
         assertThat(requests).hasSize(1);
     }
 

@@ -85,7 +85,7 @@ class ChatFailureLogTest {
         var result = gateway(client).complete(request(provider));
 
         assertThat(result.failure().statusCode()).isNull();
-        assertThat(output).contains("type=IO", "status=null", "providerError=null");
+        assertThat(output).contains("type=IO", "status=null", "ConnectException", "providerError=null");
         assertThat(output).doesNotContain(baseUrl);
         assertKeysAreHidden(output);
     }

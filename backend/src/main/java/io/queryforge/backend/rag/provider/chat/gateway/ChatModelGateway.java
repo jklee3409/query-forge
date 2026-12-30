@@ -12,6 +12,7 @@ import io.queryforge.backend.rag.provider.environment.service.RuntimeEnvService;
 import io.queryforge.backend.rag.provider.usage.service.LlmUsageService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.NestedExceptionUtils;
 import org.springframework.stereotype.Component;
 
 import java.util.Arrays;
@@ -85,10 +86,15 @@ public class ChatModelGateway {
         Failure failure = result.failure();
         // Exception messages can hold the request URL or the response text, so only the type is logged.
         log.warn("Chat model call failed. stage={}, provider={}, model={}, transport={}, httpCalls={}, type={}, "
-                        + "status={}, cause={}, providerError={}",
+                        + "status={}, cause={}, rootCause={}, providerError={}",
                 request.stage(), request.provider(), request.model(), result.transport(), result.httpCalls(),
                 failure.type(), failure.statusCode(),
-                failure.cause() == null ? null : failure.cause().getClass().getSimpleName(), failure.providerError());
+                typeName(failure.cause()), typeName(NestedExceptionUtils.getRootCause(failure.cause())),
+                failure.providerError());
+    }
+
+    private String typeName(Throwable exception) {
+        return exception == null ? null : exception.getClass().getSimpleName();
     }
 
     private Supplier<ChatCompletionResult> route(ChatCompletionRequest request) {

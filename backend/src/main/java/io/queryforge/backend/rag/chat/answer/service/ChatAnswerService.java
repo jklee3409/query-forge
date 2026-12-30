@@ -104,10 +104,8 @@ public class ChatAnswerService {
         if (failure.type() == FailureType.CONFIGURATION) {
             return new IllegalStateException(message, failure.cause());
         }
-        // The stack trace is logged, and an error from the provider can repeat the API key or the prompt.
-        // ChatModelGateway has already logged a cleaned version of it.
-        return failure.type() == FailureType.IO
-                ? new AnswerGenerationException(message, failure.cause())
-                : new AnswerGenerationException(message);
+        // The stack trace is logged, and the message of the cause can repeat the API key or the model's reply.
+        // ChatModelGateway has already logged the types of the causes and a cleaned provider error.
+        return new AnswerGenerationException(message);
     }
 }
