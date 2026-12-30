@@ -23,6 +23,11 @@ llm_models:
     status: active
     availability: available
     reason: ""
+  - code: gemini-3.5-flash-lite
+    provider: gemini
+    status: active
+    availability: available
+    reason: ""
   - code: gpt-4.1-mini
     provider: openai
     status: active
