@@ -3,6 +3,7 @@ package io.queryforge.backend.rag.chat.answer.prompt;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.queryforge.backend.rag.chat.answer.dto.ChatAnswerDtos.GeneratedAnswer;
+import io.queryforge.backend.rag.chat.answer.exception.AnswerGenerationException;
 import io.queryforge.backend.rag.retrieval.candidate.model.RetrievalDoc;
 import lombok.RequiredArgsConstructor;
 
@@ -19,7 +20,7 @@ public final class AnswerResponseParser {
 
     public GeneratedAnswer parse(String rawContent, String modelName, List<RetrievalDoc> retrievedDocs) {
         if (rawContent == null || rawContent.isBlank()) {
-            throw new IllegalStateException("chat answer generation returned empty content");
+            throw new AnswerGenerationException("chat answer generation returned empty content");
         }
         JsonNode root = readJsonObject(unwrapJsonCodeFence(rawContent));
         String answer = normalizeWhitespace(firstNonBlank(
@@ -28,7 +29,7 @@ public final class AnswerResponseParser {
                 root.path("answer_text").asText("")
         ));
         if (answer.isBlank()) {
-            throw new IllegalStateException("chat answer generation returned empty answer");
+            throw new AnswerGenerationException("chat answer generation returned empty answer");
         }
         Map<String, String> chunkToDoc = new LinkedHashMap<>();
         LinkedHashSet<String> allowedDocIds = new LinkedHashSet<>();
@@ -100,10 +101,10 @@ public final class AnswerResponseParser {
                 try {
                     return objectMapper.readTree(trimmed);
                 } catch (Exception ignoredAgain) {
-                    throw new IllegalStateException("chat answer generation returned invalid json");
+                    throw new AnswerGenerationException("chat answer generation returned invalid json");
                 }
             }
-            throw new IllegalStateException("chat answer generation returned invalid json");
+            throw new AnswerGenerationException("chat answer generation returned invalid json");
         }
     }
 

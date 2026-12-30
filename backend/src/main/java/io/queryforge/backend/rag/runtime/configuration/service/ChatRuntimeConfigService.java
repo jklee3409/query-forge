@@ -10,6 +10,7 @@ import io.queryforge.backend.admin.console.runtime.dto.AdminRuntimeOptionsDtos;
 import io.queryforge.backend.admin.console.runtime.service.AdminRuntimeOptionsService;
 import io.queryforge.backend.rag.retrieval.candidate.dto.RetrievalDtos.RetrievalRuntime;
 import io.queryforge.backend.rag.runtime.configuration.dto.ChatConfigDtos;
+import io.queryforge.backend.rag.runtime.configuration.exception.ChatDomainNotFoundException;
 import io.queryforge.backend.rag.runtime.configuration.model.RagExecutionSettings;
 import io.queryforge.backend.rag.runtime.configuration.repository.ChatRuntimeConfigRepository;
 import io.queryforge.backend.rag.runtime.snapshot.dto.GatingSnapshotDtos;
@@ -65,7 +66,7 @@ public class ChatRuntimeConfigService {
         }
         return repository.findConfig(domainId,
                         () -> runtimeOptionsService.defaultRagExecutionSettings(runtimeOptionsService.loadRuntimeCatalog()))
-                .orElseThrow(() -> new IllegalArgumentException("active domain not found: " + domainId));
+                .orElseThrow(() -> new ChatDomainNotFoundException(domainId));
     }
 
     public List<ChatConfigDtos.ChatRuntimeConfigProvenanceRow> listConfigProvenance(UUID domainId, Integer limit) {

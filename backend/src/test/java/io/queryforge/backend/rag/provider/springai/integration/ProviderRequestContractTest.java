@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import io.queryforge.backend.rag.chat.answer.exception.AnswerGenerationException;
 import io.queryforge.backend.rag.chat.answer.service.ChatAnswerService;
 import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionRequest;
 import io.queryforge.backend.rag.provider.chat.dto.ChatCompletionResult;
@@ -283,7 +284,8 @@ class ProviderRequestContractTest {
         var service = answerService(failingProvider(provider, failure));
 
         assertThatThrownBy(() -> service.generateAnswer(RAW_QUERY, RAW_QUERY, "Spring", List.of()))
-                .isExactlyInstanceOf(IllegalStateException.class)
+                .isExactlyInstanceOf(failure == Failure.MISSING_KEY
+                        ? IllegalStateException.class : AnswerGenerationException.class)
                 .hasMessage(message);
         assertThat(requests).hasSize(failure.expectedCalls());
     }
@@ -387,7 +389,7 @@ class ProviderRequestContractTest {
         var service = new ChatAnswerService(mapper, environment, shortTimeoutGateway(environment, 60));
 
         assertThatThrownBy(() -> service.generateAnswer(RAW_QUERY, RAW_QUERY, "Spring", List.of()))
-                .isExactlyInstanceOf(IllegalStateException.class)
+                .isExactlyInstanceOf(AnswerGenerationException.class)
                 .hasMessage("chat answer generation failed")
                 .hasCauseInstanceOf(HttpTimeoutException.class);
         assertThat(requests).hasSize(1);

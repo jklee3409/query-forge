@@ -17,6 +17,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -136,15 +137,25 @@ class RagControllerWebTest {
                 .andExpect(jsonPath("$.detail").value("모델을 부르지 않았습니다."));
     }
 
-    @Test
-    void chatStateFailureIsAnInternalServerError() throws Exception {
-        when(ragService.ask(any())).thenThrow(new IllegalStateException("answer failed"));
+    @ParameterizedTest
+    @MethodSource("unexpectedFailures")
+    void unexpectedFailureHidesItsMessage(RuntimeException failure) throws Exception {
+        when(ragService.ask(any())).thenThrow(failure);
 
-        ask(body("filter chain", DOMAIN_ID))
+        ask("""
+                {"query":"filter chain", "domainId": "11111111-1111-1111-1111-111111111111"}
+                """)
                 .andExpect(status().isInternalServerError())
-                .andExpect(jsonPath("$.title").value("Pipeline error"))
-                .andExpect(jsonPath("$.detail").value("answer failed"))
-                .andExpect(jsonPath("$.errorCode").doesNotHaveJsonPath());
+                .andExpect(jsonPath("$.code").value("chat_failed"))
+                .andExpect(jsonPath("$.detail").value("질문을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요."));
+    }
+
+    static Stream<RuntimeException> unexpectedFailures() {
+        return Stream.of(
+                new IllegalStateException("dense query embedding failed: Traceback"),
+                new IllegalArgumentException("chat model base URL is not a valid HTTP URL"),
+                new DataAccessResourceFailureException("SELECT secret FROM table")
+        );
     }
 
     @ParameterizedTest
@@ -199,6 +210,17 @@ class RagControllerWebTest {
     void unsupportedContentTypeKeepsItsStatus() throws Exception {
         mockMvc.perform(post("/api/chat/ask").contentType(MediaType.TEXT_PLAIN).content("filter chain"))
                 .andExpect(status().isUnsupportedMediaType());
+    }
+
+    @Test
+    void otherRagApisKeepTheirErrorFormat() throws Exception {
+        when(evalReportService.readEvalReport("retrieval")).thenThrow(new IllegalStateException("report is broken"));
+
+        mockMvc.perform(get("/api/eval/retrieval"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.title").value("Pipeline error"))
+                .andExpect(jsonPath("$.detail").value("report is broken"))
+                .andExpect(jsonPath("$.code").doesNotHaveJsonPath());
     }
 
     @Test

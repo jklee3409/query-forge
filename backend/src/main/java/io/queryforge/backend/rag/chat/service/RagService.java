@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.queryforge.backend.rag.chat.dto.ChatDtos;
+import io.queryforge.backend.rag.chat.exception.ChatUnavailableException;
+import io.queryforge.backend.rag.chat.exception.ChatUnavailableException.Reason;
 import io.queryforge.backend.rag.chat.service.ChatResponseAssembler.AgenticSettings;
 import io.queryforge.backend.rag.chat.service.ChatResponseAssembler.AnswerDraft;
 import io.queryforge.backend.rag.retrieval.agentic.dto.AgenticExecutionDtos.AgenticExecutionRequest;
@@ -75,10 +77,10 @@ public class RagService {
         ChatConfigDtos.ChatRuntimeConfigResponse config = chatRuntimeConfigService.getConfig(request.domainId());
         ChatReadinessDtos.ChatDomainReadinessResponse readiness = chatReadinessService.evaluateReadiness(config);
         if (!readiness.activeConfigPresent()) {
-            throw new IllegalArgumentException("active chat_runtime_config is missing for domain: " + config.displayName());
+            throw new ChatUnavailableException(Reason.NOT_CONFIGURED);
         }
         if (!config.enabled()) {
-            throw new IllegalArgumentException("chat is disabled for domain: " + config.displayName());
+            throw new ChatUnavailableException(Reason.DISABLED);
         }
         String mode = normalizedMode(config.mode());
         String rewriteQueryProfile = normalizedRewriteProfile(config.rewriteQueryProfile());
@@ -90,7 +92,7 @@ public class RagService {
         long routeLatency = responses.elapsedMs(routeStarted);
         routeDecision = routeDecision.withLatency(routeLatency);
         if (!routeDecision.routerEnabled() && !"raw_only".equals(mode) && !readiness.readyForRewrite()) {
-            throw new IllegalArgumentException(String.join("; ", readiness.blockingReasons()));
+            throw new ChatUnavailableException(Reason.NOT_READY, readiness.blockingReasons());
         }
         RagExecutionSettings settings = config.executionSettings();
         int retrievalTopK = settings.retrievalTopK();

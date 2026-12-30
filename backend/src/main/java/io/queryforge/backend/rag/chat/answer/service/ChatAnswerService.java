@@ -2,6 +2,7 @@ package io.queryforge.backend.rag.chat.answer.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.queryforge.backend.rag.chat.answer.dto.ChatAnswerDtos.GeneratedAnswer;
+import io.queryforge.backend.rag.chat.answer.exception.AnswerGenerationException;
 import io.queryforge.backend.rag.chat.answer.exception.GeminiServiceUnavailableException;
 import io.queryforge.backend.rag.chat.answer.prompt.AnswerPrompt;
 import io.queryforge.backend.rag.chat.answer.prompt.AnswerResponseParser;
@@ -100,6 +101,8 @@ public class ChatAnswerService {
                     ? "chat answer generation returned no choices" : "chat answer generation returned empty content";
             case EMPTY_CONTENT -> "chat answer generation returned empty content";
         };
-        return new IllegalStateException(message, failure.cause());
+        return failure.type() == FailureType.CONFIGURATION
+                ? new IllegalStateException(message, failure.cause())
+                : new AnswerGenerationException(message, failure.cause());
     }
 }
