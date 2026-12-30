@@ -73,7 +73,8 @@ public final class RagRetrievalEvalDtos {
             Long latencyMs,
             boolean persisted,
             RagPersistPolicy persistPolicy,
-            List<String> warnings
+            List<String> warnings,
+            RagRewriteRule rewriteRule
     ) {
         public RagRetrievalEvalResponse {
             retrievedChunkIds = retrievedChunkIds == null ? List.of() : List.copyOf(retrievedChunkIds);
@@ -91,6 +92,14 @@ public final class RagRetrievalEvalDtos {
             String contentPreview,
             Double score,
             int rank
+    ) {
+    }
+
+    /** The rule that could adopt a rewrite. The response has none when the search never considers a rewrite. */
+    public record RagRewriteRule(
+            String name,
+            int version,
+            Double threshold
     ) {
     }
 

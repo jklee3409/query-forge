@@ -10,7 +10,16 @@ import java.util.List;
 import java.util.Locale;
 import java.util.function.ToDoubleFunction;
 
+/**
+ * The only place that decides whether a rewritten question replaces the original one. The chat, the agentic search and
+ * the evaluation API all call it, so an evaluation measures what the chat does.
+ */
 public final class RewriteDecisionPolicy {
+
+    /** Raise the version when {@link #select} or the confidence it compares changes, so that results stay comparable. */
+    public static final Rule CONFIDENCE_DELTA = new Rule("confidence_delta", 1);
+    /** What evaluations without a policy version used before 2026-12-31. Only for repeating those results. */
+    public static final Rule LEGACY_BEST_CANDIDATE = new Rule("legacy_best_candidate", 1);
 
     private RewriteDecisionPolicy() {
     }
@@ -57,6 +66,7 @@ public final class RewriteDecisionPolicy {
                 : "query_router_strategy=" + routeDecision.strategy().name().toLowerCase(Locale.ROOT);
     }
 
+    /** {@link #LEGACY_BEST_CANDIDATE}: takes the best candidate even when the original question found better results. */
     public static ExecutedRewriteCandidate bestLegacyEvalCandidate(List<ExecutedRewriteCandidate> candidates) {
         return candidates.stream()
                 .max(Comparator.comparingDouble(ExecutedRewriteCandidate::confidence)
@@ -82,6 +92,9 @@ public final class RewriteDecisionPolicy {
             return new Selection<>(best, "delta_above_threshold", null);
         }
         return new Selection<>(null, "delta_below_threshold", "best-candidate delta below threshold");
+    }
+
+    public record Rule(String name, int version) {
     }
 
     public record Selection<T>(T candidate, String selectedReason, String rejectedReason) {

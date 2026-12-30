@@ -198,7 +198,7 @@
 | Type | Named nested types | Backend type references |
 | --- | --- | --- |
 | [RagTestHistoryService](../../backend/src/main/java/io/queryforge/backend/admin/console/evaluation/run/service/RagTestHistoryService.java#L17) | — | `RagRewriteAnchorRepository`, `RagTestDtos`, `RagTestRunRepository` |
-| [RagTestService](../../backend/src/main/java/io/queryforge/backend/admin/console/evaluation/run/service/RagTestService.java#L42) | — | `AdminEvalDatasetRepository`, `AdminRetrieverConfiguration`, `AdminRuntimeOptionsDtos`, `AdminRuntimeOptionsService`, `CanonicalAnchorVersionMetadata`, `ChunkEmbeddingAdminService`, `ConsoleExperimentConfig`, `ConsoleParameters`, `ConsoleScopeService`, `EvalDatasetService`, `GatingDtos`, `GatingRepository`, `LlmJobService`, `RagTestDtos`, `RagTestRunRepository`, `RewriteLlmPreflight` |
+| [RagTestService](../../backend/src/main/java/io/queryforge/backend/admin/console/evaluation/run/service/RagTestService.java#L47) | — | `AdminEvalDatasetRepository`, `AdminRetrieverConfiguration`, `AdminRuntimeOptionsDtos`, `AdminRuntimeOptionsService`, `CanonicalAnchorVersionMetadata`, `ChunkEmbeddingAdminService`, `ConsoleExperimentConfig`, `ConsoleParameters`, `ConsoleScopeService`, `EvalDatasetService`, `GatingDtos`, `GatingRepository`, `LlmJobService`, `RagTestDtos`, `RagTestRunRepository`, `RewriteLlmPreflight` |
 | [RewriteLlmPreflight](../../backend/src/main/java/io/queryforge/backend/admin/console/evaluation/run/service/RewriteLlmPreflight.java#L13) | — | `ConsoleEnvironment`, `ConsoleParameters` |
 
 ### `admin.console.gating.controller`
@@ -253,13 +253,13 @@
 
 | Type | Named nested types | Backend type references |
 | --- | --- | --- |
-| [LlmJobResultService](../../backend/src/main/java/io/queryforge/backend/admin/console/jobs/result/service/LlmJobResultService.java#L33) | — | `AdminEvalDatasetRepository`, `AdminPipelineProperties`, `CanonicalAnchorVersionMetadata`, `EvalDatasetDtos`, `GatingRepository`, `LlmJobDtos`, `LlmJobType`, `RagRewriteAnchorDtos`, `RagRewriteAnchorEvalService`, `RagRewriteAnchorRepository`, `RagTestDtos`, `RagTestRunRepository`, `SyntheticGenerationRepository` |
+| [LlmJobResultService](../../backend/src/main/java/io/queryforge/backend/admin/console/jobs/result/service/LlmJobResultService.java#L39) | — | `AdminEvalDatasetRepository`, `AdminPipelineProperties`, `CanonicalAnchorVersionMetadata`, `EvalDatasetDtos`, `GatingRepository`, `LlmJobDtos`, `LlmJobType`, `RagRewriteAnchorDtos`, `RagRewriteAnchorEvalService`, `RagRewriteAnchorRepository`, `RagTestDtos`, `RagTestRunRepository`, `SyntheticGenerationRepository` |
 
 ### `admin.console.jobs.service`
 
 | Type | Named nested types | Backend type references |
 | --- | --- | --- |
-| [LlmJobService](../../backend/src/main/java/io/queryforge/backend/admin/console/jobs/service/LlmJobService.java#L42) | — | `ExperimentCommandDtos`, `ExperimentPipelineService`, `GatingRepository`, `LlmJobDtos`, `LlmJobRepository`, `LlmJobResultService`, `LlmJobType`, `RagTestRunRepository`, `SyntheticGenerationRepository` |
+| [LlmJobService](../../backend/src/main/java/io/queryforge/backend/admin/console/jobs/service/LlmJobService.java#L47) | — | `ExperimentCommandDtos`, `ExperimentPipelineService`, `GatingRepository`, `LlmJobDtos`, `LlmJobRepository`, `LlmJobResultService`, `LlmJobType`, `RagTestRunRepository`, `SyntheticGenerationRepository` |
 
 ### `admin.console.persistence.support`
 
@@ -927,7 +927,7 @@
 
 | Type | Named nested types | Backend type references |
 | --- | --- | --- |
-| [RagRetrievalEvalDtos](../../backend/src/main/java/io/queryforge/backend/rag/eval/retrieval/dto/RagRetrievalEvalDtos.java#L11) | `RagRetrievalEvalRequest`, `RagRetrievalEvalResponse`, `RagRetrievalEvalDoc`, `RagEvalTrace` | `RagLlmCallCount`, `RagPersistPolicy` |
+| [RagRetrievalEvalDtos](../../backend/src/main/java/io/queryforge/backend/rag/eval/retrieval/dto/RagRetrievalEvalDtos.java#L11) | `RagRetrievalEvalRequest`, `RagRetrievalEvalResponse`, `RagRetrievalEvalDoc`, `RagRewriteRule`, `RagEvalTrace` | `RagLlmCallCount`, `RagPersistPolicy` |
 
 ### `rag.eval.retrieval.exception`
 
@@ -939,8 +939,8 @@
 
 | Type | Named nested types | Backend type references |
 | --- | --- | --- |
-| [EvalRuntimeConfigService](../../backend/src/main/java/io/queryforge/backend/rag/eval/retrieval/service/EvalRuntimeConfigService.java#L16) | `RuntimeEvalContext`, `AgenticEvalSettings` | `ChatConfigDtos`, `ChatReadinessDtos`, `RagRetrievalEvalDtos` |
-| [RagRetrievalEvalService](../../backend/src/main/java/io/queryforge/backend/rag/eval/retrieval/service/RagRetrievalEvalService.java#L44) | — | `AgenticExecutionDtos`, `AgenticRetrievalService`, `ChatConfigDtos`, `ChatReadinessDtos`, `ChatReadinessService`, `ChatRuntimeConfigService`, `DomainScopedRetrievalService`, `EvalRuntimeConfigService`, `MemoryCandidate`, `QueryRouteContext`, `QueryRouteDecision`, `QueryStrategyRouter`, `RagLlmCallCount`, `RagPersistPolicy`, `RagRetrievalEvalDtos`, `RagRetrievalEvalException`, `RagRetrievalExecutionService`, `RetrievalDoc`, `RetrievalDtos`, `RetrievalExecutionDtos` |
+| [EvalRuntimeConfigService](../../backend/src/main/java/io/queryforge/backend/rag/eval/retrieval/service/EvalRuntimeConfigService.java#L33) | `RuntimeEvalContext`, `AgenticEvalSettings` | `ChatConfigDtos`, `ChatReadinessDtos`, `RagRetrievalEvalDtos`, `RewriteDecisionPolicy` |
+| [RagRetrievalEvalService](../../backend/src/main/java/io/queryforge/backend/rag/eval/retrieval/service/RagRetrievalEvalService.java#L47) | — | `AgenticExecutionDtos`, `AgenticRetrievalService`, `ChatConfigDtos`, `ChatReadinessDtos`, `ChatReadinessService`, `ChatRuntimeConfigService`, `DomainScopedRetrievalService`, `EvalRuntimeConfigService`, `MemoryCandidate`, `QueryRouteContext`, `QueryRouteDecision`, `QueryStrategyRouter`, `RagLlmCallCount`, `RagPersistPolicy`, `RagRetrievalEvalDtos`, `RagRetrievalEvalException`, `RagRetrievalExecutionService`, `RetrievalDoc`, `RetrievalDtos`, `RetrievalExecutionDtos` |
 
 ### `rag.experiment.command.controller`
 
@@ -1337,7 +1337,7 @@
 
 | Type | Named nested types | Backend type references |
 | --- | --- | --- |
-| [AdminConsoleRagIntegrationTest](../../backend/src/test/java/io/queryforge/backend/admin/console/evaluation/integration/AdminConsoleRagIntegrationTest.java#L28) | — | — |
+| [AdminConsoleRagIntegrationTest](../../backend/src/test/java/io/queryforge/backend/admin/console/evaluation/integration/AdminConsoleRagIntegrationTest.java#L90) | — | — |
 
 ### `admin.console.integration`
 
@@ -1404,7 +1404,7 @@
 
 | Type | Named nested types | Backend type references |
 | --- | --- | --- |
-| [ChatAskTraceIntegrationTest](../../backend/src/test/java/io/queryforge/backend/rag/chat/integration/ChatAskTraceIntegrationTest.java#L65) | — | `AdminMockMvc`, `AnswerGenerationException`, `ApplicationLayerLoggingAspect`, `ChatCompletionRequest`, `ChatCompletionResult`, `ChatModelGateway`, `ChatModelSettings`, `ChatReadinessDtos`, `ChatReadinessService`, `ChatTransport`, `CohereRerankService`, `HashEmbeddingService`, `RetrievalDoc` |
+| [ChatAskTraceIntegrationTest](../../backend/src/test/java/io/queryforge/backend/rag/chat/integration/ChatAskTraceIntegrationTest.java#L67) | — | `AdminMockMvc`, `AnswerGenerationException`, `ApplicationLayerLoggingAspect`, `ChatCompletionRequest`, `ChatCompletionResult`, `ChatModelGateway`, `ChatModelSettings`, `ChatReadinessDtos`, `ChatReadinessService`, `ChatTransport`, `CohereRerankService`, `HashEmbeddingService`, `RetrievalDoc` |
 | [ChatErrorResponseIntegrationTest](../../backend/src/test/java/io/queryforge/backend/rag/chat/integration/ChatErrorResponseIntegrationTest.java#L41) | — | `ChatCompletionResult`, `ChatModelGateway`, `ChatTransport`, `DenseEmbeddingService` |
 
 ### `rag.chat.service`
@@ -1424,13 +1424,13 @@
 
 | Type | Named nested types | Backend type references |
 | --- | --- | --- |
-| [RagRetrievalEvalControllerTest](../../backend/src/test/java/io/queryforge/backend/rag/eval/retrieval/controller/RagRetrievalEvalControllerTest.java#L36) | — | `ChatAnswerService`, `ChunkRetrievalRepository`, `RagApiExceptionHandler`, `RagLlmCallCount`, `RagMemoryRepository`, `RagPersistPolicy`, `RagRetrievalEvalController`, `RagRetrievalEvalDtos`, `RagRetrievalEvalException`, `RagRetrievalEvalService`, `RagService`, `RagTraceRepository` |
+| [RagRetrievalEvalControllerTest](../../backend/src/test/java/io/queryforge/backend/rag/eval/retrieval/controller/RagRetrievalEvalControllerTest.java#L41) | — | `ChatAnswerService`, `ChunkRetrievalRepository`, `RagApiExceptionHandler`, `RagLlmCallCount`, `RagMemoryRepository`, `RagPersistPolicy`, `RagRetrievalEvalController`, `RagRetrievalEvalDtos`, `RagRetrievalEvalException`, `RagRetrievalEvalService`, `RagService`, `RagTraceRepository` |
 
 ### `rag.eval.retrieval.service`
 
 | Type | Named nested types | Backend type references |
 | --- | --- | --- |
-| [RagRetrievalEvalServiceTest](../../backend/src/test/java/io/queryforge/backend/rag/eval/retrieval/service/RagRetrievalEvalServiceTest.java#L53) | — | `AgenticExecutionDtos`, `AgenticPlanningDtos`, `AgenticRetrievalService`, `ChatAnswerService`, `ChatConfigDtos`, `ChatReadinessDtos`, `ChatReadinessService`, `ChatRuntimeConfigService`, `ChunkRetrievalRepository`, `DomainScopedRetrievalService`, `EvalRuntimeConfigService`, `MemoryCandidate`, `QueryRouteDecision`, `QueryStrategy`, `QueryStrategyRouter`, `RagMemoryRepository`, `RagPersistPolicy`, `RagRetrievalEvalDtos`, `RagRetrievalEvalException`, `RagRetrievalEvalService`, `RagRetrievalExecutionService`, `RagService`, `RagTraceRepository`, `RetrievalDoc`, `RetrievalDtos`, `RetrievalExecutionDtos` |
+| [RagRetrievalEvalServiceTest](../../backend/src/test/java/io/queryforge/backend/rag/eval/retrieval/service/RagRetrievalEvalServiceTest.java#L68) | — | `AgenticExecutionDtos`, `AgenticPlanningDtos`, `AgenticRetrievalService`, `ChatAnswerService`, `ChatConfigDtos`, `ChatReadinessDtos`, `ChatReadinessService`, `ChatRuntimeConfigService`, `ChunkRetrievalRepository`, `DomainScopedRetrievalService`, `EvalRuntimeConfigService`, `MemoryCandidate`, `QueryRouteDecision`, `QueryStrategy`, `QueryStrategyRouter`, `RagMemoryRepository`, `RagPersistPolicy`, `RagRetrievalEvalDtos`, `RagRetrievalEvalException`, `RagRetrievalEvalService`, `RagRetrievalExecutionService`, `RagService`, `RagTraceRepository`, `RetrievalDoc`, `RetrievalDtos`, `RetrievalExecutionDtos` |
 
 ### `rag.retrieval.agentic.fusion.service`
 

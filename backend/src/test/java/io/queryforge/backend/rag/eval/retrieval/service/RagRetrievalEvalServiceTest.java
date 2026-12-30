@@ -34,6 +34,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
@@ -50,6 +51,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -130,6 +132,7 @@ class RagRetrievalEvalServiceTest {
                 .put("source_gating_batch_id", "unused-snapshot")));
 
         assertThat(response.retrievedChunkIds()).containsExactly("second", "first");
+        assertThat(response.rewriteRule()).isNull();
         assertThat(response.persisted()).isFalse();
         assertThat(response.persistPolicy()).isEqualTo(RagPersistPolicy.NONE);
         assertThat(response.trace().retrievalTrace().path("evalPolicyVersion").asInt()).isEqualTo(2);
@@ -209,6 +212,8 @@ class RagRetrievalEvalServiceTest {
         assertThat(response.selectedMode()).isEqualTo("selective_rewrite");
         assertThat(response.retrievedChunkIds()).containsExactly(candidateImproves ? "rewrite" : "raw");
         assertThat(response.finalQuery()).isEqualTo(candidateImproves ? "rewritten" : QUERY);
+        assertThat(response.rewriteRule().name()).isEqualTo("confidence_delta");
+        assertThat(response.rewriteRule().threshold()).isEqualTo(config().rewriteThreshold());
         var trace = response.trace().retrievalTrace();
         assertThat(trace.path("rewriteApplied").asBoolean()).isEqualTo(candidateImproves);
         assertThat(trace.path("decisionReason").asText()).isEqualTo(
@@ -643,6 +648,7 @@ class RagRetrievalEvalServiceTest {
         givenMemoryCandidates(memories);
         when(ragRetrievalExecutionService.executeRewrite(any(), isNull()))
                 .thenReturn(rewriteResult("rewritten query", docs, false));
+        givenRaw(0.4d);
 
         RagRetrievalEvalDtos.RagRetrievalEvalResponse response = service.execute(request("selective_rewrite", null, null));
 
@@ -661,6 +667,57 @@ class RagRetrievalEvalServiceTest {
         assertThat(response.persistPolicy()).isEqualTo(RagPersistPolicy.NONE);
     }
 
+    @ParameterizedTest
+    @CsvSource({
+            "0.84, true,  delta_above_threshold",
+            "0.60, false, delta_below_threshold",
+            "0.30, false, delta_below_threshold"
+    })
+    void keepsTheOriginalQuestionUnlessTheCandidateIsBetterByTheThreshold(
+            double candidateConfidence, boolean adopted, String reason) {
+        givenRuntime();
+        givenMemoryCandidates(List.of());
+        givenRaw(0.4d);
+        when(ragRetrievalExecutionService.executeRewrite(any(), isNull())).thenReturn(
+                new RetrievalExecutionDtos.RewriteExecutionResult(List.of(
+                        candidate("rewritten", List.of(doc("rewrite", 0.9d)), candidateConfidence)), false, 12L));
+
+        var response = service.execute(request("selective_rewrite", null, null, true, true, false));
+
+        assertThat(response.finalQuery()).isEqualTo(adopted ? "rewritten" : QUERY);
+        assertThat(response.retrievedChunkIds()).containsExactly(adopted ? "rewrite" : "raw");
+        assertThat(response.rewriteRule()).isEqualTo(
+                new RagRetrievalEvalDtos.RagRewriteRule("confidence_delta", 1, config().rewriteThreshold()));
+        assertThat(response.trace().retrievalTrace().path("rewriteApplied").asBoolean()).isEqualTo(adopted);
+        assertThat(response.trace().retrievalTrace().path("decisionReason").asText()).isEqualTo(reason);
+    }
+
+    @Test
+    void returnsTheOriginalResultsWhenNoCandidateExists() {
+        givenRuntime();
+        givenMemoryCandidates(List.of());
+        givenRaw(0.4d);
+        when(ragRetrievalExecutionService.executeRewrite(any(), isNull()))
+                .thenReturn(new RetrievalExecutionDtos.RewriteExecutionResult(List.of(), false, 12L));
+
+        var response = service.execute(request("selective_rewrite", null, null));
+
+        assertThat(response.finalQuery()).isEqualTo(QUERY);
+        assertThat(response.retrievedChunkIds()).containsExactly("raw");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"legacy_python_score, false", "typo, false", "legacy_best_candidate, true"})
+    void rejectsARuleThatThisEvaluationCannotUse(String rule, boolean official) {
+        var runtime = explicitSnapshot().put("rewrite_rule", rule);
+        when(chatRuntimeConfigService.getConfig(DOMAIN_ID)).thenReturn(config());
+
+        assertEvalError(official ? officialRequest("selective_rewrite", runtime) : withRuntime(runtime),
+                "unsupported_rewrite_rule", "rewrite_rule must be confidence_delta, or legacy_best_candidate "
+                        + "to repeat a result without eval_policy_version");
+        verifyNoInteractions(domainScopedRetrievalService, ragRetrievalExecutionService);
+    }
+
     @Test
     void legacySelectiveEvalChoosesLowerCandidateIndexWithoutComparingRawConfidence() {
         givenRuntime();
@@ -670,10 +727,12 @@ class RagRetrievalEvalServiceTest {
         when(ragRetrievalExecutionService.executeRewrite(any(), isNull()))
                 .thenReturn(new RetrievalExecutionDtos.RewriteExecutionResult(List.of(later, earlier), false, 12L));
 
-        var response = service.execute(request("selective_rewrite", null, null));
+        var response = service.execute(withRuntime(legacyRule()));
 
         assertThat(response.finalQuery()).isEqualTo("earlier candidate");
         assertThat(response.retrievedChunkIds()).containsExactly("chunk-earlier");
+        assertThat(response.rewriteRule())
+                .isEqualTo(new RagRetrievalEvalDtos.RagRewriteRule("legacy_best_candidate", 1, null));
         verify(ragRetrievalExecutionService).executeRewrite(any(), isNull());
         verifyNoMoreInteractions(ragRetrievalExecutionService);
     }
@@ -685,7 +744,7 @@ class RagRetrievalEvalServiceTest {
         when(ragRetrievalExecutionService.executeRewrite(any(), isNull()))
                 .thenReturn(new RetrievalExecutionDtos.RewriteExecutionResult(List.of(), false, 12L));
 
-        var response = service.execute(request("selective_rewrite", null, null));
+        var response = service.execute(withRuntime(legacyRule()));
 
         assertThat(response.finalQuery()).isEqualTo(QUERY);
         assertThat(response.retrievedChunkIds()).isEmpty();
@@ -703,6 +762,7 @@ class RagRetrievalEvalServiceTest {
         givenMemoryCandidates(memories);
         when(ragRetrievalExecutionService.executeRewrite(any(), isNull()))
                 .thenReturn(rewriteResult("anchored query", docs, true));
+        givenRaw(0.4d);
 
         RagRetrievalEvalDtos.RagRetrievalEvalResponse response = service.execute(request("anchor_aware_rewrite", null, null));
 
@@ -729,6 +789,7 @@ class RagRetrievalEvalServiceTest {
         when(queryStrategyRouter.route(any())).thenReturn(routeDecision(QueryStrategy.SYNTHETIC_SELECTIVE_REWRITE));
         when(ragRetrievalExecutionService.executeRewrite(any(), isNull()))
                 .thenReturn(rewriteResult("router rewrite", List.of(doc("chunk-router", 0.88d)), false));
+        givenRaw(0.4d);
 
         RagRetrievalEvalDtos.RagRetrievalEvalResponse response = service.execute(request(null, null, null));
 
@@ -737,6 +798,7 @@ class RagRetrievalEvalServiceTest {
         assertThat(response.forcedMode()).isEqualTo("strategy_router");
         assertThat(response.selectedMode()).isEqualTo("selective_rewrite");
         assertThat(response.retrievedChunkIds()).containsExactly("chunk-router");
+        assertThat(response.rewriteRule().name()).isEqualTo("confidence_delta");
     }
 
     @Test
@@ -834,6 +896,21 @@ class RagRetrievalEvalServiceTest {
         when(chatRuntimeConfigService.getConfig(DOMAIN_ID)).thenReturn(config);
         when(chatReadinessService.evaluateReadiness(config)).thenReturn(readiness());
         when(domainScopedRetrievalService.retrievalRuntime(any())).thenReturn(retrievalRuntime);
+    }
+
+    private void givenRaw(double confidence) {
+        when(ragRetrievalExecutionService.executeRawRetrieval(any(), anyDouble()))
+                .thenReturn(retrieval(QUERY, List.of(doc("raw", 0.8d)), confidence));
+    }
+
+    private ObjectNode legacyRule() {
+        return objectMapper.createObjectNode().put("rewrite_rule", "legacy_best_candidate");
+    }
+
+    private RagRetrievalEvalDtos.RagRetrievalEvalRequest withRuntime(ObjectNode runtime) {
+        return new RagRetrievalEvalDtos.RagRetrievalEvalRequest(
+                DOMAIN_ID, QUERY, "selective_rewrite", 3, null, null, false, true, false, runtime
+        );
     }
 
     private void givenMemoryCandidates(List<MemoryCandidate> memories) {

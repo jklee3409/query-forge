@@ -8,6 +8,7 @@ import io.queryforge.backend.rag.eval.retrieval.dto.RagRetrievalEvalDtos;
 import io.queryforge.backend.rag.eval.retrieval.exception.RagRetrievalEvalException;
 import io.queryforge.backend.rag.provider.environment.model.RewriteModelSelection;
 import io.queryforge.backend.rag.retrieval.agentic.dto.AgenticRetrievalLimits;
+import io.queryforge.backend.rag.retrieval.rewrite.policy.RewriteDecisionPolicy;
 import io.queryforge.backend.rag.runtime.configuration.dto.ChatConfigDtos;
 import io.queryforge.backend.rag.runtime.configuration.model.RagExecutionSettings;
 import io.queryforge.backend.rag.runtime.configuration.model.RagExecutionSettings.Parameter;
@@ -41,6 +42,21 @@ class EvalRuntimeConfigService {
         }
         if (!version.isIntegralNumber() || !version.canConvertToInt() || version.intValue() != 2) {
             throw new RagRetrievalEvalException("unsupported_eval_policy_version", "eval_policy_version must be 2");
+        }
+        return true;
+    }
+
+    /** Evaluations follow the rule of the chat unless the request names the old one. */
+    static boolean usesLegacyRewriteRule(RagRetrievalEvalDtos.RagRetrievalEvalRequest request) {
+        JsonNode rule = request.runtimeConfig() == null ? null : request.runtimeConfig().get("rewrite_rule");
+        if (rule == null || rule.isNull() || RewriteDecisionPolicy.CONFIDENCE_DELTA.name().equals(rule.textValue())) {
+            return false;
+        }
+        if (!RewriteDecisionPolicy.LEGACY_BEST_CANDIDATE.name().equals(rule.textValue()) || isOfficialV2(request)) {
+            throw new RagRetrievalEvalException("unsupported_rewrite_rule", "rewrite_rule must be "
+                    + RewriteDecisionPolicy.CONFIDENCE_DELTA.name() + ", or "
+                    + RewriteDecisionPolicy.LEGACY_BEST_CANDIDATE.name()
+                    + " to repeat a result without eval_policy_version");
         }
         return true;
     }

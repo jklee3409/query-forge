@@ -86,6 +86,7 @@ public class RagRetrievalEvalService {
         String query = request.query().trim();
         ChatConfigDtos.ChatRuntimeConfigResponse config = chatRuntimeConfigService.getConfig(domainId);
         boolean official = EvalRuntimeConfigService.isOfficialV2(request);
+        boolean legacyRule = EvalRuntimeConfigService.usesLegacyRewriteRule(request);
         if (official && !OfficialRetrievalEval.supports(request.forcedMode())) {
             throw evalError(ERROR_UNSUPPORTED_FORCED_MODE, "forcedMode is not supported by eval policy version 2");
         }
@@ -111,9 +112,9 @@ public class RagRetrievalEvalService {
             );
             return response(request, domainId, query, result.decision().finalQuery(), request.forcedMode(),
                     result.decision().finalRetrieved(), elapsedMs(started), started, null, result.trace(),
-                    List.of(), result.llmCallCount());
+                    List.of(), result.llmCallCount(),
+                    "raw_only".equals(request.forcedMode()) ? null : sharedRule(settings));
         }
-
 
         return switch (request.forcedMode()) {
             case "raw_only" -> executeRawOnly(
@@ -134,7 +135,9 @@ public class RagRetrievalEvalService {
                     false,
                     "selective_rewrite",
                     started,
-                    null
+                    null,
+                    null,
+                    legacyRule
             );
             case "anchor_aware_rewrite" -> executeRewrite(
                     request,
@@ -145,7 +148,9 @@ public class RagRetrievalEvalService {
                     true,
                     "anchor_aware_rewrite",
                     started,
-                    null
+                    null,
+                    null,
+                    legacyRule
             );
             case "agentic_multi_query" -> executeAgentic(
                     request,
@@ -165,7 +170,8 @@ public class RagRetrievalEvalService {
                     readiness,
                     retrievalRuntime,
                     settings,
-                    started
+                    started,
+                    legacyRule
             );
             default -> throw evalError(
                     ERROR_UNSUPPORTED_FORCED_MODE,
@@ -181,7 +187,8 @@ public class RagRetrievalEvalService {
             ChatReadinessDtos.ChatDomainReadinessResponse readiness,
             RetrievalDtos.RetrievalRuntime retrievalRuntime,
             RagExecutionSettings settings,
-            long started
+            long started,
+            boolean legacyRule
     ) {
         List<MemoryCandidate> memoryCandidates = findMemoryCandidates(
                 query,
@@ -220,7 +227,8 @@ public class RagRetrievalEvalService {
                     "selective_rewrite",
                     started,
                     routed,
-                    memoryCandidates
+                    memoryCandidates,
+                    legacyRule
             );
             case ANCHOR_AWARE_REWRITE -> executeRewrite(
                     request,
@@ -232,7 +240,8 @@ public class RagRetrievalEvalService {
                     "anchor_aware_rewrite",
                     started,
                     routed,
-                    memoryCandidates
+                    memoryCandidates,
+                    legacyRule
             );
             case AGENTIC_MULTI_QUERY -> executeAgentic(
                     request,
@@ -291,33 +300,9 @@ public class RagRetrievalEvalService {
             boolean anchorAware,
             String selectedMode,
             long started,
-            QueryRouteDecision routeDecision
-    ) {
-        return executeRewrite(
-                request,
-                query,
-                config,
-                retrievalRuntime,
-                settings,
-                anchorAware,
-                selectedMode,
-                started,
-                routeDecision,
-                null
-        );
-    }
-
-    private RagRetrievalEvalDtos.RagRetrievalEvalResponse executeRewrite(
-            RagRetrievalEvalDtos.RagRetrievalEvalRequest request,
-            String query,
-            ChatConfigDtos.ChatRuntimeConfigResponse config,
-            RetrievalDtos.RetrievalRuntime retrievalRuntime,
-            RagExecutionSettings settings,
-            boolean anchorAware,
-            String selectedMode,
-            long started,
             QueryRouteDecision routeDecision,
-            List<MemoryCandidate> routerMemoryCandidates
+            List<MemoryCandidate> routerMemoryCandidates,
+            boolean legacyRule
     ) {
         RewriteModelSelection rewriteModel = runtimeConfigService.rewriteModel(request.runtimeConfig());
         List<MemoryCandidate> memoryCandidates = routerMemoryCandidates == null
@@ -340,25 +325,78 @@ public class RagRetrievalEvalService {
                         anchorAware
                 ), rewriteModel
         );
-        RetrievalExecutionDtos.ExecutedRewriteCandidate selected = RewriteDecisionPolicy.bestLegacyEvalCandidate(result.candidates());
-        List<String> warnings = selected == null
-                ? List.of("rewrite execution returned no candidates; retrievedChunkIds is empty")
-                : List.of();
-        String finalQuery = selected == null ? query : selected.query();
-        List<RetrievalDoc> docs = selected == null ? List.of() : selected.rerankedDocs();
+        if (legacyRule) {
+            return legacyRewriteResponse(request, query, config, result, selectedMode, started, routeDecision);
+        }
+        RetrievalExecutionDtos.RetrievalMaterial raw = ragRetrievalExecutionService.executeRawRetrieval(
+                new RetrievalExecutionDtos.RawRetrievalRequest(
+                        query,
+                        domainScopedRetrievalService.embeddingLiteral(query, retrievalRuntime),
+                        settings.retrievalTopK(),
+                        settings.rerankTopN(),
+                        config.domainId(),
+                        retrievalRuntime
+                ), rawDenseScore
+        );
+        RewriteDecisionPolicy.Decision decision = RewriteDecisionPolicy.decide(
+                selectedMode, raw, result.candidates(), settings.rewriteThreshold(), null
+        );
+        ObjectNode trace = retrievalTrace(selectedMode, null, result.candidates());
+        trace.put("rewriteApplied", decision.rewriteApplied());
+        trace.put("decisionReason", decision.selectedReason());
+        trace.put("rejectedReason", decision.rejectedReason());
+        trace.put("rawConfidence", raw.confidence());
         return response(
                 request,
                 config.domainId(),
                 query,
-                finalQuery,
+                decision.finalQuery(),
                 selectedMode,
-                docs,
+                decision.finalRetrieved(),
+                result.latencyMs() + raw.latencyMs(),
+                started,
+                routeDecision,
+                trace,
+                List.of(),
+                RagLlmCallCount.zero(),
+                sharedRule(settings)
+        );
+    }
+
+    private RagRetrievalEvalDtos.RagRetrievalEvalResponse legacyRewriteResponse(
+            RagRetrievalEvalDtos.RagRetrievalEvalRequest request,
+            String query,
+            ChatConfigDtos.ChatRuntimeConfigResponse config,
+            RetrievalExecutionDtos.RewriteExecutionResult result,
+            String selectedMode,
+            long started,
+            QueryRouteDecision routeDecision
+    ) {
+        RetrievalExecutionDtos.ExecutedRewriteCandidate selected =
+                RewriteDecisionPolicy.bestLegacyEvalCandidate(result.candidates());
+        return response(
+                request,
+                config.domainId(),
+                query,
+                selected == null ? query : selected.query(),
+                selectedMode,
+                selected == null ? List.of() : selected.rerankedDocs(),
                 result.latencyMs(),
                 started,
                 routeDecision,
                 retrievalTrace(selectedMode, null, result.candidates()),
-                warnings
+                selected == null
+                        ? List.of("rewrite execution returned no candidates; retrievedChunkIds is empty")
+                        : List.of(),
+                RagLlmCallCount.zero(),
+                new RagRetrievalEvalDtos.RagRewriteRule(RewriteDecisionPolicy.LEGACY_BEST_CANDIDATE.name(),
+                        RewriteDecisionPolicy.LEGACY_BEST_CANDIDATE.version(), null)
         );
+    }
+
+    private RagRetrievalEvalDtos.RagRewriteRule sharedRule(RagExecutionSettings settings) {
+        return new RagRetrievalEvalDtos.RagRewriteRule(RewriteDecisionPolicy.CONFIDENCE_DELTA.name(),
+                RewriteDecisionPolicy.CONFIDENCE_DELTA.version(), settings.rewriteThreshold());
     }
 
     private List<MemoryCandidate> findMemoryCandidates(
@@ -425,7 +463,8 @@ public class RagRetrievalEvalService {
                 routeDecision,
                 agenticTrace(result, settings, executionSettings.retrievalTopK()),
                 List.of(),
-                llmCallCount
+                llmCallCount,
+                sharedRule(executionSettings)
         );
     }
 
@@ -454,7 +493,8 @@ public class RagRetrievalEvalService {
                 routeDecision,
                 retrievalTrace,
                 warnings,
-                RagLlmCallCount.zero()
+                RagLlmCallCount.zero(),
+                null
         );
     }
 
@@ -470,7 +510,8 @@ public class RagRetrievalEvalService {
             QueryRouteDecision routeDecision,
             JsonNode retrievalTrace,
             List<String> warnings,
-            RagLlmCallCount llmCallCount
+            RagLlmCallCount llmCallCount,
+            RagRetrievalEvalDtos.RagRewriteRule rewriteRule
     ) {
         List<RetrievalDoc> safeDocs = docs == null ? List.of() : docs;
         String safeFinalQuery = finalQueryOrOriginal(finalQuery, query);
@@ -493,7 +534,8 @@ public class RagRetrievalEvalService {
                 Math.max(executionLatencyMs, elapsedMs(started)),
                 false,
                 RagPersistPolicy.NONE,
-                warningsWithMetadataWarning(request, warnings)
+                warningsWithMetadataWarning(request, warnings),
+                rewriteRule
         );
     }
 
@@ -516,7 +558,7 @@ public class RagRetrievalEvalService {
                 .toList();
     }
 
-    private JsonNode retrievalTrace(
+    private ObjectNode retrievalTrace(
             String selectedMode,
             RetrievalExecutionDtos.RetrievalMaterial rawRetrieval,
             List<RetrievalExecutionDtos.ExecutedRewriteCandidate> candidates

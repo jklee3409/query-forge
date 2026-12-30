@@ -140,6 +140,8 @@ chunk/memory 임베딩 재색인.
 검색 전용 평가 API는 `persistPolicy=NONE`, `answerGeneration=false`로 실행한다. 파이프라인은 접근 토큰으로 이 주소만 부를 수 있다([인증](authentication.md)). 공식 평가 v2는 `runtimeConfig.eval_policy_version=2`를 사용한다.
 
 - 공식 `selective_rewrite`와 `anchor_aware_rewrite`는 `source_gating_batch_id`와 `source_gating_run_id` 또는 각 복수 필드에 명시된 UUID가 필요하다. 누락·형식 오류는 HTTP 400 `invalid_eval_snapshot`으로 응답한다. 지정 스냅샷이 현재 도메인·게이팅 preset·생성 전략과 일치하고 메모리 및 readiness 조건이 충족되어야 한다. 준비 실패는 검색 전에 HTTP 400 `eval_snapshot_not_ready`로 응답한다. 공식 `raw_only`는 스냅샷을 사용하지 않는다.
+- 재작성 후보를 채택할지는 채팅과 같은 규칙으로 정한다. 후보의 confidence가 원 질문보다 `rewrite_threshold` 이상 높을 때만 바꾸고, 아니면 원 질문의 검색 결과를 돌려준다. 응답의 `rewriteRule`에 규칙의 `name`, `version`, `threshold`가 담긴다. 재작성을 하지 않는 검색에서는 `null`이다.
+- 2026-12-31 이전에 `eval_policy_version` 없이 실행한 평가는 원 질문과 비교하지 않고 가장 좋은 후보를 썼다. 그 결과를 다시 만들 때만 `runtimeConfig.rewrite_rule=legacy_best_candidate`를 준다. 공식 평가 v2에서 쓰거나 모르는 이름을 주면 HTTP 400 `unsupported_rewrite_rule`로 응답한다.
 - 재작성을 실행하는 평가 요청은 `runtimeConfig.llm_rewrite_model`, `llm_model` 순으로 모델을 지정할 수 있다. 활성화된 카탈로그 모델과 공급자를 사용하며, 비허용 모델은 HTTP 400 `invalid_eval_rewrite_model`로 응답한다. 명시한 모델은 해당 공급자 HTTP 요청에 적용된다. 접속 주소와 자격 증명은 서버 설정에서 읽는다.
 - 공식 평가 v2에 `includeTrace=true`를 주면 재작성 모드의 `trace.retrievalTrace.generation`에 재작성 생성 진단이 담긴다. 선택 필드 `transport`는 모델 호출에 실제로 쓴 전송 경로로 `http` 또는 `spring_ai`이며, 모델을 호출하지 않았으면 `null`이다.
 - Agentic 평가의 `agentic_max_subqueries`와 `agentic_rrf_k`는 요청의 최상위 `runtimeConfig`, 요청의 `metadata`, 활성 채팅 설정의 `metadata`, 실행 기본값 순으로 적용한다. camelCase 별칭도 지원한다.

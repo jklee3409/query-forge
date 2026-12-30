@@ -1,5 +1,7 @@
 package io.queryforge.backend.rag.chat.integration;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Tag;
 import io.micrometer.core.instrument.Timer;
@@ -89,6 +91,8 @@ class ChatAskTraceIntegrationTest {
     private HashEmbeddingService hashEmbeddingService;
     @Autowired
     private MeterRegistry meterRegistry;
+    @Autowired
+    private ObjectMapper objectMapper;
     @MockitoBean
     private ChatModelGateway chatModelGateway;
     @MockitoBean
@@ -296,6 +300,33 @@ class ChatAskTraceIntegrationTest {
         assertThat(stepCount("agenticPlanning")).isEqualTo(plannerBefore);
         assertThat(meterRegistry.getMeters()).flatExtracting(meter -> meter.getId().getTags())
                 .extracting(Tag::getValue).noneMatch(value -> value.contains(QUERY) || value.contains(domainId.toString()));
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "FilterChainProxy delegates to SecurityFilterChain in order. | true",
+            "컨테이너 색상                                                 | false"
+    })
+    void evaluationReachesTheSameConclusionAsTheChat(String candidate, boolean adopted) throws Exception {
+        saveConfig("selective_rewrite", false);
+        modelResults.put(Stage.REWRITE, reply("""
+                {"candidates": [{"label": "explicit_standalone", "query": "%s"}]}""".formatted(candidate)));
+
+        JsonNode chat = json(ask(QUERY));
+        JsonNode evaluation = json(mockMvc.perform(post("/api/rag/eval/retrieval")
+                .contentType(MediaType.APPLICATION_JSON).content("""
+                        {"query": "%s", "domainId": "%s", "forcedMode": "selective_rewrite"}
+                        """.formatted(QUERY, domainId))));
+
+        assertThat(chat.path("rewriteApplied").asBoolean()).isEqualTo(adopted);
+        assertThat(evaluation.path("finalQuery").asText()).isEqualTo(adopted ? candidate : QUERY)
+                .isEqualTo(chat.path("finalQueryUsed").asText());
+        assertThat(evaluation.path("retrievedChunkIds")).isNotEmpty().map(JsonNode::asText)
+                .isEqualTo(chat.path("rerankedDocs").findValuesAsText("chunkId"));
+    }
+
+    private JsonNode json(ResultActions result) throws Exception {
+        return objectMapper.readTree(result.andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray());
     }
 
     private long stepCount(String step) {
