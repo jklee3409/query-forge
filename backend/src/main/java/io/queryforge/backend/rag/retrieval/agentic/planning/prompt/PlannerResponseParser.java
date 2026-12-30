@@ -15,6 +15,9 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public final class PlannerResponseParser {
 
+    // The merge treats every subquery equally. Stored plans and API responses keep the field.
+    private static final double EQUAL_WEIGHT = 1.0d;
+
     private final ObjectMapper objectMapper;
 
     public Optional<List<JsonNode>> parse(String rawContent) {
@@ -60,14 +63,13 @@ public final class PlannerResponseParser {
             String intent = candidate.isObject()
                     ? normalizeWhitespace(candidate.path("intent").asText("subquery_" + ordinal))
                     : "subquery_" + ordinal;
-            double weight = candidate.isObject() ? candidate.path("weight").asDouble(1.0d) : 1.0d;
             ObjectNode metadata = objectMapper.createObjectNode();
             metadata.put("raw_query_overlap", query.equalsIgnoreCase(safeTrim(rawQuery)));
             rows.add(new AgenticPlanningDtos.AgenticSubquery(
                     ordinal,
                     query,
                     intent.isBlank() ? "subquery_" + ordinal : intent,
-                    Math.max(0.0d, Math.min(1.0d, weight)),
+                    EQUAL_WEIGHT,
                     metadata
             ));
             if (rows.size() >= maxSubqueries) {

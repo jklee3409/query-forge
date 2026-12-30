@@ -14,6 +14,7 @@ import io.queryforge.backend.rag.runtime.configuration.dto.ChatConfigDtos;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -26,6 +27,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -68,7 +70,7 @@ class AgenticQueryPlannerServiceTest {
     }
 
     @Test
-    void planNormalizesDuplicateSubqueriesAndWeights() {
+    void planRemovesDuplicatesAndNeitherAsksForNorUsesModelWeights() {
         UUID domainId = UUID.randomUUID();
         AgenticQueryPlannerService gatewayPlanner = new AgenticQueryPlannerService(
                 objectMapper,
@@ -101,7 +103,10 @@ class AgenticQueryPlannerServiceTest {
         assertThat(plan.metadata().path("planner_provider").asText()).isEqualTo("openai");
         assertThat(plan.subqueries()).extracting(AgenticPlanningDtos.AgenticSubquery::query)
                 .containsExactly("FilterChainProxy ordering", "SecurityFilterChain matching");
-        assertThat(plan.subqueries().get(1).weight()).isEqualTo(1.0d);
+        assertThat(plan.subqueries()).extracting(AgenticPlanningDtos.AgenticSubquery::weight).containsExactly(1.0d, 1.0d);
+        ArgumentCaptor<ChatCompletionRequest> request = ArgumentCaptor.forClass(ChatCompletionRequest.class);
+        verify(chatModelGateway).complete(request.capture());
+        assertThat(request.getValue().systemPrompt()).contains("\"intent\"").doesNotContain("weight");
     }
 
     private ChatConfigDtos.ChatRuntimeConfigResponse config(UUID domainId) {

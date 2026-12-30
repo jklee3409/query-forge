@@ -21,7 +21,7 @@ public final class PlannerPrompt {
             Return strict JSON with this shape:
             {
               "subqueries": [
-                {"query": "retrieval query", "intent": "short intent label", "weight": 1.0}
+                {"query": "retrieval query", "intent": "short intent label"}
               ]
             }
             """;
