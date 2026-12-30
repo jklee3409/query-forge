@@ -49,7 +49,7 @@ public class ExperimentAnalysisService {
             "generation_strategy", "gating_preset", "source_gating_batch_id", "source_gating_run_id",
             "stage_cutoff_enabled", "stage_cutoff_level", "retrieval_backend", "retriever_mode",
             "retriever_fusion_weights", "retriever_candidate_pool_k", "dense_embedding_model", "retrieval_top_k",
-            "rerank_enabled", "retrieval_modes", "rewrite_query_profile", "rewrite_threshold",
+            "rerank_enabled", "retrieval_modes", "rewrite_query_profile", "rewrite_rule", "rewrite_threshold",
             "rewrite_candidate_count", "memory_top_n", "rewrite_anchor_injection_enabled",
             "multi_source_anchor_expansion_enabled", "use_session_context", "rewrite_failure_policy",
             "llm_rewrite_model", "eval_query_language", "run_discipline", "eval_policy_version"

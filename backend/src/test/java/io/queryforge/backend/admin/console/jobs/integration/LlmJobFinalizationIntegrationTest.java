@@ -2,6 +2,7 @@ package io.queryforge.backend.admin.console.jobs.integration;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.queryforge.backend.admin.console.jobs.dto.LlmJobDtos;
 import io.queryforge.backend.admin.console.jobs.model.ApprovedLlmJob;
 import io.queryforge.backend.admin.console.jobs.model.LlmJobType;
@@ -138,11 +139,12 @@ class LlmJobFinalizationIntegrationTest {
         verifyNoInteractions(pipeline);
     }
 
-    @Test
-    void resumesAnswerWithTheCompletedRetrievalRun() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void resumesAnswerWithTheCompletedRetrievalRun(boolean official) throws Exception {
         RagRun run = createRun();
         writeReport(run);
-        UUID retrievalRunId = completeOfficialRetrieval(run);
+        UUID retrievalRunId = official ? completeOfficialRetrieval(run) : completeExploratoryRetrieval(run);
         String experiment = job(run).experimentName();
         jobs.createJobItem(run.jobId(), 2, "eval-answer",
                 objectMapper.createObjectNode().put("command", "eval-answer"), 0);
@@ -462,6 +464,7 @@ class LlmJobFinalizationIntegrationTest {
         RagRun run = createRun();
         Files.writeString(run.report(), """
                 [{"sample_id": "%s", "mode": "selective_rewrite", "final_query": "settings", "eval_policy_version": 2,
+                  "rewrite_rule": {"name": "confidence_delta", "version": 1, "threshold": 0.05},
                   "rewrite_generation": {"attempted": true, "succeeded": false, "provider": "gemini",
                     "model": "fixture-model", "transport": "spring_ai", "failureType": "NETWORK_ERROR"}}]
                 """.formatted(run.sampleId()));
@@ -475,6 +478,9 @@ class LlmJobFinalizationIntegrationTest {
         assertThat(generation.path("model").asText()).isEqualTo("fixture-model");
         assertThat(generation.path("transport").asText()).isEqualTo("spring_ai");
         assertThat(generation.path("failureType").asText()).isEqualTo("NETWORK_ERROR");
+        assertThat(jdbc.queryForObject("""
+                SELECT metric_contribution->'rewrite_rule'->>'name' FROM rag_test_result_detail WHERE rag_test_run_id = ?
+                """, String.class, run.runId())).isEqualTo("confidence_delta");
     }
 
     @Test
@@ -573,6 +579,15 @@ class LlmJobFinalizationIntegrationTest {
     private UUID completeOfficialRetrieval(RagRun run) {
         UUID retrievalRunId = insertRetrievalRun();
         jobs.markItemCompleted(jobs.findJobItems(run.jobId()).getFirst().jobItemId(), officialRetrievalResult(run, retrievalRunId));
+        return retrievalRunId;
+    }
+
+    private UUID completeExploratoryRetrieval(RagRun run) {
+        UUID retrievalRunId = insertRetrievalRun();
+        ObjectNode result = officialRetrievalResult(run, retrievalRunId).deepCopy();
+        result.remove("eval_policy_version");
+        result.put("java_retrieval_context_path", "data/reports/retrieval_context/run.json");
+        jobs.markItemCompleted(jobs.findJobItems(run.jobId()).getFirst().jobItemId(), result);
         return retrievalRunId;
     }
 

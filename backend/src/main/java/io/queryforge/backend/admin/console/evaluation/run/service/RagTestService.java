@@ -17,6 +17,7 @@ import io.queryforge.backend.admin.console.runtime.service.AdminRetrieverConfigu
 import io.queryforge.backend.admin.console.runtime.service.AdminRuntimeOptionsService;
 import io.queryforge.backend.admin.console.scope.service.ConsoleScopeService;
 import io.queryforge.backend.rag.retrieval.agentic.dto.AgenticRetrievalLimits;
+import io.queryforge.backend.rag.retrieval.rewrite.policy.RewriteDecisionPolicy;
 import io.queryforge.backend.rag.runtime.configuration.model.RagExecutionSettings;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -399,6 +400,7 @@ public class RagTestService {
         config.put("multi_source_anchor_max_total", 8);
         config.put("multi_source_anchor_max_per_seed", 2);
         config.put("rewrite_failure_policy", rewriteFailurePolicy);
+        config.put("rewrite_rule", RewriteDecisionPolicy.CONFIDENCE_DELTA.name());
         config.put("rewrite_adoption_policy", experimentConfig.rewriteAdoptionPolicyForProfile(
                 rewriteQueryProfile, settings.rewriteThreshold(), defaults.rewriteThreshold()
         ));

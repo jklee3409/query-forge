@@ -911,6 +911,7 @@ class AdminConsoleRagIntegrationTest {
         assertThat(recorded.path("rewrite_candidate_count").asInt()).isEqualTo(2);
         assertThat(recorded.path("agentic_max_subqueries").asInt()).isEqualTo(4);
         assertThat(recorded.path("agentic_rrf_k").asInt()).isEqualTo(500);
+        assertThat(recorded.path("rewrite_rule").asText()).isEqualTo("confidence_delta");
 
         jdbcTemplate.update("UPDATE rag_test_run SET status = 'completed' WHERE rag_test_run_id = :runId", params);
         jdbcTemplate.update("""

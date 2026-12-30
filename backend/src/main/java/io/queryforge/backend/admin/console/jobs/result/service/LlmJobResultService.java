@@ -315,6 +315,7 @@ public class LlmJobResultService {
                 metricContributionPayload.put("rewrite_generation", nullableJson(row.get("rewrite_generation")));
             }
             metricContributionPayload.put("rewrite_reason", row.path("rewrite_reason").asText(""));
+            metricContributionPayload.put("rewrite_rule", nullableJson(row.get("rewrite_rule")));
             metricContributionPayload.put("raw_rank", row.hasNonNull("raw_rank") ? row.path("raw_rank").asInt() : null);
             metricContributionPayload.put("final_rank", row.hasNonNull("final_rank") ? row.path("final_rank").asInt() : null);
             metricContributionPayload.put("raw_metrics", nullableJson(row.get("raw_metrics")));

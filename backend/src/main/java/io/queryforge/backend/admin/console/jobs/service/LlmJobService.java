@@ -537,9 +537,11 @@ public class LlmJobService {
         return false;
     }
 
+    /** Answers are scored on the search results of the finished run whenever that run saved them. */
     private UUID retrievalRunIdForAnswer(String command, JsonNode retrievalResult) {
         if (!"eval-answer".equals(command) || retrievalResult == null
-                || retrievalResult.path("eval_policy_version").asInt() != 2) {
+                || (retrievalResult.path("eval_policy_version").asInt() != 2
+                && !retrievalResult.hasNonNull("java_retrieval_context_path"))) {
             return null;
         }
         return UUID.fromString(retrievalResult.path("experiment_run_id").asText());
