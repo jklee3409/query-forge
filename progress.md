@@ -1,5 +1,9 @@
 # progress.md
 
+## [2026-12-30] 글자 검색 후보의 정렬
+
+- 글자 검색이 ID 순으로 후보를 잘라 정답을 놓치던 문제를 전문 검색 점수로 고쳤다. 후보와 `bm25_only` 결과는 크게 좋아졌지만 `hybrid`의 최종 5개는 조금 줄어, 최종 점수 계산을 따로 고쳐야 한다. [backend 기록](backend/progress.md)
+
 ## [2026-12-30] 문서 등록부터 메모리까지 잇는 구축
 
 - 등록한 문서 사이트로 한국어 합성 질의 메모리를 만드는 과정을 한 작업으로 이었다. 비용이 드는 단계는 관리자가 예상 비용을 보고 승인해야 시작하고, MCP로는 승인할 수 없다. 가짜 LLM 서버로 끝까지 실행했으며 실제 LLM의 품질과 비용은 확인하지 않았다. [backend 기록](backend/progress.md), [pipeline 기록](pipeline/progress.md), [구축 API 문서](docs/api/domain_build_api.md)

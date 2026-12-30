@@ -17,6 +17,7 @@
 - `corpus_documents`: document-level metadata, checksums, raw/cleaned text, active snapshot state
 - `corpus_sections`: section hierarchy with heading order and structural counts
 - `corpus_chunks`: retrieval-oriented chunk records with previous/next linkage and import run trace
+- `corpus_chunks.search_vector`: generated full text column over the section path and chunk text, used to rank text search candidates; importers never write it
 - `corpus_chunk_relations`: `near`, `far`, `same_section`, `same_document` relations for downstream generation and inspection
 
 ### Glossary
