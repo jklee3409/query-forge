@@ -175,15 +175,15 @@ class DomainScopedRetrievalServiceTest {
 
     @Test
     void singleSearchModesFollowTheirOwnRanking() {
-        // Scores run against the ranking on purpose: only the rank may decide.
-        List<RetrievalDoc> ranking = List.of(doc("first", 0.1d), doc("second", 0.5d), doc("third", 0.9d));
+        // Scores and chunk ids both run against the ranking on purpose: only the rank may decide.
+        List<RetrievalDoc> ranking = List.of(doc("chunk-c", 0.1d), doc("chunk-b", 0.5d), doc("chunk-a", 0.9d));
         when(chunkRepository.findDbAnnChunkDensePool(anyString(), anyString(), anyInt(), any())).thenReturn(ranking);
         when(chunkRepository.findDbAnnChunkTextPool(anyString(), anyString(), anyList(), anyInt(), any())).thenReturn(ranking);
 
         for (String mode : List.of("dense_only", "bm25_only")) {
             assertThat(service.retrieveChunks("pod", "embedding", 10, domainId, dbAnnRuntime(mode)))
                     .extracting(RetrievalDoc::chunkId)
-                    .containsExactly("first", "second", "third");
+                    .containsExactly("chunk-c", "chunk-b", "chunk-a");
         }
         verify(chunkRepository).findDbAnnChunkDensePool(anyString(), anyString(), anyInt(), any());
         verify(chunkRepository).findDbAnnChunkTextPool(anyString(), anyString(), anyList(), anyInt(), any());
