@@ -1,5 +1,9 @@
 # progress.md
 
+## [2026-12-30] 온라인 채팅의 처리 단계를 클래스로 분리
+
+- `RagService.ask`에는 처리 순서만 남기고 요청 준비, 라우팅, 재작성, 기록 저장을 나눴다. 동작은 바꾸지 않았고 분리 전후의 응답과 저장된 행이 같은 것을 확인했다. [backend 기록](backend/progress.md), [기능 경계](docs/architecture/backend_feature_boundaries.md)
+
 ## [2026-12-30] 채팅 API의 입력 검증과 오류 응답
 
 - 채팅 API가 틀린 필드와 이유를 알리고, 서버 내부의 오류 메시지는 응답에 넣지 않는다. 없는 도메인은 404, 채팅 설정 문제는 409, 답변 모델의 실패는 502로 답한다. [backend 기록](backend/progress.md), [RAG API 문서](docs/api/rag_api.md)

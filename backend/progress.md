@@ -1,5 +1,11 @@
 # progress.md
 
+## [2026-12-30] RagService.ask를 단계별 클래스로 분리
+
+- 400줄이던 `ask`를 54줄로 줄이고 처리 순서만 남겼다. 요청 준비는 `ChatRequestPreparer`, 라우터 호출은 `ChatRouting`, 재작성은 `ChatRewriteFlow`, 온라인 기록은 `ChatTraceRecorder`, 단계별 시간은 `ChatTimings`가 맡는다. 응답, 저장되는 행, LLM 호출의 수와 순서는 그대로다. `AgenticChatService`의 긴 메서드는 나누지 않았다.
+- 먼저 `ChatAskTraceIntegrationTest`로 모드별 저장 기록을 고정했다. 옮길 때마다 31가지 요청의 응답, 추적 테이블의 행, LLM 호출을 분리 전과 비교해 모두 같았다. 관련 단위 테스트와 통합 테스트도 통과했다. 실제 LLM은 부르지 않았고, 전체 테스트는 돌리지 않았다.
+- 답변 생성이 실패하면 검색 기록까지 남고 `online_queries`의 결정 항목은 비어 있다. 전과 같은 동작이며 테스트로 고정했다.
+
 ## [2026-12-30] 채팅 API의 입력 검증과 오류 응답
 
 - `/api/chat/ask`의 요청을 `@Valid`로 검사하고, 틀린 필드와 이유를 `errors`로 알린다. 질문은 1,000자까지 받는다. 임베딩 모델이 읽는 512토큰에 맞춘 값이며, 평가 데이터에서 가장 긴 질문은 237자다.
