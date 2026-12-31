@@ -177,6 +177,10 @@ def build_parser() -> argparse.ArgumentParser:
         "--keep-existing", action="store_true",
         help="no effect; existing samples are always kept. Accepted so older commands still run",
     )
+    import_eval.add_argument(
+        "--update-existing", action="store_true",
+        help="overwrite samples that already exist with other content. Results that refer to them change meaning",
+    )
     import_eval.add_argument("--database-url", default=None)
     import_eval.add_argument("--db-host", default="localhost")
     import_eval.add_argument("--db-port", type=int, default=5432)
@@ -336,6 +340,7 @@ def main() -> int:
             db_name=args.db_name,
             db_user=args.db_user,
             db_password=args.db_password,
+            update_existing=args.update_existing,
         )
         LOGGER.info("[pipeline] command=%s finished summary=%s", args.command, summary)
         print(json.dumps(summary, ensure_ascii=False, indent=2))

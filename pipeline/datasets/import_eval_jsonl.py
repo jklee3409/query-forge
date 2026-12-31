@@ -58,6 +58,37 @@ def _validate_row(row: dict[str, Any], *, path: Path, line_no: int) -> None:
         raise ValueError(f"{path}:{line_no} field `dialog_context` must be an object")
 
 
+# The stored columns of a sample, in insert order.
+_COLUMNS = (
+    "split",
+    "user_query_ko",
+    "dialog_context",
+    "expected_doc_ids",
+    "expected_chunk_ids",
+    "expected_answer_key_points",
+    "query_category",
+    "difficulty",
+    "single_or_multi_chunk",
+    "source_product",
+    "source_version_if_available",
+    "metadata",
+)
+
+
+def _stored_values(row: dict[str, Any]) -> dict[str, Any]:
+    return {column: _build_metadata(row) if column == "metadata" else row.get(column) for column in _COLUMNS}
+
+
+def _samples_by_id(rows: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    samples: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        sample_id = str(row["sample_id"])
+        values = _stored_values(row)
+        if samples.setdefault(sample_id, values) != values:
+            raise ValueError(f"The files contain two versions of sample {sample_id}.")
+    return samples
+
+
 def _build_metadata(row: dict[str, Any]) -> dict[str, Any]:
     metadata = row.get("metadata", {})
     if not isinstance(metadata, dict):
@@ -80,8 +111,9 @@ def run_eval_jsonl_import(
     db_name: str = "query_forge",
     db_user: str = "query_forge",
     db_password: str = "query_forge",
+    update_existing: bool = False,
 ) -> dict[str, Any]:
-    """Adds samples and updates those with the same ID. Samples missing from the files stay as they are."""
+    """Adds samples. Results refer to a sample by ID, so a changed one is refused unless ``update_existing`` is set."""
     rows: list[dict[str, Any]] = []
     source_paths: list[str] = []
 
@@ -95,8 +127,7 @@ def run_eval_jsonl_import(
     if not rows:
         raise FileNotFoundError("No eval JSONL file found (checked dev/test paths).")
 
-    sample_ids = [str(row["sample_id"]) for row in rows]
-    unique_sample_ids = list(dict.fromkeys(sample_ids))
+    samples = _samples_by_id(rows)
     splits = sorted({str(row["split"]) for row in rows})
 
     options = type(
@@ -115,62 +146,31 @@ def run_eval_jsonl_import(
 
     try:
         with connection.cursor() as cursor:
+            columns = ", ".join(_COLUMNS)
             cursor.execute(
-                "SELECT sample_id FROM eval_samples WHERE sample_id = ANY(%s)",
-                (unique_sample_ids,),
+                f"SELECT sample_id, {columns} FROM eval_samples WHERE sample_id = ANY(%s) FOR UPDATE",
+                (list(samples),),
             )
-            existing_ids = {str(row["sample_id"]) for row in cursor.fetchall()}
-
-            for row in rows:
-                metadata = _build_metadata(row)
+            existing = {
+                str(row["sample_id"]): {column: row[column] for column in _COLUMNS} for row in cursor.fetchall()
+            }
+            added = [sample_id for sample_id in samples if sample_id not in existing]
+            changed = [sample_id for sample_id, stored in existing.items() if stored != samples[sample_id]]
+            if changed and not update_existing:
+                raise ValueError(
+                    f"{len(changed)} samples already exist with other content: {', '.join(sorted(changed)[:5])}. "
+                    "Give the new version its own sample IDs, or pass --update-existing to overwrite them."
+                )
+            assignments = ", ".join(f"{column} = EXCLUDED.{column}" for column in _COLUMNS)
+            for sample_id in [*added, *changed]:
                 cursor.execute(
-                    """
-                    INSERT INTO eval_samples (
-                        sample_id,
-                        split,
-                        user_query_ko,
-                        dialog_context,
-                        expected_doc_ids,
-                        expected_chunk_ids,
-                        expected_answer_key_points,
-                        query_category,
-                        difficulty,
-                        single_or_multi_chunk,
-                        source_product,
-                        source_version_if_available,
-                        metadata
-                    ) VALUES (
-                        %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s
-                    )
-                    ON CONFLICT (sample_id) DO UPDATE
-                    SET split = EXCLUDED.split,
-                        user_query_ko = EXCLUDED.user_query_ko,
-                        dialog_context = EXCLUDED.dialog_context,
-                        expected_doc_ids = EXCLUDED.expected_doc_ids,
-                        expected_chunk_ids = EXCLUDED.expected_chunk_ids,
-                        expected_answer_key_points = EXCLUDED.expected_answer_key_points,
-                        query_category = EXCLUDED.query_category,
-                        difficulty = EXCLUDED.difficulty,
-                        single_or_multi_chunk = EXCLUDED.single_or_multi_chunk,
-                        source_product = EXCLUDED.source_product,
-                        source_version_if_available = EXCLUDED.source_version_if_available,
-                        metadata = EXCLUDED.metadata
-                    """,
-                    (
-                        row["sample_id"],
-                        row["split"],
-                        row["user_query_ko"],
-                        Jsonb(row["dialog_context"]),
-                        Jsonb(row["expected_doc_ids"]),
-                        Jsonb(row["expected_chunk_ids"]),
-                        Jsonb(row["expected_answer_key_points"]),
-                        row["query_category"],
-                        row["difficulty"],
-                        row["single_or_multi_chunk"],
-                        row.get("source_product"),
-                        row.get("source_version_if_available"),
-                        Jsonb(metadata),
-                    ),
+                    f"INSERT INTO eval_samples (sample_id, {columns}) "
+                    f"VALUES ({', '.join(['%s'] * (len(_COLUMNS) + 1))}) "
+                    f"ON CONFLICT (sample_id) DO UPDATE SET {assignments}",
+                    (sample_id, *(
+                        Jsonb(value) if isinstance(value, (dict, list)) else value
+                        for value in samples[sample_id].values()
+                    )),
                 )
 
         connection.commit()
@@ -180,16 +180,14 @@ def run_eval_jsonl_import(
     finally:
         connection.close()
 
-    inserted_count = sum(1 for sample_id in unique_sample_ids if sample_id not in existing_ids)
-    updated_count = len(unique_sample_ids) - inserted_count
-
     return {
         "source_paths": source_paths,
         "imported_rows": len(rows),
-        "unique_sample_ids": len(unique_sample_ids),
+        "unique_sample_ids": len(samples),
         "splits": splits,
-        "inserted_count": inserted_count,
-        "updated_count": updated_count,
+        "inserted_count": len(added),
+        "updated_count": len(changed),
+        "unchanged_count": len(existing) - len(changed),
     }
 
 

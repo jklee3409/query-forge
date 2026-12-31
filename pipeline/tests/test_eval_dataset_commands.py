@@ -73,13 +73,31 @@ class ImportEvalJsonlCommandTest(unittest.TestCase):
         with psycopg.connect(**self.connection) as connection:
             connection.execute("TRUNCATE eval_samples CASCADE")
 
-    def test_adds_and_updates_without_deleting_other_samples(self) -> None:
-        self._import([sample("kept", "그대로"), sample("changed", "이전 질문")])
+    def test_adds_new_samples_and_leaves_the_others(self) -> None:
+        self._import([sample("kept", "그대로"), sample("same", "같은 질문")])
 
-        summary = self._import([sample("changed", "새 질문"), sample("added", "추가")])
+        summary = self._import([sample("same", "같은 질문"), sample("added", "추가")])
 
+        self.assertEqual(
+            (summary["inserted_count"], summary["updated_count"], summary["unchanged_count"]), (1, 0, 1))
+        self.assertEqual(self._samples(), {"kept": "그대로", "same": "같은 질문", "added": "추가"})
+
+    def test_refuses_to_change_a_sample_unless_asked(self) -> None:
+        self._import([sample("changed", "이전 질문")])
+        rows = [sample("added", "추가"), sample("changed", "새 질문")]
+
+        with self.assertRaisesRegex(ValueError, "changed.*--update-existing"):
+            self._import(rows)
+        self.assertEqual(self._samples(), {"changed": "이전 질문"})
+
+        summary = self._import(rows, update_existing=True)
         self.assertEqual((summary["inserted_count"], summary["updated_count"]), (1, 1))
-        self.assertEqual(self._samples(), {"kept": "그대로", "changed": "새 질문", "added": "추가"})
+        self.assertEqual(self._samples(), {"changed": "새 질문", "added": "추가"})
+
+    def test_refuses_a_file_with_two_versions_of_one_sample(self) -> None:
+        with self.assertRaisesRegex(ValueError, "twice"):
+            self._import([sample("twice", "하나"), sample("twice", "둘")])
+        self.assertEqual(self._samples(), {})
 
     def test_older_commands_with_keep_existing_still_run(self) -> None:
         self._import([sample("kept", "그대로")])
@@ -93,11 +111,12 @@ class ImportEvalJsonlCommandTest(unittest.TestCase):
         self.assertEqual((code, summary["inserted_count"]), (0, 1))
         self.assertEqual(set(self._samples()), {"kept", "added"})
 
-    def _import(self, rows: list[dict]) -> dict:
+    def _import(self, rows: list[dict], **options) -> dict:
         self._write(rows)
         return import_eval_jsonl.run_eval_jsonl_import(
             eval_dev_path=self.path.with_name("none.jsonl"), eval_test_path=self.path,
-            db_host=self.connection["host"], db_port=self.connection["port"], db_name=self.connection["dbname"])
+            db_host=self.connection["host"], db_port=self.connection["port"], db_name=self.connection["dbname"],
+            **options)
 
     def _write(self, rows: list[dict]) -> None:
         self.path.write_text("\n".join(json.dumps(row, ensure_ascii=False) for row in rows), encoding="utf-8")
