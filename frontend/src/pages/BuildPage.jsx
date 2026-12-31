@@ -209,6 +209,7 @@ function BuildSteps({ build }) {
 function ApprovalPanel({ approval, busy, act, notify }) {
   const [form, setForm] = useState(() => Object.fromEntries(PLAN_FIELDS.map((name) => [name, approval[name]])))
   const [excluded, setExcluded] = useState(() => approval.excludedPaths.join('\n'))
+  const [redoOld, setRedoOld] = useState(approval.redoOldQuestions)
   const [models, setModels] = useState([approval.llmModel])
   const [confirming, setConfirming] = useState(false)
 
@@ -221,6 +222,7 @@ function ApprovalPanel({ approval, busy, act, notify }) {
   const excludedPaths = excluded.split('\n').map((path) => path.trim()).filter(Boolean)
   const changed = PLAN_FIELDS.some((name) => String(form[name]) !== String(approval[name]))
     || excludedPaths.join('\n') !== approval.excludedPaths.join('\n')
+    || redoOld !== approval.redoOldQuestions
   const complete = PLAN_FIELDS.every((name) => form[name] !== '')
   const field = (name) => ({ value: form[name], onChange: (event) => setForm((prev) => ({ ...prev, [name]: event.target.value })) })
   const { budget, previous, total } = approval
@@ -234,6 +236,7 @@ function ApprovalPanel({ approval, busy, act, notify }) {
       utilityThreshold: Number(form.utilityThreshold),
       finalScoreThreshold: Number(form.finalScoreThreshold),
       excludedPaths,
+      redoOldQuestions: redoOld,
     })
   }
 
@@ -273,6 +276,13 @@ function ApprovalPanel({ approval, busy, act, notify }) {
               <label className="filter-field">제외할 문서 폴더
                 <textarea rows="2" value={excluded} placeholder="/docs/reference/" onChange={(event) => setExcluded(event.target.value)} />
                 <span className="field-hint">이 폴더의 문서로는 질문을 만들지 않습니다. 검색에는 그대로 나옵니다. 한 줄에 하나씩 적으세요.</span>
+              </label>
+              <label className="filter-field">예전에 만든 질문이 있는 청크
+                <select value={redoOld ? 'redo' : 'skip'} onChange={(event) => setRedoOld(event.target.value === 'redo')}>
+                  <option value="skip">건너뛰기</option>
+                  <option value="redo">새로 만들기</option>
+                </select>
+                <span className="field-hint">이 화면을 쓰기 전에 만든 질문을 말합니다. 새로 만들어도 지우지 않고, 새 메모리에는 넣지 않습니다.</span>
               </label>
             </div>
             <div className="form-actions">
