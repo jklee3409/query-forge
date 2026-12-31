@@ -7,6 +7,8 @@ import java.util.List;
  * What an administrator approves. The hash of its JSON changes with every value here, so nothing else can run.
  *
  * @param excludedPaths folders of the document URLs whose chunks get no questions, such as "/docs/reference/kubectl/"
+ * @param redoOldQuestions also takes chunks whose questions were made before builds existed. Those questions stay, but
+ *                         neither the new memory nor its duplicate check contains them.
  */
 public record BuildPlan(
         String kind,
@@ -18,6 +20,7 @@ public record BuildPlan(
         double finalScoreThreshold,
         String llmCallUnit,
         List<String> excludedPaths,
+        boolean redoOldQuestions,
         List<String> chunkIds,
         Estimate generation,
         Estimate gating

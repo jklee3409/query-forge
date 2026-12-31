@@ -27,7 +27,7 @@
 | `GET /api/admin/domains/{domainRef}/builds` | 최근 구축 20개. `domainRef`는 도메인 키 또는 UUID |
 | `POST /api/admin/domains/{domainRef}/builds` | `requestKey`로 구축을 시작한다. 같은 키로 다시 부르면 기존 구축을 돌려준다 |
 | `GET /api/admin/builds/{buildId}` | 단계별 상태, 호출 수, 비용, 승인할 내용 |
-| `POST /api/admin/builds/{buildId}/plan` | `chunkCount`, `queriesPerChunk`, `llmModel`, `utilityThreshold`, `finalScoreThreshold`, `excludedPaths`를 바꾸고 다시 계산한다. 생략한 값은 유지한다. `excludedPaths`는 질문을 만들지 않을 문서 주소의 폴더(`/docs/reference/`) 목록이고, 빈 목록이면 아무것도 빼지 않는다. 해당하는 문서가 없는 폴더는 400 |
+| `POST /api/admin/builds/{buildId}/plan` | `chunkCount`, `queriesPerChunk`, `llmModel`, `utilityThreshold`, `finalScoreThreshold`, `excludedPaths`, `redoOldQuestions`를 바꾸고 다시 계산한다. 생략한 값은 유지한다. `excludedPaths`는 질문을 만들지 않을 문서 주소의 폴더(`/docs/reference/`) 목록이고, 빈 목록이면 아무것도 빼지 않는다. 해당하는 문서가 없는 폴더는 400. `redoOldQuestions`가 `true`면 도메인 구축 전에 만든 질문이 있는 청크도 고른다. 예전 질문은 지우지 않고, 새 메모리와 중복 검사에는 넣지 않는다 |
 | `POST /api/admin/builds/{buildId}/approve` | 화면에서 본 내용의 `planHash`를 보낸다. 그 사이 내용이 바뀌었으면 409 |
 | `POST /api/admin/builds/{buildId}/cancel` | 진행 중인 단계를 멈춘다. 만든 질의와 색인은 남는다 |
 | `POST /api/admin/builds/{buildId}/retry` | 실패한 단계부터 이어서 한다. 기한이 지난 승인은 새로 계산한다 |

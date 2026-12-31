@@ -38,7 +38,8 @@ public final class DomainBuildDtos {
             String llmModel,
             Double utilityThreshold,
             Double finalScoreThreshold,
-            List<String> excludedPaths
+            List<String> excludedPaths,
+            Boolean redoOldQuestions
     ) {
     }
 
@@ -104,6 +105,7 @@ public final class DomainBuildDtos {
             double utilityThreshold,
             double finalScoreThreshold,
             List<String> excludedPaths,
+            boolean redoOldQuestions,
             Estimate generation,
             Estimate gating,
             Estimate total,

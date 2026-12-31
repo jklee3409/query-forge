@@ -9,6 +9,7 @@ import io.queryforge.backend.admin.console.scope.service.ConsoleScopeService;
 import io.queryforge.backend.agent.analysis.exception.AnalysisException;
 import io.queryforge.backend.agent.domainbuild.configuration.DomainBuildProperties;
 import io.queryforge.backend.agent.domainbuild.dto.DomainBuildDtos.PlanChangeRequest;
+import io.queryforge.backend.agent.domainbuild.model.BuildApproval;
 import io.queryforge.backend.agent.domainbuild.model.BuildPlan;
 import io.queryforge.backend.agent.domainbuild.model.BuildPlan.Estimate;
 import io.queryforge.backend.agent.domainbuild.model.DomainBuild;
@@ -66,7 +67,7 @@ public class DomainBuildPlanner {
 
     /** The most chunks one build of the domain can take. */
     int maxChunks(UUID domainId, BuildPlan plan) {
-        return unusedChunks(domainId, plan.excludedPaths(), chunkLimit(plan.kind())).size();
+        return unusedChunks(domainId, plan.excludedPaths(), plan.redoOldQuestions(), chunkLimit(plan.kind())).size();
     }
 
     private BuildPlan plan(UUID domainId, PlanChangeRequest change, BuildPlan current) {
@@ -78,11 +79,14 @@ public class DomainBuildPlanner {
         int limit = chunkLimit(kind);
         int chunkCount = between("chunkCount", change.chunkCount(),
                 current == null ? limit : current.chunkIds().size(), limit);
+        // Without a plan of its own, a build chooses its chunks as the last finished one of the domain did.
+        Optional<BuildPlan> earlier = current != null ? Optional.of(current)
+                : lastReady.flatMap(last -> repository.findLatestApproval(last.buildId())).map(BuildApproval::plan);
         List<String> excludedPaths = change.excludedPaths() != null ? excludedPaths(domainId, change.excludedPaths())
-                : current != null ? current.excludedPaths()
-                : lastReady.flatMap(last -> repository.findLatestApproval(last.buildId()))
-                        .map(approval -> approval.plan().excludedPaths()).orElse(List.of());
-        List<ChunkSize> chunks = unusedChunks(domainId, excludedPaths, chunkCount);
+                : earlier.map(BuildPlan::excludedPaths).orElse(List.of());
+        boolean redoOldQuestions = change.redoOldQuestions() != null ? change.redoOldQuestions()
+                : earlier.map(BuildPlan::redoOldQuestions).orElse(false);
+        List<ChunkSize> chunks = unusedChunks(domainId, excludedPaths, redoOldQuestions, chunkCount);
         if (chunks.isEmpty()) {
             throw new AnalysisException(INVALID_ARGUMENT,
                     "질의를 만들 청크가 없습니다. 모든 청크에 이미 질의가 있거나, 수집한 문서가 없거나, 모두 제외했습니다.");
@@ -103,6 +107,7 @@ public class DomainBuildPlanner {
                         current == null ? properties.finalScoreThreshold() : current.finalScoreThreshold()),
                 properties.llmCallUnit(),
                 excludedPaths,
+                redoOldQuestions,
                 chunks.stream().map(ChunkSize::chunkId).toList(),
                 generationEstimate(chunks, queriesPerChunk, price),
                 gatingEstimate(chunks, queriesPerChunk, price));
@@ -168,10 +173,11 @@ public class DomainBuildPlanner {
                 maxCost.multiply(BigDecimal.valueOf(share)).setScale(COST_SCALE, RoundingMode.CEILING));
     }
 
-    private List<ChunkSize> unusedChunks(UUID domainId, List<String> excludedPaths, int limit) {
+    private List<ChunkSize> unusedChunks(
+            UUID domainId, List<String> excludedPaths, boolean redoOldQuestions, int limit) {
         List<String> sourceIds = scopeService.allowedSourceIdsForRun(STRATEGY, domainId);
         return sourceIds.isEmpty() ? List.of()
-                : repository.findUnusedChunks(domainId, sourceIds, STRATEGY, excludedPaths, limit);
+                : repository.findUnusedChunks(domainId, sourceIds, STRATEGY, excludedPaths, redoOldQuestions, limit);
     }
 
     /** A path without documents is refused, because a typing error would pay for the documents it should leave out. */

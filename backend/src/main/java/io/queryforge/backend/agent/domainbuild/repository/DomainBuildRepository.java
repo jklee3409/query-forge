@@ -232,7 +232,8 @@ public class DomainBuildRepository {
      * picks the same chunks and reuses what was already paid for.
      */
     public List<ChunkSize> findUnusedChunks(
-            UUID domainId, List<String> sourceIds, String strategy, List<String> excludedPaths, int limit) {
+            UUID domainId, List<String> sourceIds, String strategy, List<String> excludedPaths,
+            boolean redoOldQuestions, int limit) {
         return jdbcTemplate.query("""
                 SELECT c.chunk_id, octet_length(c.chunk_text) AS bytes
                 FROM corpus_chunks c
@@ -249,6 +250,9 @@ public class DomainBuildRepository {
                       WHERE q.chunk_id_source = c.chunk_id
                         AND q.generation_strategy = :strategy
                         AND b.build_id IS NULL
+                        AND (NOT :redoOldQuestions OR EXISTS (
+                            SELECT 1 FROM domain_build made WHERE made.generation_batch_id = q.generation_batch_id
+                        ))
                   )
                   AND NOT EXISTS (
                       SELECT 1
@@ -258,8 +262,20 @@ public class DomainBuildRepository {
                 ORDER BY md5(c.chunk_id)
                 LIMIT :limit
                 """, Map.of("domainId", domainId, "sourceIds", sourceIds, "strategy", strategy,
-                        "excludedPaths", String.join("\n", excludedPaths), "limit", limit),
+                        "excludedPaths", String.join("\n", excludedPaths), "redoOldQuestions", redoOldQuestions,
+                        "limit", limit),
                 (rs, row) -> new ChunkSize(rs.getString("chunk_id"), rs.getInt("bytes")));
+    }
+
+    /** The questions of the domain that were made by builds. Older ones have batches without a build. */
+    public List<UUID> findGenerationBatchIds(UUID domainId) {
+        return jdbcTemplate.queryForList("""
+                SELECT generation_batch_id
+                FROM domain_build
+                WHERE domain_id = :domainId
+                  AND generation_batch_id IS NOT NULL
+                ORDER BY created_at
+                """, Map.of("domainId", domainId), UUID.class);
     }
 
     /** @param path a folder of the document URLs, starting and ending with a slash */

@@ -3,6 +3,7 @@ package io.queryforge.backend.agent.domainbuild.integration;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.queryforge.backend.admin.console.jobs.dto.LlmJobDtos.LlmJobRow;
+import io.queryforge.backend.admin.console.gating.repository.GatingRepository;
 import io.queryforge.backend.admin.console.jobs.repository.LlmJobRepository;
 import io.queryforge.backend.admin.pipeline.execution.dto.PipelineExecutionDtos.PipelineRunActionResponse;
 import io.queryforge.backend.admin.pipeline.execution.service.PipelineAdminService;
@@ -55,7 +56,7 @@ import static org.mockito.Mockito.when;
 @Testcontainers(disabledWithoutDocker = true)
 class DomainBuildIntegrationTest {
 
-    private static final PlanChangeRequest TWO_CHUNKS = new PlanChangeRequest(2, null, null, null, 0.6, null);
+    private static final PlanChangeRequest TWO_CHUNKS = new PlanChangeRequest(2, null, null, null, 0.6, null, null);
 
     @Container
     static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>(
@@ -83,6 +84,9 @@ class DomainBuildIntegrationTest {
 
     @Autowired
     private LlmJobRepository jobs;
+
+    @Autowired
+    private GatingRepository gatingResults;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -225,10 +229,10 @@ class DomainBuildIntegrationTest {
     void rejectsPlansOutsideTheLimits() {
         UUID buildId = waitingBuild();
         for (PlanChangeRequest change : List.of(
-                new PlanChangeRequest(101, null, null, null, null, null),
-                new PlanChangeRequest(null, 6, null, null, null, null),
-                new PlanChangeRequest(null, null, "gemini-2.5-flash", null, null, null),
-                new PlanChangeRequest(null, null, null, 1.5, null, null), exclude("/no-such-folder/"),
+                new PlanChangeRequest(101, null, null, null, null, null, null),
+                new PlanChangeRequest(null, 6, null, null, null, null, null),
+                new PlanChangeRequest(null, null, "gemini-2.5-flash", null, null, null, null),
+                new PlanChangeRequest(null, null, null, 1.5, null, null, null), exclude("/no-such-folder/"),
                 exclude("https://example.com/docs/"), exclude("/"))) {
             assertProblem("invalid_argument", () -> approvals.changePlan(buildId, change));
         }
@@ -299,6 +303,28 @@ class DomainBuildIntegrationTest {
         assertThat(expansion.approval().kind()).isEqualTo("expansion");
         assertThat(expansion.approval().chunkCount()).isEqualTo(1);
         assertThat(expansion.approval().previous().acceptedQueries()).isEqualTo(3);
+    }
+
+    @Test
+    void keepsTheSearchRankOfARefusedQuestion() {
+        UUID buildId = generatingBuild();
+        LlmJobRow job = jobs.findJob(finishGeneration(buildId)).orElseThrow();
+        String queryId = "other-" + buildId;
+        jdbc.update("""
+                INSERT INTO synthetic_queries_gated (gated_query_id, synthetic_query_id, gating_batch_id, gating_preset,
+                    passed_retrieval_utility, final_decision, utility_score, rejected_stage, rejected_reason,
+                    rejection_reasons, metadata)
+                VALUES ('gated-' || ?, ?, ?, 'full_gating', FALSE, FALSE, 0, 'retrieval_utility', 'utility_failed',
+                    '["utility_failed"]', '{"search_rank": {"target": 24, "same_document": 1, "searched": 50}}')
+                """, queryId, queryId, job.gatingBatchId());
+
+        // The backend writes the results of the pipeline again when the job has finished.
+        gatingResults.syncGatingBatchResults(job.gatingBatchId(), insertExperimentRun());
+
+        assertThat(jdbc.queryForObject("""
+                SELECT rejected_reason || ' ' || (stage_payload_json #>> '{search_rank,target}')
+                FROM synthetic_query_gating_result WHERE gating_batch_id = ? AND synthetic_query_id = ?
+                """, String.class, job.gatingBatchId(), queryId)).isEqualTo("utility_failed 24");
     }
 
     @Test
@@ -416,7 +442,7 @@ class DomainBuildIntegrationTest {
                 """, String.class, buildId)).isEqualTo("[\"" + other + "\"]");
 
         // Another change keeps the folders, and an empty list takes them away.
-        assertThat(approvals.changePlan(buildId, new PlanChangeRequest(null, 1, null, null, null, null))
+        assertThat(approvals.changePlan(buildId, new PlanChangeRequest(null, 1, null, null, null, null, null))
                 .approval().excludedPaths()).containsExactly("/docs/reference/");
         assertProblem("invalid_argument", () -> approvals.changePlan(buildId, exclude("/docs/")));
 
@@ -428,6 +454,42 @@ class DomainBuildIntegrationTest {
         UUID next = builds.start(domainId.toString(), "expansion", "tester").buildId();
         runner.advance(next);
         assertThat(builds.get(next).approval().excludedPaths()).containsExactly("/docs/reference/");
+    }
+
+    @Test
+    void takesChunksOfOldQuestionsOnlyWhenThePlanAsksForThem() throws IOException {
+        UUID buildId = waitingBuild();
+        // Made before builds existed, so its batch has no build.
+        jdbc.update("""
+                INSERT INTO synthetic_queries_raw_c (synthetic_query_id, chunk_id_source, answerability_type, query_text,
+                    query_type, generation_strategy, prompt_template_version)
+                VALUES ('old-' || ?::text, 'chk-0-' || ?::text, 'single', '예전 질의', 'standard', 'C', 'v4')
+                """, domainId, domainId);
+        assertThat(approvals.changePlan(buildId, exclude()).approval())
+                .satisfies(plan -> assertThat(plan.redoOldQuestions()).isFalse())
+                .satisfies(plan -> assertThat(plan.maxChunkCount()).isEqualTo(2));
+
+        PlanChangeRequest redo = new PlanChangeRequest(3, null, null, null, null, null, true);
+        BuildView changed = approvals.changePlan(buildId, redo);
+        assertThat(changed.approval().redoOldQuestions()).isTrue();
+        assertThat(changed.approval().chunkCount()).isEqualTo(3);
+
+        approvals.approve(buildId, changed.approval().planHash(), "tester");
+        UUID batchId = job(builds.get(buildId)).generationBatchId();
+        LlmJobRow gating = jobs.findJob(finishGeneration(buildId)).orElseThrow();
+        // The old question is neither in the memory nor in the comparison for duplicates.
+        assertThat(experimentConfig(gating))
+                .containsEntry("dedup_generation_batch_ids", List.of(batchId.toString()))
+                .containsEntry("source_generation_batch_ids", List.of(batchId.toString()));
+        assertThat(jdbc.queryForObject("SELECT query_text FROM synthetic_queries_raw_c WHERE synthetic_query_id = ?",
+                String.class, "old-" + domainId)).isEqualTo("예전 질의");
+
+        // Chunks with a question of a build are done, also with this option. The next build keeps the option.
+        jdbc.update("UPDATE domain_build SET status = 'ready' WHERE build_id = ?", buildId);
+        UUID next = builds.start(domainId.toString(), "expansion", "tester").buildId();
+        runner.advance(next);
+        assertThat(builds.get(next).approval().redoOldQuestions()).isTrue();
+        assertThat(builds.get(next).approval().maxChunkCount()).isEqualTo(1);
     }
 
     @Test
@@ -443,7 +505,7 @@ class DomainBuildIntegrationTest {
     }
 
     private static PlanChangeRequest exclude(String... paths) {
-        return new PlanChangeRequest(null, null, null, null, null, List.of(paths));
+        return new PlanChangeRequest(null, null, null, null, null, List.of(paths), null);
     }
 
     private UUID waitingBuild() {

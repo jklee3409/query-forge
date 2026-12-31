@@ -186,7 +186,7 @@ public class DomainBuildService {
                 plan.kind(), plan.strategy(), plan.llmModel(), plan.chunkIds().size(),
                 waiting ? planner.maxChunks(build.domainId(), plan) : plan.chunkIds().size(),
                 plan.queriesPerChunk(), properties.maxQueriesPerChunk(), plan.queries(),
-                plan.utilityThreshold(), plan.finalScoreThreshold(), plan.excludedPaths(),
+                plan.utilityThreshold(), plan.finalScoreThreshold(), plan.excludedPaths(), plan.redoOldQuestions(),
                 plan.generation(), plan.gating(), total,
                 waiting ? budget(total.expectedCostUsd()) : null,
                 waiting ? previousBuild(build.domainId()) : null);

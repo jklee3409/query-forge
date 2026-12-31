@@ -210,6 +210,10 @@ public class DomainBuildRunner {
         config.put("rule_short_query_types", properties.shortQueryTypes());
         config.put("self_eval_min_scores", properties.minScores());
         config.put("dedup_scope", "domain");
+        if (plan.redoOldQuestions()) {
+            config.put("dedup_generation_batch_ids", repository.findGenerationBatchIds(build.domainId()).stream()
+                    .map(UUID::toString).toList());
+        }
         config.put("llm_rpm", properties.llmRpm());
         GatingBatchRow batch = gatingService.runApprovedGating(
                 new GatingBatchRunRequest(GATING_PRESET, build.domainId(), build.generationBatchId(),
