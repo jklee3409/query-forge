@@ -484,6 +484,25 @@ class LlmJobFinalizationIntegrationTest {
     }
 
     @Test
+    void storesTheConditionOfARowAndLeavesUnmeasuredScoresEmpty() throws Exception {
+        RagRun run = createRun();
+        Files.writeString(run.report(), """
+                [{"sample_id": "%s", "mode": "selective_rewrite", "final_query": "settings", "raw_confidence": null,
+                  "condition": {"rewrite": true, "memory": true, "memoryCount": 3, "anchors": false}}]
+                """.formatted(run.sampleId()));
+        assertThat(jobs.tryMarkJobRunning(run.jobId(), job(run).nextRunAt())).isTrue();
+
+        assertThat(resultService.finalizeJob(job(run), run.results())).isEqualTo("completed");
+
+        JsonNode contribution = objectMapper.readTree(jdbc.queryForObject("""
+                SELECT metric_contribution FROM rag_test_result_detail WHERE rag_test_run_id = ?
+                """, String.class, run.runId()));
+        assertThat(contribution.path("condition").path("memory").asBoolean()).isTrue();
+        assertThat(contribution.path("condition").path("anchors").asBoolean(true)).isFalse();
+        assertThat(contribution.path("raw_confidence").isNull()).isTrue();
+    }
+
+    @Test
     void failsOnMissingOrInvalidReportAndAcceptsAnEmptyArray() throws Exception {
         RagRun run = createRun();
         assertThat(jobs.tryMarkJobRunning(run.jobId(), job(run).nextRunAt())).isTrue();
