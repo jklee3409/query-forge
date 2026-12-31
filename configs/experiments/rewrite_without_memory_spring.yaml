@@ -1,0 +1,32 @@
+experiment_key: rewrite_without_memory_spring
+category: rewrite
+description: 원 질문과 메모리 없는 재작성의 비교. 연습용 60문항, 기준은 configs/eval/rewrite_without_memory_v1.yaml.
+eval_policy_version: 2
+run_discipline: official
+# register-question-set이 출력한 값이다. DB마다 다르므로 다른 DB에서는 바꾼다.
+dataset_id: c7af240c-70f3-4553-997e-34c978ce1476
+domain_id: 6240b791-1bf0-432d-9709-faab193a2530
+eval_query_language: ko
+retrieval_modes: [raw_only, rewrite_without_memory]
+answer_eval_mode: rewrite_without_memory
+# 지연도 함께 재므로 한 번에 하나씩 보낸다.
+retrieval_eval_concurrency: 1
+java_backend_timeout_seconds: 90
+
+llm_rewrite_model: gemini-3.5-flash-lite
+rewrite_query_profile: compact_anchor
+rewrite_candidate_count: 2
+rewrite_threshold: 0.05
+rewrite_anchor_injection_enabled: false
+
+retrieval_top_k: 10
+rerank_top_n: 10
+retrieval_backend: db_ann
+retriever_config:
+  retriever_mode: hybrid
+  dense_embedding_model: intfloat/multilingual-e5-small
+  dense_embedding_required: true
+  dense_fallback_enabled: false
+  rerank_enabled: false
+  retriever_candidate_pool_k: 50
+  retriever_fusion_weights: {dense: 0.58, bm25: 0.34, technical: 0.08}

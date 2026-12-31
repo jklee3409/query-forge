@@ -1,5 +1,9 @@
 # progress.md
 
+## [2026-12-31] 메모리 없는 재작성의 점수
+
+- 연습용 120문항에서 LLM이 질문만 고쳐 써도 상위 5개에 답을 찾은 비율이 32.5%에서 45.8%로 올랐다. 합성 질의 메모리는 이 점수를 넘어야 효과가 있다고 본다. [기록](pipeline/progress.md)
+
 ## [2026-12-31] 메모리 전체 제작 준비
 
 - Kubernetes와 Spring 메모리를 앱에서 만들 수 있게 하고, 제작 순서를 DB 사본과 가짜 LLM 서버로 끝까지 연습했다. 실제 DB의 V49~V52 적용과 유료 제작은 아직 하지 않았다. 예상 금액은 Kubernetes 약 $5.3, Spring 약 $4.0(예전 질문이 있는 656개까지 새로 만들면 $6.0)이다. [제작 순서](docs/domain_build_runbook.md), [backend 기록](backend/progress.md), [pipeline 기록](pipeline/progress.md)
