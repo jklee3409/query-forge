@@ -9,7 +9,6 @@ from unittest.mock import MagicMock, patch
 
 from pipeline.eval import answer_eval, retrieval_eval
 from pipeline.eval.java_retrieval_client import (
-    JavaRetrievalClientError,
     JavaRetrievalEvalClient,
     java_retrieval_settings_from_config,
 )
@@ -109,7 +108,7 @@ class RewriteRuleTests(unittest.TestCase):
         config = _config(rewrite_rule="confidence_delta")
         settings = java_retrieval_settings_from_config(config.raw)
         for rule in (None, {"name": "legacy_best_candidate", "version": 1, "threshold": None}):
-            with self.subTest(rule=rule), self.assertRaises(JavaRetrievalClientError) as rejected:
+            with self.subTest(rule=rule), self.assertRaises(retrieval_eval.JavaRetrievalClientError) as rejected:
                 _evaluate_java_row("selective_rewrite", config, settings, _Session(rule))
             self.assertEqual(rejected.exception.code, "rewrite_rule_mismatch")
 
