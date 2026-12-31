@@ -1,0 +1,1551 @@
+{
+  "schema": "eval-labels-v1",
+  "question_set": "kubernetes_ko_grounded_360_v1",
+  "questions_sha256": "3b83f8c079428f3f2b8fdd4f30edb4c5154c3dcde36354f758aca34b590d9ba7",
+  "version": "v2",
+  "based_on": "v1",
+  "created_at": "2026-12-31T11:57:17+00:00",
+  "judgments": {
+    "kubernetes-ko-grounded-v1-001": {
+      "passages": [],
+      "not_relevant": [
+        "chk_440f8929565e3afe",
+        "chk_462614af0e46ea08",
+        "chk_5ab4c8c7bb7419f9",
+        "chk_69bd451611dc2ce7",
+        "chk_a51821fb56d11ed4",
+        "chk_c543f68577b14846",
+        "chk_c973c338b92f05a1",
+        "chk_d480d59423da49ce",
+        "chk_f6bdd5dee2c07a51",
+        "chk_fd47c542a4420b8f"
+      ]
+    },
+    "kubernetes-ko-grounded-v1-002": {
+      "passages": [
+        {
+          "chunk_id": "chk_5a670dd684c41976",
+          "document_id": "doc_94503ad0fe09fea7",
+          "document_url": "https://kubernetes.io/docs/concepts/storage/persistent-volumes/index.html",
+          "section": "Persistent Volumes",
+          "quote": "dataSourceRef\n:\n\n\n\napiGroup\n:\n\nsnapshot.storage.k8s.io\n\n\n\nkind\n:\n\nVolumeSnapshot",
+          "chunk_sha256": "8ecb78c5cf247ba7f79e40cd81725b6d49189298dec3a59bf27069fbfb429145",
+          "grade": 1
+        },
+        {
+          "chunk_id": "chk_d764594ca4e023f4",
+          "document_id": "doc_dea8164d5a7c0bee",
+          "document_url": "https://kubernetes.io/docs/reference/kubernetes-api/core/persistent-volume-claim-v1/index.html",
+          "section": "PersistentVolumeClaim",
+          "quote": "dataSource TypedLocalObjectReference | dataSource field can be used to specify either: * An existing VolumeSnapshot object (snapshot.storage.k8s.io/VolumeSnapshot) * An existing PVC (PersistentVolumeClaim) If the provisioner or an external controller can support the specified data source, it will create a new volume based on the contents of the specified data source.",
+          "chunk_sha256": "9cb9a6884ba500a3c47ff0823a3b8bd2c4f571d07ce3201e1fd98f83378e4806",
+          "grade": 2
+        },
+        {
+          "chunk_id": "chk_964993464811379c",
+          "document_id": "doc_94503ad0fe09fea7",
+          "document_url": "https://kubernetes.io/docs/concepts/storage/persistent-volumes/index.html",
+          "section": "Persistent Volumes",
+          "quote": "name\n:\n\nnew-snapshot-test\n\n\n\nkind\n:\n\nVolumeSnapshot",
+          "chunk_sha256": "2ec91da539af14cb5b6b7fad87a0be69144ce8bf58a569b0258ddf0b25dede18",
+          "grade": 2
+        }
+      ],
+      "not_relevant": [
+        "chk_28957f3575279e28",
+        "chk_3e2af55962f0f43a",
+        "chk_892af774c0f19b00",
+        "chk_ad74e71ff442fbb2",
+        "chk_c873489615be24fe",
+        "chk_f23273277997ff59"
+      ]
+    },
+    "kubernetes-ko-grounded-v1-003": {
+      "passages": [
+        {
+          "chunk_id": "chk_3815f47a0f530f0f",
+          "document_id": "doc_24efc61686fabece",
+          "document_url": "https://kubernetes.io/docs/reference/kubernetes-api/autoscaling/horizontal-pod-autoscaler-v2/index.html",
+          "section": "HorizontalPodAutoscaler",
+          "quote": "They can prevent flapping by specifying the stabilization window, so that the number of replicas is not set instantly, instead, the safest value from the stabilization window is chosen.",
+          "chunk_sha256": "48d3768f49861aa5bd24e31b80d2e983bc5a98500215b23c6974e62fb0da611f",
+          "grade": 2
+        },
+        {
+          "chunk_id": "chk_f9680dc48bcc0320",
+          "document_id": "doc_e2626ec2e871031a",
+          "document_url": "https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/index.html",
+          "section": "Horizontal Pod Autoscaling",
+          "quote": "For scaling down the stabilization window is 300 seconds (or the value of the --horizontal-pod-autoscaler-downscale-stabilization command line option, if provided).",
+          "chunk_sha256": "7f2668a4ae1dcc707d138f8fde7ea97ea3fca2dd7580c113241f3a0d614eafff",
+          "grade": 2
+        }
+      ],
+      "not_relevant": [
+        "chk_1a1ea600d37c659c",
+        "chk_1bed51f286833995",
+        "chk_4650fec333994f08",
+        "chk_61afd6c0e035c592",
+        "chk_7db8266a903f0956",
+        "chk_88d800cd963c71ab",
+        "chk_c328fb477a5e69d0",
+        "chk_fd47c542a4420b8f"
+      ]
+    },
+    "kubernetes-ko-grounded-v1-004": {
+      "passages": [
+        {
+          "chunk_id": "chk_e7ec56299a6468fb",
+          "document_id": "doc_a05da2549367e850",
+          "document_url": "https://kubernetes.io/docs/reference/kubernetes-api/core/service-v1/index.html",
+          "section": "Service",
+          "quote": "If clusterIP is \"None\", no virtual IP is allocated and the endpoints are published as a set of endpoints rather than a virtual IP.",
+          "chunk_sha256": "9475a27ded1323920e5aadde65aa5901dffe42d784bd2d3762e6425dec69f55b",
+          "grade": 1
+        },
+        {
+          "chunk_id": "chk_22bf81c4c415367c",
+          "document_id": "doc_672e8762b8f4304e",
+          "document_url": "https://kubernetes.io/docs/tasks/run-application/run-replicated-stateful-application/index.html",
+          "section": "Run a Replicated Stateful Application",
+          "quote": "Because there is only one primary MySQL server, clients should connect directly to the primary MySQL Pod (through its DNS entry within the headless Service) to execute writes.",
+          "chunk_sha256": "2a1cdb3361a445dab7ecbfb3811ce231658d63f1f1d87604d48fb015326373b0",
+          "grade": 1
+        },
+        {
+          "chunk_id": "chk_143c9a46b871aa54",
+          "document_id": "doc_b6c07b87fce295bc",
+          "document_url": "https://kubernetes.io/docs/tasks/job/job-with-pod-to-pod-communication/index.html",
+          "section": "Job with Pod-to-Pod Communication",
+          "quote": "- Configure the headless service as subdomain service for the Job pods by including the following value in your Job template spec: subdomain : <headless-svc-name>",
+          "chunk_sha256": "ad16de93dfef5df7a172add11d30a68adce019626b5e4050c36c63474e375166",
+          "grade": 1
+        }
+      ],
+      "not_relevant": [
+        "chk_112008e37d6dba42",
+        "chk_306f4441804d228b",
+        "chk_e089957fd7f3d115"
+      ]
+    },
+    "kubernetes-ko-grounded-v1-005": {
+      "passages": [],
+      "not_relevant": [
+        "chk_1bfa93e984346ca0",
+        "chk_2ee1ad85dc1c0c3d",
+        "chk_34b248ea63493d51",
+        "chk_cf1548dc87daefae",
+        "chk_f81ab195a8e022d9"
+      ]
+    },
+    "kubernetes-ko-grounded-v1-006": {
+      "passages": [
+        {
+          "chunk_id": "chk_745fcaa030cd7deb",
+          "document_id": "doc_39aa799f582b531d",
+          "document_url": "https://kubernetes.io/docs/concepts/policy/resource-quotas/index.html",
+          "section": "Resource Quotas",
+          "quote": "This can result in the unexpected eviction of pods that have exhausted their storage quotas.",
+          "chunk_sha256": "7041ff6d874da653051bea107fa86884635b44e40b3bee48f89c48eb3f408673",
+          "grade": 1
+        },
+        {
+          "chunk_id": "chk_692c8128dff05faf",
+          "document_id": "doc_c2f8a07204370d55",
+          "document_url": "https://kubernetes.io/docs/concepts/storage/ephemeral-storage/index.html",
+          "section": "Local ephemeral storage",
+          "quote": "You can specify ephemeral-storage for managing local ephemeral storage.",
+          "chunk_sha256": "41e0758b008283ee0db367e97157d27ade9e4a2b46965f04d5b35213d9cf2cdc",
+          "grade": 1
+        }
+      ],
+      "not_relevant": [
+        "chk_8e08d102983da4ae",
+        "chk_dc78843b4fb0be34"
+      ]
+    },
+    "kubernetes-ko-grounded-v1-007": {
+      "passages": [
+        {
+          "chunk_id": "chk_3d88d43e05b932e7",
+          "document_id": "doc_d4165fbc8ba96c6a",
+          "document_url": "https://kubernetes.io/docs/reference/kubernetes-api/core/pod-v1/index.html",
+          "section": "Pod",
+          "quote": "runtimeClassName string | RuntimeClassName refers to a RuntimeClass object in the node.k8s.io group, which should be used to run this pod.",
+          "chunk_sha256": "aaa5ab23465a4105c3ca497a06a70549c201557077be10de2ef8a2b1bc3081f3",
+          "grade": 1
+        },
+        {
+          "chunk_id": "chk_a8efa3b12c672a29",
+          "document_id": "doc_d4dadf24b33bcb4e",
+          "document_url": "https://kubernetes.io/docs/reference/kubernetes-api/node/runtime-class-v1/index.html",
+          "section": "RuntimeClass",
+          "quote": "handler * string | handler specifies the underlying runtime and configuration that the CRI implementation will use to handle pods of this class.",
+          "chunk_sha256": "bcfaba9dbf64787981fd14836f12751b6299294322e7f0b02c6c72cb7289bf76",
+          "grade": 1
+        },
+        {
+          "chunk_id": "chk_5d20b1f7e6c352c2",
+          "document_id": "doc_e323c3c52e3f3b4b",
+          "document_url": "https://kubernetes.io/docs/reference/kubernetes-api/node/index.html",
+          "section": "Node",
+          "quote": "The Kubelet is responsible for resolving the RuntimeClassName reference before running the pod.",
+          "chunk_sha256": "be7613ae86714021d624ed00137f5279e31b695b08b168a4a15ba3d4cc8fd08b",
+          "grade": 1
+        }
+      ],
+      "not_relevant": [
+        "chk_1a439efc548d41ec",
+        "chk_527e356f218d4853",
+        "chk_9ba8178f71127031",
+        "chk_bf85ac5216134784",
+        "chk_d5ab3abd70b0c08d",
+        "chk_d6979c2f286c3386"
+      ]
+    },
+    "kubernetes-ko-grounded-v1-008": {
+      "passages": [
+        {
+          "chunk_id": "chk_f676e4816938da80",
+          "document_id": "doc_3cb71575eb7d69fd",
+          "document_url": "https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/index.html",
+          "section": "Pod Topology Spread Constraints",
+          "quote": "- podAntiAffinity: repels Pods.",
+          "chunk_sha256": "646880a80c12e2c4a9d81636c70d7986578986cbf4cac1a09f207784729e3486",
+          "grade": 2
+        },
+        {
+          "chunk_id": "chk_b8110595294feafd",
+          "document_id": "doc_3cb71575eb7d69fd",
+          "document_url": "https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/index.html",
+          "section": "Pod Topology Spread Constraints",
+          "quote": "You can combine two topology spread constraints to control the spread of Pods both by node and by zone:",
+          "chunk_sha256": "7f48bddf8f8174947eeab8d85f3728c68cfb1f493c818000da6a65290d8b65ae",
+          "grade": 1
+        },
+        {
+          "chunk_id": "chk_3e5d25d1b5135ebc",
+          "document_id": "doc_3cb71575eb7d69fd",
+          "document_url": "https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/index.html",
+          "section": "Pod Topology Spread Constraints",
+          "quote": "You can combine two topology spread constraints to control the spread of Pods both by node and by zone:",
+          "chunk_sha256": "a4821beaa3e5deeaac9659a984b05c15419c42d5ebcd816b7722a24c427a0dbc",
+          "grade": 1
+        },
+        {
+          "chunk_id": "chk_bad2b6d7be1a64ab",
+          "document_id": "doc_3cb71575eb7d69fd",
+          "document_url": "https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/index.html",
+          "section": "Pod Topology Spread Constraints",
+          "quote": "In Kubernetes, inter-Pod affinity and anti-affinity control how Pods are scheduled in relation to one another - either more packed or more scattered.",
+          "chunk_sha256": "0929c5912ae3f941bfaf53266d063650e8ce9a84ff36570b14118af7c1fc754f",
+          "grade": 1
+        }
+      ],
+      "not_relevant": [
+        "chk_462614af0e46ea08",
+        "chk_8cfb7b1f6ca81232",
+        "chk_b7227d646e216a46"
+      ]
+    },
+    "kubernetes-ko-grounded-v1-009": {
+      "passages": [
+        {
+          "chunk_id": "chk_6202325ab3a035ec",
+          "document_id": "doc_1971268147953613",
+          "document_url": "https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/index.html",
+          "section": "Taints and Tolerations",
+          "quote": "This will make sure that these special hardware nodes are dedicated for pods requesting such hardware",
+          "chunk_sha256": "07e89abdf60db9e6d7eb9a57309e84d804da64a3ba341cda18687968ee09e490",
+          "grade": 1
+        },
+        {
+          "chunk_id": "chk_722f55cd81bfcc08",
+          "document_id": "doc_c51cf616edc144a0",
+          "document_url": "https://kubernetes.io/docs/tasks/manage-gpus/scheduling-gpus/index.html",
+          "section": "Schedule GPUs",
+          "quote": "Administrators can leverage NFD to also taint nodes with specific features, so that only pods that request those features can be scheduled on those nodes.",
+          "chunk_sha256": "95928463ea2b2ab70b25ac0076ecd5b986f2c5ba3f96dd5b472892ad79a95a86",
+          "grade": 1
+        }
+      ],
+      "not_relevant": [
+        "chk_31787623f2e5f42d",
+        "chk_7db8266a903f0956",
+        "chk_8cfb7b1f6ca81232",
+        "chk_de62d5d116eb8325",
+        "chk_f72b19d35e1beae9"
+      ]
+    },
+    "kubernetes-ko-grounded-v1-010": {
+      "passages": [],
+      "not_relevant": [
+        "chk_512241154fe48054",
+        "chk_54fb73ec87260bae",
+        "chk_77e8d415e2e70ce0",
+        "chk_880122a80414fd5f",
+        "chk_8cfb7b1f6ca81232",
+        "chk_9941ecba664248b9",
+        "chk_b8110595294feafd",
+        "chk_bad2b6d7be1a64ab",
+        "chk_fa232d6359afa5f5"
+      ]
+    },
+    "kubernetes-ko-grounded-v1-011": {
+      "passages": [
+        {
+          "chunk_id": "chk_8d77a4cea41a6e7d",
+          "document_id": "doc_f25ed53dc4651891",
+          "document_url": "https://kubernetes.io/docs/tasks/debug/debug-application/debug-service/index.html",
+          "section": "Debug Services",
+          "quote": "If this fails, perhaps your Pod and Service are in different Namespaces, try a namespace-qualified name (again, from within a Pod):",
+          "chunk_sha256": "91c2749dc6b980ddbf8c8d128e4a9c569f7b723b33d1f85055d6e6780312ad97",
+          "grade": 2
+        },
+        {
+          "chunk_id": "chk_6969203d49675860",
+          "document_id": "doc_aebcaeff04657338",
+          "document_url": "https://kubernetes.io/docs/tasks/administer-cluster/dns-debugging-resolution/index.html",
+          "section": "Debugging DNS Resolution",
+          "quote": "If the namespace of the pod and service differ, the DNS query must include the namespace of the service.",
+          "chunk_sha256": "6e9424ddcab88ce568729eddbb9aa118791a01cf1276f34c1b95ea15484c0fc4",
+          "grade": 2
+        },
+        {
+          "chunk_id": "chk_b5562b63d7dc762a",
+          "document_id": "doc_aebcaeff04657338",
+          "document_url": "https://kubernetes.io/docs/tasks/administer-cluster/dns-debugging-resolution/index.html",
+          "section": "Debugging DNS Resolution",
+          "quote": "If the namespace of the pod and service differ, the DNS query must include the namespace of the service.",
+          "chunk_sha256": "522d8f0c86503767c719a0494487b04a8f7a854638d4b9f59668b19c5244c1a3",
+          "grade": 2
+        }
+      ],
+      "not_relevant": [
+        "chk_00065d47f408e08b",
+        "chk_05aca3728c166dc2",
+        "chk_48c3931570ef0b04",
+        "chk_9b1ab06aa5eb06ae",
+        "chk_a0c9036ec4719646",
+        "chk_f419ea5471f0ab71",
+        "chk_fbae9e12d21b98c0"
+      ]
+    },
+    "kubernetes-ko-grounded-v1-012": {
+      "passages": [],
+      "not_relevant": [
+        "chk_0c34d55fddd80729",
+        "chk_185dcb47604317d7",
+        "chk_3c6aed4e5c0b95ca",
+        "chk_729e55bb5ecb325c",
+        "chk_78fae17c533d6b26",
+        "chk_7e3c88447a21791c",
+        "chk_9820c29c196eeb25"
+      ]
+    },
+    "kubernetes-ko-grounded-v1-013": {
+      "passages": [
+        {
+          "chunk_id": "chk_ebe1c1b6e0c5ea38",
+          "document_id": "doc_1d90582756cd0781",
+          "document_url": "https://kubernetes.io/docs/concepts/services-networking/gateway/index.html",
+          "section": "Gateway API",
+          "quote": "- Expressive: Gateway API kinds support functionality for common traffic routing use cases such as header-based matching, traffic weighting, and others that were only possible in Ingress by using custom annotations.",
+          "chunk_sha256": "6fe19c8a79de31da145bf63de47136b8cc809e5f1a837cf08330417c33cf2679",
+          "grade": 1
+        }
+      ],
+      "not_relevant": [
+        "chk_0c34d55fddd80729"
+      ]
+    },
+    "kubernetes-ko-grounded-v1-014": {
+      "passages": [
+        {
+          "chunk_id": "chk_6f24e926a66ba0da",
+          "document_id": "doc_ebe736b78d848984",
+          "document_url": "https://kubernetes.io/docs/reference/networking/ports-and-protocols/index.html",
+          "section": "Ports and Protocols",
+          "quote": "TCP | Inbound | 30000-32767 | NodePort Services† | All",
+          "chunk_sha256": "ccc4739e21c483e994b929f95a51568ce5f15887e944499275f1708ac883c03c",
+          "grade": 2
+        }
+      ],
+      "not_relevant": [
+        "chk_01cbb8807768f3c1",
+        "chk_049e417698ec81ce",
+        "chk_8c41ba6f535384c1",
+        "chk_f0cc6c05ee7ef913"
+      ]
+    },
+    "kubernetes-ko-grounded-v1-015": {
+      "passages": [
+        {
+          "chunk_id": "chk_43cd91c6803edb97",
+          "document_id": "doc_16bb1ac5e657bf92",
+          "document_url": "https://kubernetes.io/docs/reference/command-line-tools-reference/kube-apiserver/index.html",
+          "section": "kube-apiserver",
+          "quote": "The endpoints /healthz and /livez will return success, but /readyz immediately returns failure.",
+          "chunk_sha256": "e721f3eaa79835c085f3956d28ecb8e8aa5534490d3170e0b265bdbbd2bd1c80",
+          "grade": 1
+        },
+        {
+          "chunk_id": "chk_66e15434149c60a5",
+          "document_id": "doc_20db8274ad392908",
+          "document_url": "https://kubernetes.io/docs/reference/using-api/health-checks/index.html",
+          "section": "Kubernetes API health endpoints",
+          "quote": "The schema for the individual health checks is /livez/<healthcheck-name> or /readyz/<healthcheck-name> , where livez and readyz can be used to indicate if you want to check the liveness or the readiness of the API server, respectively.",
+          "chunk_sha256": "8bcd29a5f81bff8dbd77567e208a7b4f33f024ea2a6e84123daaed57e035cbc1",
+          "grade": 2
+        }
+      ],
+      "not_relevant": [
+        "chk_25f8da9239571a2e",
+        "chk_707bea9c87602349",
+        "chk_8ac002cf846c5a30",
+        "chk_a33f86998b56fa06",
+        "chk_bb460cba6e27dadc",
+        "chk_f3bf4a22796eea7a"
+      ]
+    },
+    "kubernetes-ko-grounded-v1-016": {
+      "passages": [
+        {
+          "chunk_id": "chk_8d77a4cea41a6e7d",
+          "document_id": "doc_f25ed53dc4651891",
+          "document_url": "https://kubernetes.io/docs/tasks/debug/debug-application/debug-service/index.html",
+          "section": "Debug Services",
+          "quote": "If you are able to do a fully-qualified name lookup but not a relative one, you need to check that your /etc/resolv.conf file in your Pod is correct.",
+          "chunk_sha256": "91c2749dc6b980ddbf8c8d128e4a9c569f7b723b33d1f85055d6e6780312ad97",
+          "grade": 1
+        },
+        {
+          "chunk_id": "chk_6969203d49675860",
+          "document_id": "doc_aebcaeff04657338",
+          "document_url": "https://kubernetes.io/docs/tasks/administer-cluster/dns-debugging-resolution/index.html",
+          "section": "Debugging DNS Resolution",
+          "quote": "Verify that the DNS service is up by using the kubectl get service command.",
+          "chunk_sha256": "6e9424ddcab88ce568729eddbb9aa118791a01cf1276f34c1b95ea15484c0fc4",
+          "grade": 1
+        }
+      ],
+      "not_relevant": [
+        "chk_91306cfe95714b15",
+        "chk_9a95193f9971ee42",
+        "chk_9ba8178f71127031",
+        "chk_a0c9036ec4719646",
+        "chk_a78e780a53d8b85b",
+        "chk_b7e041750dbd2c8c",
+        "chk_c89c75d856ff5ebe"
+      ]
+    },
+    "kubernetes-ko-grounded-v1-017": {
+      "passages": [
+        {
+          "chunk_id": "chk_745fcaa030cd7deb",
+          "document_id": "doc_39aa799f582b531d",
+          "document_url": "https://kubernetes.io/docs/concepts/policy/resource-quotas/index.html",
+          "section": "Resource Quotas",
+          "quote": "When using a CRI container runtime, container logs will count against the ephemeral storage quota.",
+          "chunk_sha256": "7041ff6d874da653051bea107fa86884635b44e40b3bee48f89c48eb3f408673",
+          "grade": 1
+        }
+      ],
+      "not_relevant": [
+        "chk_24c0f1791939067e",
+        "chk_6c3d0c5169a9b7df",
+        "chk_720f173b8a79fefe",
+        "chk_77e8d415e2e70ce0",
+        "chk_b27a2deeadedc24b",
+        "chk_eb92c1f8f62227d9"
+      ]
+    },
+    "kubernetes-ko-grounded-v1-018": {
+      "passages": [
+        {
+          "chunk_id": "chk_44b17064b7e1857b",
+          "document_id": "doc_7e964e01cce1364b",
+          "document_url": "https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/create-cluster-kubeadm/index.html",
+          "section": "Creating a cluster with kubeadm",
+          "quote": "(If you find a collision between your network plugin's preferred Pod network and some of your host networks, you should think of a suitable CIDR block to use instead, then use that during kubeadm init with --pod-network-cidr and as a replacement in your network plugin's YAML).",
+          "chunk_sha256": "41d56129deb8fb47e0e4c0085cd99417946002d6f6fe08d0c5c4974457b02751",
+          "grade": 1
+        }
+      ],
+      "not_relevant": [
+        "chk_087f598fed339e45",
+        "chk_820c58d1aa85a309",
+        "chk_831bb69a6b1d87c7",
+        "chk_d941a878d00e229d"
+      ]
+    },
+    "kubernetes-ko-grounded-v1-019": {
+      "passages": [
+        {
+          "chunk_id": "chk_0fc8a37e0149e9ac",
+          "document_id": "doc_fd3231eb343c4136",
+          "document_url": "https://kubernetes.io/docs/concepts/cluster-administration/node-shutdown/index.html",
+          "section": "Node Shutdowns",
+          "quote": "The graceful node shutdown feature is configured with two KubeletConfiguration options:",
+          "chunk_sha256": "c6d056e28244597ebe18c4357c2a065e3145582450be049a8bc09bf41617b6d6",
+          "grade": 1
+        }
+      ],
+      "not_relevant": [
+        "chk_0d3d1dfee0812e08",
+        "chk_33db87c3a2d25768",
+        "chk_359ee380d3d7b8d6",
+        "chk_3cb97e4f13c0190e",
+        "chk_488a3f6b544cb694",
+        "chk_aef0ef68dc19de72",
+        "chk_c328fb477a5e69d0",
+        "chk_e19aac2df9563208"
+      ]
+    },
+    "kubernetes-ko-grounded-v1-020": {
+      "passages": [
+        {
+          "chunk_id": "chk_21cf2ae6d2678fb6",
+          "document_id": "doc_fb5b7af12327915c",
+          "document_url": "https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/index.html",
+          "section": "Pod Lifecycle",
+          "quote": "A Pod won't survive an eviction due to a lack of resources or Node maintenance.",
+          "chunk_sha256": "af838ef588f2d33362711ec7c1b25a1c5de435f1cb3f192fa91f414a7948c0c3",
+          "grade": 1
+        },
+        {
+          "chunk_id": "chk_6867cbaa54ec574a",
+          "document_id": "doc_fb5b7af12327915c",
+          "document_url": "https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/index.html",
+          "section": "Pod Lifecycle",
+          "quote": "If you stop the kubelet long enough for it to fail a series of node heartbeat checks, and then you wait before you start the kubelet again, Kubernetes may begin to evict Pods from that Node.",
+          "chunk_sha256": "13af3dedf3316607946348856ed6491c91b93b5da70f4ad094421bb07ede4a64",
+          "grade": 1
+        }
+      ],
+      "not_relevant": [
+        "chk_1063293b5037afef",
+        "chk_69bd451611dc2ce7",
+        "chk_a51821fb56d11ed4",
+        "chk_d480d59423da49ce",
+        "chk_f3093e268a1ec960",
+        "chk_fd47c542a4420b8f"
+      ]
+    },
+    "kubernetes-ko-grounded-v1-021": {
+      "passages": [
+        {
+          "chunk_id": "chk_a7c67ee962a69a7e",
+          "document_id": "doc_2a7d6fed0dd6563c",
+          "document_url": "https://kubernetes.io/docs/reference/networking/virtual-ips/index.html",
+          "section": "Virtual IPs and Service Proxies",
+          "quote": "Kubernetes does that by allocating each Service its own IP address from within the service-cluster-ip-range CIDR range that is configured for the API Server .",
+          "chunk_sha256": "3b1407ef2d7a56f396da204f6722eb288e421b0f2efda03a2bf6ac3819fb8609",
+          "grade": 1
+        }
+      ],
+      "not_relevant": [
+        "chk_4a4cdf13d1bf9f42",
+        "chk_6f881c50470e0a85",
+        "chk_8ab963b521ddc8ee",
+        "chk_a960592b5b516fc4",
+        "chk_c89c75d856ff5ebe",
+        "chk_fbae9e12d21b98c0"
+      ]
+    },
+    "kubernetes-ko-grounded-v1-022": {
+      "passages": [
+        {
+          "chunk_id": "chk_2514fd9fde2c8831",
+          "document_id": "doc_5b541647f2bd653f",
+          "document_url": "https://kubernetes.io/docs/concepts/workloads/controllers/job/index.html",
+          "section": "Jobs",
+          "quote": "if int(os.environ.get(\"JOB_COMPLETION_INDEX\")) % 2 == 0:",
+          "chunk_sha256": "64f7e65c1801a2a3ffa0991d5fb6532e417e5e7f30e5e4bd0b18c79fe8496c61",
+          "grade": 1
+        },
+        {
+          "chunk_id": "chk_b1b3d20bf081ebf5",
+          "document_id": "doc_b6c07b87fce295bc",
+          "document_url": "https://kubernetes.io/docs/tasks/job/job-with-pod-to-pod-communication/index.html",
+          "section": "Job with Pod-to-Pod Communication",
+          "quote": "Jobs in Indexed completion mode automatically set the pods' hostname to be in the format of ${jobName}-${completionIndex} .",
+          "chunk_sha256": "f929fb4fd530c61d350c548d03e2cd2470bc83f69ac165a75e9c8838e0dca9f7",
+          "grade": 1
+        },
+        {
+          "chunk_id": "chk_9b06bcf09d59f004",
+          "document_id": "doc_cc45116a4aab56c0",
+          "document_url": "https://kubernetes.io/docs/tasks/job/pod-failure-policy/index.html",
+          "section": "Handling retriable and non-retriable pod failures with Pod failure policy",
+          "quote": "index = int(os.environ.get(\"JOB_COMPLETION_INDEX\")) if index == 0: sys.exit(1) elif index == 1: sys.exit(42) else: sys.exit(0) backoffLimit : 6 podFailurePolicy : rules : - action : FailIndex onExitCodes : containerName : main operator : In values : [ 42 ]",
+          "chunk_sha256": "00a744f7570b2fd5636e2dda65a6ae28ccaff3562d7250f1283b7187533aedee",
+          "grade": 1
+        },
+        {
+          "chunk_id": "chk_342a9fa53ee0fda2",
+          "document_id": "doc_5b541647f2bd653f",
+          "document_url": "https://kubernetes.io/docs/concepts/workloads/controllers/job/index.html",
+          "section": "Jobs",
+          "quote": "when using .spec.completionMode=\"Indexed\" , each Pod gets a different index in the range 0 to .spec.completions-1 .",
+          "chunk_sha256": "6cffaa4912c32cf1fcec0a0598acda87199168285da78a0f62c60232a13fea83",
+          "grade": 1
+        }
+      ],
+      "not_relevant": [
+        "chk_143c9a46b871aa54",
+        "chk_659189f5259c890c",
+        "chk_8489d042b6b35b2d",
+        "chk_b4ac01e34f15b8b7",
+        "chk_c593d8155467a96e",
+        "chk_f151ed86a29951d6"
+      ]
+    },
+    "kubernetes-ko-grounded-v1-023": {
+      "passages": [],
+      "not_relevant": [
+        "chk_0c890f9916a8fcff",
+        "chk_159ef6730b43c138",
+        "chk_15b1ee64a239393b",
+        "chk_462614af0e46ea08",
+        "chk_52a0cd1a38184720",
+        "chk_b8110595294feafd",
+        "chk_bad2b6d7be1a64ab",
+        "chk_ed681722ede6fbef"
+      ]
+    },
+    "kubernetes-ko-grounded-v1-024": {
+      "passages": [
+        {
+          "chunk_id": "chk_39b7811c01cedaf3",
+          "document_id": "doc_a2fa87680bdafe36",
+          "document_url": "https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale-walkthrough/index.html",
+          "section": "HorizontalPodAutoscaler Walkthrough",
+          "quote": "If you are running Minikube , run the following command to enable metrics-server:",
+          "chunk_sha256": "8e63b1e10d84e88c5fd53d9035be78cb0d8a69edf68b787a2cd9f9b065641b3e",
+          "grade": 1
+        }
+      ],
+      "not_relevant": [
+        "chk_0710ccbc8a6d56ba",
+        "chk_1bed51f286833995",
+        "chk_3815f47a0f530f0f",
+        "chk_ead23d01e55de44c",
+        "chk_f9215235284438b2",
+        "chk_f9680dc48bcc0320"
+      ]
+    },
+    "kubernetes-ko-grounded-v1-025": {
+      "passages": [
+        {
+          "chunk_id": "chk_c89158179a0166a4",
+          "document_id": "doc_2a7d6fed0dd6563c",
+          "document_url": "https://kubernetes.io/docs/reference/networking/virtual-ips/index.html",
+          "section": "Virtual IPs and Service Proxies",
+          "quote": "If you do not have a sufficient number of endpoints within the same topology (\"same zone\", \"same node\", etc.) as the clients, then endpoints may become overloaded.",
+          "chunk_sha256": "314ca465b91721f17170c4ec008cf5a2b7a4022c7e762a33dcc96e162c45af57",
+          "grade": 1
+        }
+      ],
+      "not_relevant": [
+        "chk_3e5d25d1b5135ebc",
+        "chk_3f291feab4259e53",
+        "chk_704ccf4cf94f5b8a",
+        "chk_bad2b6d7be1a64ab",
+        "chk_ead0b8675c5e8ed2"
+      ]
+    },
+    "kubernetes-ko-grounded-v1-026": {
+      "passages": [
+        {
+          "chunk_id": "chk_dc34f1dd1e90ac98",
+          "document_id": "doc_214ab59b2897d380",
+          "document_url": "https://kubernetes.io/docs/concepts/storage/dynamic-provisioning/index.html",
+          "section": "Dynamic Volume Provisioning",
+          "quote": "The value of this field must match the name of a StorageClass configured by the administrator (see Enabling Dynamic Provisioning ).",
+          "chunk_sha256": "b65812ad09389f6a4fc22534b951274a1746ec52d7b4451c2c8908344a67bf22",
+          "grade": 1
+        }
+      ],
+      "not_relevant": [
+        "chk_236ca1ddeac683a8",
+        "chk_3e2af55962f0f43a",
+        "chk_58f9a06ebe439d9c",
+        "chk_68973886831e1cfc",
+        "chk_707bea9c87602349",
+        "chk_809907c56b719d70",
+        "chk_8d85afb9da03b209",
+        "chk_b048f5bb4d408a1e",
+        "chk_b2dce0447f04420b"
+      ]
+    },
+    "kubernetes-ko-grounded-v1-027": {
+      "passages": [
+        {
+          "chunk_id": "chk_ae5be2d0563e117f",
+          "document_id": "doc_7b1c1e630e9bb38d",
+          "document_url": "https://kubernetes.io/docs/tutorials/stateful-application/basic-stateful-set/index.html",
+          "section": "StatefulSet Basics",
+          "quote": "You can roll out a canary (to test the modified template) by decrementing the partition you specified above .",
+          "chunk_sha256": "b93293c08ce2100e5fdf9e8129e3332454dd94583046d3cf142a5a949579a0c1",
+          "grade": 1
+        },
+        {
+          "chunk_id": "chk_2c973e2b1f528f28",
+          "document_id": "doc_98ebc4a337357ae8",
+          "document_url": "https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/index.html",
+          "section": "StatefulSets",
+          "quote": "In most cases you will not need to use a partition, but they are useful if you want to stage an update, roll out a canary, or perform a phased roll out.",
+          "chunk_sha256": "23c67bcde2f6a2162545c60e235437b96100dec760b89ee570c470294d2ed332",
+          "grade": 1
+        }
+      ],
+      "not_relevant": [
+        "chk_33ad801d5567eeeb",
+        "chk_440f8929565e3afe",
+        "chk_e034ee63237086d6",
+        "chk_e5fcdc46103cc0de",
+        "chk_e9e8fbb073634fe1",
+        "chk_f0cd54053d5531f2",
+        "chk_fb9101b3a0e686b2"
+      ]
+    },
+    "kubernetes-ko-grounded-v1-028": {
+      "passages": [
+        {
+          "chunk_id": "chk_e4a64487af3dd3ec",
+          "document_id": "doc_c4fe037da1f05d6d",
+          "document_url": "https://kubernetes.io/docs/reference/kubernetes-api/batch/job-v1/index.html",
+          "section": "Job",
+          "quote": "Defaults to 6, unless backoffLimitPerIndex (only Indexed Job) is specified.",
+          "chunk_sha256": "a9ad52791e6c66055b3b00f92eec294f41faa5799bed10140b545f6de03d2706",
+          "grade": 2
+        }
+      ],
+      "not_relevant": [
+        "chk_2514fd9fde2c8831",
+        "chk_3dc780dc8335b9d9",
+        "chk_59bd1966576874f3",
+        "chk_9b06bcf09d59f004",
+        "chk_e2053d63d4bc5946",
+        "chk_ec3630225f107d0f",
+        "chk_f151ed86a29951d6"
+      ]
+    },
+    "kubernetes-ko-grounded-v1-029": {
+      "passages": [],
+      "not_relevant": [
+        "chk_0677581bf688f555",
+        "chk_3c335c0673f3ae12",
+        "chk_562105e03be58abd",
+        "chk_7ab2204468f15ce2",
+        "chk_bf85ac5216134784",
+        "chk_e2246b28247d8cd2"
+      ]
+    },
+    "kubernetes-ko-grounded-v1-030": {
+      "passages": [],
+      "not_relevant": [
+        "chk_2ee699c76563fb60",
+        "chk_40edceaafa8edd6e",
+        "chk_5dc5b025cccdf411",
+        "chk_61afd6c0e035c592",
+        "chk_93bda4a4e8f5176d",
+        "chk_a06687a8c29efbbe",
+        "chk_a4edec2436c7ea1a",
+        "chk_b1d15dceb1110f04",
+        "chk_b8110595294feafd",
+        "chk_fd47c542a4420b8f"
+      ]
+    },
+    "kubernetes-ko-grounded-v1-031": {
+      "passages": [
+        {
+          "chunk_id": "chk_f54428b603770108",
+          "document_id": "doc_20a62f24f248a9e7",
+          "document_url": "https://kubernetes.io/docs/reference/kubectl/generated/kubectl_config/index.html",
+          "section": "kubectl config",
+          "quote": "- kubectl config use-context - Set the current-context in a kubeconfig file",
+          "chunk_sha256": "4c3df7b214d29fb1f88f1f5a3d7eb8b5275c6bbc6f0598c5a3dba745a9a117c8",
+          "grade": 2
+        },
+        {
+          "chunk_id": "chk_858ee50ffd40acf3",
+          "document_id": "doc_8f3db80a1a5dd469",
+          "document_url": "https://kubernetes.io/docs/reference/kubectl/generated/kubectl_config/kubectl_config_use-context/index.html",
+          "section": "kubectl config use-context",
+          "quote": "# Use the context for the minikube cluster\n  kubectl config use-context minikube",
+          "chunk_sha256": "a9d8dc0b046db970d4517e116630fade29eaebfb04d1276602a43c54ce5024bf",
+          "grade": 2
+        }
+      ],
+      "not_relevant": [
+        "chk_0727625b0260f84b",
+        "chk_4ae37e6aaa385a1e",
+        "chk_6f4a2be29146abc6",
+        "chk_76814549a801ffff",
+        "chk_ca9a3ecd2b692880",
+        "chk_d586ebc2067af7d9",
+        "chk_e3f3c970f32b5b14",
+        "chk_f21b6d61015b111b"
+      ]
+    },
+    "kubernetes-ko-grounded-v1-032": {
+      "passages": [
+        {
+          "chunk_id": "chk_10b268a01dacc5c2",
+          "document_id": "doc_d501384137af41ed",
+          "document_url": "https://kubernetes.io/docs/tasks/administer-cluster/manage-resources/cpu-default-namespace/index.html",
+          "section": "Configure Default CPU Requests and Limits for a Namespace",
+          "quote": "The output shows that the container's CPU request is set to match its CPU limit.",
+          "chunk_sha256": "128e1a59e1f0066f283a1375c5d3d5e3af31824376f67dfce1999104bc496485",
+          "grade": 2
+        }
+      ],
+      "not_relevant": [
+        "chk_30201b655fb2ba9f",
+        "chk_57674aa96f1c76af",
+        "chk_93bda4a4e8f5176d",
+        "chk_a2aaeaee2376d3a2",
+        "chk_ae0df6941994c446"
+      ]
+    },
+    "kubernetes-ko-grounded-v1-033": {
+      "passages": [],
+      "not_relevant": [
+        "chk_4692bb7480727e85",
+        "chk_707bea9c87602349",
+        "chk_78fae17c533d6b26",
+        "chk_8ac002cf846c5a30",
+        "chk_f0cd54053d5531f2"
+      ]
+    },
+    "kubernetes-ko-grounded-v1-034": {
+      "passages": [
+        {
+          "chunk_id": "chk_7d17023f75271ce2",
+          "document_id": "doc_92add7d82d00be8e",
+          "document_url": "https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/kubeadm-certs/index.html",
+          "section": "Certificate Management with kubeadm",
+          "quote": "Kubeadm sets the KubeletConfiguration field rotateCertificates to true , which means that close to expiration a new set of CSRs for the serving certificates will be created and must be approved to complete the rotation.",
+          "chunk_sha256": "7b6d743cd92eeffa8f41f01354c11d8dd86572c495f30cd62ec51c3847fd8c44",
+          "grade": 1
+        }
+      ],
+      "not_relevant": [
+        "chk_097a178ef6b6b922",
+        "chk_351f4b29a16e3f6d",
+        "chk_ddf381f3fb093838"
+      ]
+    },
+    "kubernetes-ko-grounded-v1-035": {
+      "passages": [
+        {
+          "chunk_id": "chk_88687b972e129f4f",
+          "document_id": "doc_703d97e1b0151c8b",
+          "document_url": "https://kubernetes.io/docs/concepts/scheduling-eviction/index.html",
+          "section": "Scheduling, Preemption and Eviction",
+          "quote": "Voluntary disruptions are started intentionally by application owners or cluster administrators.",
+          "chunk_sha256": "82686518af5b0fd0c883b30ff0e7fbded23d00b77786336db6f9b0806b054eba",
+          "grade": 1
+        }
+      ],
+      "not_relevant": [
+        "chk_0d3d1dfee0812e08",
+        "chk_731a321acafab7d4",
+        "chk_c27ce475b8bc36e3",
+        "chk_dc78843b4fb0be34",
+        "chk_e2053d63d4bc5946",
+        "chk_eb1454af5c8bea8d"
+      ]
+    },
+    "kubernetes-ko-grounded-v1-036": {
+      "passages": [],
+      "not_relevant": [
+        "chk_0fdcca08d8c780c6",
+        "chk_1a1ea600d37c659c",
+        "chk_2df636319d06b1a2",
+        "chk_525b0dd323210517",
+        "chk_527e356f218d4853",
+        "chk_707bea9c87602349",
+        "chk_968c50a9a84bf9df",
+        "chk_d5ab3abd70b0c08d",
+        "chk_e753cd5bc2b6feae",
+        "chk_f33c1f0ddfc25955"
+      ]
+    },
+    "kubernetes-ko-grounded-v1-037": {
+      "passages": [
+        {
+          "chunk_id": "chk_575fc48c9c7eb70f",
+          "document_id": "doc_2218020c9d0d7bb4",
+          "document_url": "https://kubernetes.io/docs/concepts/services-networking/ingress/index.html",
+          "section": "Ingress",
+          "quote": "backend\n:\n\n\n\nservice\n:\n\n\n\nname\n:\n\nservice1\n\n\n\nport\n:\n\n\n\nnumber\n:\n\n80",
+          "chunk_sha256": "b7c66a7c801effdb6e2645de64ad050780d6f83bc63a05ad7596e933add25c15",
+          "grade": 1
+        },
+        {
+          "chunk_id": "chk_e6a01df5f866a649",
+          "document_id": "doc_2218020c9d0d7bb4",
+          "document_url": "https://kubernetes.io/docs/concepts/services-networking/ingress/index.html",
+          "section": "Ingress",
+          "quote": "backend\n:\n\n\n\nservice\n:\n\n\n\nname\n:\n\ntest\n\n\n\nport\n:\n\n\n\nnumber\n:\n\n80",
+          "chunk_sha256": "80479f8845f6a07ca4f1f39caf00a3c418cfb7c0a64356dcd0b0edc8bb9dc5b2",
+          "grade": 1
+        },
+        {
+          "chunk_id": "chk_1a6b5ba6af073f46",
+          "document_id": "doc_2218020c9d0d7bb4",
+          "document_url": "https://kubernetes.io/docs/concepts/services-networking/ingress/index.html",
+          "section": "Ingress",
+          "quote": "- A list of paths (for example, /testpath ), each of which has an associated backend defined with a service.name and a service.port.name or service.port.number .",
+          "chunk_sha256": "c10eb5e99944df7f9bc9bd9e23251daf6d09a59e97c3d4de02102270d0b1692a",
+          "grade": 1
+        }
+      ],
+      "not_relevant": [
+        "chk_185dcb47604317d7",
+        "chk_3c6aed4e5c0b95ca",
+        "chk_47e0c380771768e5"
+      ]
+    },
+    "kubernetes-ko-grounded-v1-038": {
+      "passages": [],
+      "not_relevant": [
+        "chk_1b8b16181953d498",
+        "chk_61afd6c0e035c592",
+        "chk_64f3ebeb52125da1",
+        "chk_6b134c00e8bd3f8e",
+        "chk_9941ecba664248b9",
+        "chk_a028ae26571e2119",
+        "chk_d6c2eed11927af7f",
+        "chk_d93dea69861fdb58",
+        "chk_ecccf2cf40c8fe12",
+        "chk_f6da663daa637094"
+      ]
+    },
+    "kubernetes-ko-grounded-v1-039": {
+      "passages": [],
+      "not_relevant": [
+        "chk_2182e53e0b3677db",
+        "chk_512241154fe48054",
+        "chk_6b00e20ee8080d71",
+        "chk_73dd8ff6d1a6aff7",
+        "chk_b8110595294feafd",
+        "chk_bad2b6d7be1a64ab",
+        "chk_f151ed86a29951d6"
+      ]
+    },
+    "kubernetes-ko-grounded-v1-040": {
+      "passages": [
+        {
+          "chunk_id": "chk_d95f71d40b6eeb8e",
+          "document_id": "doc_345e6396a01b66b1",
+          "document_url": "https://kubernetes.io/docs/concepts/services-networking/service/index.html",
+          "section": "Service",
+          "quote": "You'll be able to contact the type: NodePort Service, from outside the cluster, by connecting to any node using the appropriate protocol (for example: TCP), and the appropriate port (as assigned to that Service).",
+          "chunk_sha256": "2a450d1a735a6c1c7f92e21a2bfb7104730d7fcb8ad746a53d73d006490a5250",
+          "grade": 1
+        },
+        {
+          "chunk_id": "chk_b2aa04db63e67582",
+          "document_id": "doc_af42a92f6ff982b3",
+          "document_url": "https://kubernetes.io/docs/tutorials/services/connect-applications-service/index.html",
+          "section": "Connecting Applications with Services",
+          "quote": "Change the Type of my-nginx Service from NodePort to LoadBalancer :",
+          "chunk_sha256": "25cbfc0667dfbacca5e024c46366c4e39a59fc1f2e6166c71953ed42d5028f76",
+          "grade": 1
+        },
+        {
+          "chunk_id": "chk_e7ec56299a6468fb",
+          "document_id": "doc_a05da2549367e850",
+          "document_url": "https://kubernetes.io/docs/reference/kubernetes-api/core/service-v1/index.html",
+          "section": "Service",
+          "quote": "\"NodePort\" builds on ClusterIP and allocates a port on every node which routes to the same endpoints as the clusterIP.",
+          "chunk_sha256": "9475a27ded1323920e5aadde65aa5901dffe42d784bd2d3762e6425dec69f55b",
+          "grade": 1
+        },
+        {
+          "chunk_id": "chk_704ccf4cf94f5b8a",
+          "document_id": "doc_345e6396a01b66b1",
+          "document_url": "https://kubernetes.io/docs/concepts/services-networking/service/index.html",
+          "section": "Service",
+          "quote": "If there are external IPs that route to one or more cluster nodes, Kubernetes Services can be exposed on those externalIPs .",
+          "chunk_sha256": "6c35ec7667bceaf1f4af721eca68dab0d014ed942175d6300dae57b27533e618",
+          "grade": 1
+        },
+        {
+          "chunk_id": "chk_6372035110ca3f5b",
+          "document_id": "doc_345e6396a01b66b1",
+          "document_url": "https://kubernetes.io/docs/concepts/services-networking/service/index.html",
+          "section": "Service",
+          "quote": "The cloud-controller-manager component then configures the external load balancer to forward traffic to that assigned node port.",
+          "chunk_sha256": "4877e3fc52b1b05955212f6f0dcb05cd6be1503169f2f9a3f427ad7862ab4ab1",
+          "grade": 1
+        }
+      ],
+      "not_relevant": [
+        "chk_01fb71b2af7b2a67",
+        "chk_977b8333e8356617",
+        "chk_9b10038efea8f061",
+        "chk_a960592b5b516fc4",
+        "chk_c7ca1c9bad492c12"
+      ]
+    },
+    "kubernetes-ko-grounded-v1-041": {
+      "passages": [
+        {
+          "chunk_id": "chk_6d0cf1794a362bb2",
+          "document_id": "doc_cca813b90ebbb498",
+          "document_url": "https://kubernetes.io/docs/tutorials/stateless-application/expose-external-ip-address/index.html",
+          "section": "Exposing an External IP Address to Access an Application in a Cluster",
+          "quote": "- Display information about the Service: kubectl get services my-service The output is similar to: NAME TYPE CLUSTER-IP EXTERNAL-IP PORT(S) AGE my-service LoadBalancer 10.3.245.137 104.198.205.71 8080/TCP 54s Note: The type=LoadBalancer service is backed by external cloud providers, which is not covered in this example.",
+          "chunk_sha256": "4a5f3f75321fa3d4150a44ebddedb4c1e804d8649cd65363be1fac5e3227908f",
+          "grade": 1
+        }
+      ],
+      "not_relevant": [
+        "chk_3d4ada3b256a45bf",
+        "chk_6372035110ca3f5b",
+        "chk_e0301fd96a6fa11a",
+        "chk_e8e08bd8c939ee0d"
+      ]
+    },
+    "kubernetes-ko-grounded-v1-042": {
+      "passages": [
+        {
+          "chunk_id": "chk_1ff172d1acc4a968",
+          "document_id": "doc_1860737fbb229980",
+          "document_url": "https://kubernetes.io/docs/reference/config-api/apiserver-config.v1beta1/index.html",
+          "section": "kube-apiserver Configuration (v1beta1)",
+          "quote": "endpoint string | Endpoint of the collector this component will report traces to.",
+          "chunk_sha256": "21dc3bc2b451e85f2405ed7aef1172bff6502cca7615fd826dadbb92ec8a1559",
+          "grade": 1
+        },
+        {
+          "chunk_id": "chk_5382c5328490aebc",
+          "document_id": "doc_797b60a1b31afcef",
+          "document_url": "https://kubernetes.io/docs/reference/config-api/apiserver-config.v1/index.html",
+          "section": "kube-apiserver Configuration (v1)",
+          "quote": "endpoint string | Endpoint of the collector this component will report traces to.",
+          "chunk_sha256": "00f8e31095a3447f8e19a161625da3275f5babedf6b26a4c536e1cc836e3d944",
+          "grade": 1
+        },
+        {
+          "chunk_id": "chk_a3513a9263c80b79",
+          "document_id": "doc_776d3c8f8c132792",
+          "document_url": "https://kubernetes.io/docs/reference/config-api/apiserver-config.v1alpha1/index.html",
+          "section": "kube-apiserver Configuration (v1alpha1)",
+          "quote": "endpoint string | Endpoint of the collector this component will report traces to.",
+          "chunk_sha256": "f895c7236a8cf3b6953a601cc174b9b881d799ff74ff89d5398c0cbf8374587a",
+          "grade": 1
+        }
+      ],
+      "not_relevant": [
+        "chk_707bea9c87602349",
+        "chk_ba87cd9829827ce3"
+      ]
+    },
+    "kubernetes-ko-grounded-v1-043": {
+      "passages": [],
+      "not_relevant": [
+        "chk_49f8011a12884c22",
+        "chk_79a6177aea3b9170",
+        "chk_aad172262ce78d61",
+        "chk_df8b139db19f824f"
+      ]
+    },
+    "kubernetes-ko-grounded-v1-044": {
+      "passages": [
+        {
+          "chunk_id": "chk_0677581bf688f555",
+          "document_id": "doc_e4510cd95163c6c4",
+          "document_url": "https://kubernetes.io/docs/concepts/security/security-checklist/index.html",
+          "section": "Security Checklist",
+          "quote": "Seccomp stands for secure computing mode and has been a feature of the Linux kernel since version 2.6.12.",
+          "chunk_sha256": "9d81f8514a26dc09144a9bafa56e3606015074d31afb14350b0bca1de2a695af",
+          "grade": 1
+        },
+        {
+          "chunk_id": "chk_acb11118e75dabff",
+          "document_id": "doc_cfe044d041568482",
+          "document_url": "https://kubernetes.io/docs/tutorials/security/apparmor/index.html",
+          "section": "Restrict a Container's Access to Resources with AppArmor",
+          "quote": "This profile blocks all file write operations",
+          "chunk_sha256": "2f11e3d1b1ac12529ec918d3d1fe58a13e7903600022b642e50b17eb40f4fe89",
+          "grade": 1
+        },
+        {
+          "chunk_id": "chk_14c0ad4d74999dbb",
+          "document_id": "doc_fde8ff78900098f1",
+          "document_url": "https://kubernetes.io/docs/concepts/security/linux-kernel-security-constraints/index.html",
+          "section": "Linux kernel security constraints for Pods and containers",
+          "quote": "seccomp | Restrict individual kernel calls in the userspace.",
+          "chunk_sha256": "8e86666a513891105c0301b9a35a65b3ec3fa54c9ae1116ea90cc953ada0f71b",
+          "grade": 2
+        }
+      ],
+      "not_relevant": [
+        "chk_37a3ba9f02968ff9",
+        "chk_458ae1808a9a8e32",
+        "chk_82253857a79573d1"
+      ]
+    },
+    "kubernetes-ko-grounded-v1-045": {
+      "passages": [
+        {
+          "chunk_id": "chk_1fdeb863da1792a2",
+          "document_id": "doc_e15e4f981605a453",
+          "document_url": "https://kubernetes.io/docs/concepts/storage/storage-capacity/index.html",
+          "section": "Storage Capacity",
+          "quote": "Storage capacity tracking increases the chance that scheduling works on the first try, but cannot guarantee this because the scheduler has to decide based on potentially out-dated information.",
+          "chunk_sha256": "c48d96fc26972ec61f642ebab0d61eb24b2425ded06189a3ec3ba1c80a0d7609",
+          "grade": 1
+        },
+        {
+          "chunk_id": "chk_8a5aa95bb02cdd50",
+          "document_id": "doc_9a9de6c29c98f145",
+          "document_url": "https://kubernetes.io/docs/concepts/scheduling-eviction/scheduling-framework/index.html",
+          "section": "Scheduling Framework",
+          "quote": "When StorageCapacityScoring is enabled, the VolumeBinding plugin in the kube-scheduler is extended to score Nodes based on the storage capacity on each of them.",
+          "chunk_sha256": "5fbba1489bc96ffe896fd7df16dd6ae8aec57473bca8b7e32c056ee90b255dc4",
+          "grade": 1
+        }
+      ],
+      "not_relevant": [
+        "chk_0fdcca08d8c780c6",
+        "chk_236ca1ddeac683a8",
+        "chk_5dc5b025cccdf411",
+        "chk_68973886831e1cfc",
+        "chk_707bea9c87602349",
+        "chk_73cdb5f5bb49cfe4",
+        "chk_8e08d102983da4ae"
+      ]
+    },
+    "kubernetes-ko-grounded-v1-046": {
+      "passages": [],
+      "not_relevant": [
+        "chk_2f0fa90259a237b7",
+        "chk_488a3f6b544cb694",
+        "chk_4e0aee2098e20f8b",
+        "chk_69bd451611dc2ce7",
+        "chk_7b7fbdadebbe9521",
+        "chk_8e09dd34d0bbaead",
+        "chk_a1c862749c80c13e",
+        "chk_b338b452db8c073a",
+        "chk_b640277366916250"
+      ]
+    },
+    "kubernetes-ko-grounded-v1-047": {
+      "passages": [
+        {
+          "chunk_id": "chk_e3cf1c2da5c6db90",
+          "document_id": "doc_ee6bb62e9f28a813",
+          "document_url": "https://kubernetes.io/docs/reference/config-api/kubeadm-config.v1beta4/index.html",
+          "section": "kubeadm Configuration (v1beta4)",
+          "quote": "extraArgs []Arg | extraArgs is an extra set of flags to pass to the control plane component.",
+          "chunk_sha256": "2667c5ce54f81ce5e8b1d3aaa93fecd4b67fa4c4551edd3d4c96e44dadd4dfd5",
+          "grade": 2
+        },
+        {
+          "chunk_id": "chk_14fa8683ee918b4b",
+          "document_id": "doc_9052442bfb4cfed8",
+          "document_url": "https://kubernetes.io/docs/reference/config-api/kubeadm-config.v1beta3/index.html",
+          "section": "kubeadm Configuration (v1beta3)",
+          "quote": "extraArgs\n:\n\n\n\nbind-address",
+          "chunk_sha256": "12e7c8e8791cd764621756dbb62a38aad410bffae856743caddc2b1a989ba825",
+          "grade": 1
+        }
+      ],
+      "not_relevant": [
+        "chk_d0f03cbc84b4b7d6",
+        "chk_f51ee5dba3c3bd9c"
+      ]
+    },
+    "kubernetes-ko-grounded-v1-048": {
+      "passages": [
+        {
+          "chunk_id": "chk_8ba6e11a4d6f94cc",
+          "document_id": "doc_c37706350fa2bc5b",
+          "document_url": "https://kubernetes.io/docs/tutorials/stateless-application/guestbook/index.html",
+          "section": "Example: Deploying PHP Guestbook application with Redis",
+          "quote": "- Copy the external IP address, and load the page in your browser to view your guestbook.",
+          "chunk_sha256": "6eed7be85ea3e525898fdb7f69b7d17277f1fbf37f61168e4484c8a28389fdf4",
+          "grade": 1
+        },
+        {
+          "chunk_id": "chk_6372035110ca3f5b",
+          "document_id": "doc_345e6396a01b66b1",
+          "document_url": "https://kubernetes.io/docs/concepts/services-networking/service/index.html",
+          "section": "Service",
+          "quote": "Traffic from the external load balancer is directed at the backend Pods.",
+          "chunk_sha256": "4877e3fc52b1b05955212f6f0dcb05cd6be1503169f2f9a3f427ad7862ab4ab1",
+          "grade": 1
+        },
+        {
+          "chunk_id": "chk_53c83738cc1cec3e",
+          "document_id": "doc_e8f1b4f6d4456685",
+          "document_url": "https://kubernetes.io/docs/tasks/access-application-cluster/create-external-load-balancer/index.html",
+          "section": "Create an External Load Balancer",
+          "quote": "When the Service type is set to LoadBalancer, Kubernetes provides functionality equivalent to type equals ClusterIP to pods within the cluster and extends it by programming the (external to Kubernetes) load balancer with entries for the nodes hosting the relevant Kubernetes pods.",
+          "chunk_sha256": "e3c5099307c5131ff71b4837d0968c1e2677113b3733364560a7b404d82c4681",
+          "grade": 1
+        },
+        {
+          "chunk_id": "chk_a1686d66e7835ce3",
+          "document_id": "doc_cca813b90ebbb498",
+          "document_url": "https://kubernetes.io/docs/tutorials/stateless-application/expose-external-ip-address/index.html",
+          "section": "Exposing an External IP Address to Access an Application in a Cluster",
+          "quote": "- Use the external IP address ( LoadBalancer Ingress ) to access the Hello World application: curl http://<external-ip>:<port> where <external-ip> is the external IP address ( LoadBalancer Ingress ) of your Service, and <port> is the value of Port in your Service description.",
+          "chunk_sha256": "a72b950def5bddc381ef6a22362b651de93554dc6f5aeef925257d44ffba33c5",
+          "grade": 1
+        },
+        {
+          "chunk_id": "chk_b2aa04db63e67582",
+          "document_id": "doc_af42a92f6ff982b3",
+          "document_url": "https://kubernetes.io/docs/tutorials/services/connect-applications-service/index.html",
+          "section": "Connecting Applications with Services",
+          "quote": "Change the Type of my-nginx Service from NodePort to LoadBalancer :",
+          "chunk_sha256": "25cbfc0667dfbacca5e024c46366c4e39a59fc1f2e6166c71953ed42d5028f76",
+          "grade": 1
+        },
+        {
+          "chunk_id": "chk_c3e2f009842ed5a6",
+          "document_id": "doc_e8f1b4f6d4456685",
+          "document_url": "https://kubernetes.io/docs/tasks/access-application-cluster/create-external-load-balancer/index.html",
+          "section": "Create an External Load Balancer",
+          "quote": "This provides an externally-accessible IP address that sends traffic to the correct port on your cluster nodes, provided your cluster runs in a supported environment and is configured with the correct cloud load balancer provider package .",
+          "chunk_sha256": "97c799ff84db8dfadaf45ee3326ca186cd56b87ff9cad525d2609f29bc0bd6ba",
+          "grade": 1
+        }
+      ],
+      "not_relevant": [
+        "chk_4646b9813597afe7",
+        "chk_66c3798242433d07",
+        "chk_fe44e99660d94053"
+      ]
+    },
+    "kubernetes-ko-grounded-v1-049": {
+      "passages": [
+        {
+          "chunk_id": "chk_00065d47f408e08b",
+          "document_id": "doc_af42a92f6ff982b3",
+          "document_url": "https://kubernetes.io/docs/tutorials/services/connect-applications-service/index.html",
+          "section": "Connecting Applications with Services",
+          "quote": "Kubernetes offers a DNS cluster addon Service that automatically assigns dns names to other Services.",
+          "chunk_sha256": "9087f7abf5a1627692ab691feb227cc23a197fff2a2a59ca5f7f5651c9fd9a3c",
+          "grade": 1
+        },
+        {
+          "chunk_id": "chk_a960592b5b516fc4",
+          "document_id": "doc_345e6396a01b66b1",
+          "document_url": "https://kubernetes.io/docs/concepts/services-networking/service/index.html",
+          "section": "Service",
+          "quote": "A cluster-aware DNS server, such as CoreDNS, watches the Kubernetes API for new Services and creates a set of DNS records for each one.",
+          "chunk_sha256": "1175fadb98435184f90dcec72116d8ad09d31aa5b87145ee39fe62dc16510b27",
+          "grade": 1
+        }
+      ],
+      "not_relevant": [
+        "chk_1f17c6f22ba95cb7",
+        "chk_4c1d22de35af7eda",
+        "chk_588c3d47094d1610",
+        "chk_6969203d49675860",
+        "chk_a1882b752b72f716",
+        "chk_a42e9bae015e7f03",
+        "chk_b7e041750dbd2c8c",
+        "chk_c89c75d856ff5ebe"
+      ]
+    },
+    "kubernetes-ko-grounded-v1-050": {
+      "passages": [
+        {
+          "chunk_id": "chk_a8d7caca825b544e",
+          "document_id": "doc_9ceeedcbfa4e8446",
+          "document_url": "https://kubernetes.io/docs/reference/kubectl/generated/kubectl_rollout/kubectl_rollout_undo/index.html",
+          "section": "kubectl rollout undo",
+          "quote": "kubectl rollout undo daemonset/abc --to-revision=3",
+          "chunk_sha256": "7ff0c359b144a07b09c056e347356c418bf98354dd0add508a43053b0074b2a7",
+          "grade": 1
+        },
+        {
+          "chunk_id": "chk_939da6a5456c89e4",
+          "document_id": "doc_c2e72096c2190f4a",
+          "document_url": "https://kubernetes.io/docs/reference/kubectl/generated/kubectl_rollout/kubectl_rollout_history/index.html",
+          "section": "kubectl rollout history",
+          "quote": "kubectl rollout history daemonset/abc --revision=3",
+          "chunk_sha256": "14cb84a568d6c458f68afd27c10413a7a7ce0b2c0d1f48e20e3883d3a24a7f6f",
+          "grade": 1
+        }
+      ],
+      "not_relevant": [
+        "chk_181532476584c807",
+        "chk_33ad801d5567eeeb",
+        "chk_8351619d2eb68f7d",
+        "chk_a6476502e7c396f8",
+        "chk_fb9101b3a0e686b2"
+      ]
+    },
+    "kubernetes-ko-grounded-v1-051": {
+      "passages": [
+        {
+          "chunk_id": "chk_ef4a651d88f4b8a4",
+          "document_id": "doc_2a7d6fed0dd6563c",
+          "document_url": "https://kubernetes.io/docs/reference/networking/virtual-ips/index.html",
+          "section": "Virtual IPs and Service Proxies",
+          "quote": "Users can create or delete new ServiceCIDR objects to manage the available IP ranges for Services:",
+          "chunk_sha256": "abff476cd25ce5da74fe7e4803b33ab5d4e0da346064910052d1df77cf4e9d85",
+          "grade": 2
+        },
+        {
+          "chunk_id": "chk_8c0c3cb74cec48d3",
+          "document_id": "doc_ebb3d3c6c749d83f",
+          "document_url": "https://kubernetes.io/docs/tasks/network/reconfigure-default-service-ip-ranges/index.html",
+          "section": "Kubernetes Default ServiceCIDR Reconfiguration",
+          "quote": "- Extending the existing ServiceCIDRs: This can be done dynamically by adding new ServiceCIDR objects without the need for reconfiguring the kube-apiserver.",
+          "chunk_sha256": "5341966c89cdf59f0d7c3b610b261da0cba5a730077db0edecf91e6dc90c3e73",
+          "grade": 2
+        }
+      ],
+      "not_relevant": [
+        "chk_2e11edede9a16862",
+        "chk_4a4cdf13d1bf9f42",
+        "chk_525b0dd323210517",
+        "chk_b320190203d7c192",
+        "chk_e0301fd96a6fa11a"
+      ]
+    },
+    "kubernetes-ko-grounded-v1-052": {
+      "passages": [
+        {
+          "chunk_id": "chk_ea0c884a80794821",
+          "document_id": "doc_d434cd8f16d3c873",
+          "document_url": "https://kubernetes.io/docs/tasks/job/coarse-parallel-processing-work-queue/index.html",
+          "section": "Coarse Parallel Processing Using a Work Queue",
+          "quote": "If your work items only take a few seconds, though, creating a Pod for every work item may add a lot of overhead.",
+          "chunk_sha256": "43cec05c578ad75ff7cd4c9885f1cadf073f1e2dc838f5c83a7d8d7436b312ab",
+          "grade": 1
+        }
+      ],
+      "not_relevant": [
+        "chk_0fdcca08d8c780c6",
+        "chk_2e961f46a60d6706",
+        "chk_58733bb37a23b1fd",
+        "chk_61afd6c0e035c592",
+        "chk_8c5d37af66fb33b0",
+        "chk_945577db3bdce6e4",
+        "chk_9ba8178f71127031",
+        "chk_a4edec2436c7ea1a",
+        "chk_d5ab3abd70b0c08d"
+      ]
+    },
+    "kubernetes-ko-grounded-v1-053": {
+      "passages": [],
+      "not_relevant": [
+        "chk_218e466fc1a9b3a0",
+        "chk_61afd6c0e035c592",
+        "chk_731a321acafab7d4",
+        "chk_7db8266a903f0956",
+        "chk_b9785ecd1a523bb7",
+        "chk_bf85ac5216134784",
+        "chk_c328fb477a5e69d0",
+        "chk_dc64df6e537a2d18",
+        "chk_fd47c542a4420b8f"
+      ]
+    },
+    "kubernetes-ko-grounded-v1-054": {
+      "passages": [],
+      "not_relevant": [
+        "chk_48c3931570ef0b04",
+        "chk_968c50a9a84bf9df",
+        "chk_9ea4f43a755c6f87",
+        "chk_a78e780a53d8b85b",
+        "chk_b5562b63d7dc762a",
+        "chk_bd3e52f5b386949c",
+        "chk_e2bda93a5918db86"
+      ]
+    },
+    "kubernetes-ko-grounded-v1-055": {
+      "passages": [
+        {
+          "chunk_id": "chk_9ac0e8cdf1207a28",
+          "document_id": "doc_137a4cd8dd66050f",
+          "document_url": "https://kubernetes.io/docs/reference/kubernetes-api/policy/pod-disruption-budget-v1/index.html",
+          "section": "PodDisruptionBudget",
+          "quote": "minAvailable | An eviction is allowed if at least \"minAvailable\" pods selected by \"selector\" will still be available after the eviction, i.e.",
+          "chunk_sha256": "9efe7d68a2b2931feda450eb5294dcd29b59974d4fb37a74a2c2a466572ca89a",
+          "grade": 1
+        },
+        {
+          "chunk_id": "chk_dc78843b4fb0be34",
+          "document_id": "doc_779eed38649cbd66",
+          "document_url": "https://kubernetes.io/docs/concepts/scheduling-eviction/api-eviction/index.html",
+          "section": "API-initiated Eviction",
+          "quote": "the eviction is not allowed because there is a misconfiguration, like if multiple PodDisruptionBudgets reference the same Pod",
+          "chunk_sha256": "396f502dc0e820c1ce546f970c90e991027a3dbc1c5c3eb4382f21adbffec493",
+          "grade": 1
+        },
+        {
+          "chunk_id": "chk_54fb73ec87260bae",
+          "document_id": "doc_8cd1b0d44f233d87",
+          "document_url": "https://kubernetes.io/docs/reference/kubectl/generated/kubectl_create/kubectl_create_poddisruptionbudget/index.html",
+          "section": "kubectl create poddisruptionbudget",
+          "quote": "# and require at least one of them being available at any point in time",
+          "chunk_sha256": "157f77d7f1e21a998578b19564f4f712e191651e5158b9e6e2ae0403f65fefcf",
+          "grade": 1
+        }
+      ],
+      "not_relevant": [
+        "chk_1c57b9d2ae5a7a09",
+        "chk_218e466fc1a9b3a0",
+        "chk_28957f3575279e28",
+        "chk_525b0dd323210517",
+        "chk_8be06e9b8df60bbe",
+        "chk_8d77a4cea41a6e7d",
+        "chk_b9785ecd1a523bb7"
+      ]
+    },
+    "kubernetes-ko-grounded-v1-056": {
+      "passages": [
+        {
+          "chunk_id": "chk_6202325ab3a035ec",
+          "document_id": "doc_1971268147953613",
+          "document_url": "https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/index.html",
+          "section": "Taints and Tolerations",
+          "quote": "The toleration you set for that Pod might look like:",
+          "chunk_sha256": "07e89abdf60db9e6d7eb9a57309e84d804da64a3ba341cda18687968ee09e490",
+          "grade": 1
+        },
+        {
+          "chunk_id": "chk_1b8b16181953d498",
+          "document_id": "doc_1971268147953613",
+          "document_url": "https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/index.html",
+          "section": "Taints and Tolerations",
+          "quote": "- NoSchedule: No new Pods will be scheduled on the tainted node unless they have a matching toleration.",
+          "chunk_sha256": "b8f0dcb5543ec2d7175fcb65370cbbe92d485b5e1c36f05353c501d07dc5e6fd",
+          "grade": 2
+        },
+        {
+          "chunk_id": "chk_64f3ebeb52125da1",
+          "document_id": "doc_1971268147953613",
+          "document_url": "https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/index.html",
+          "section": "Taints and Tolerations",
+          "quote": "- Dedicated Nodes : If you want to dedicate a set of nodes for exclusive use by a particular set of users, you can add a taint to those nodes (say, kubectl taint nodes nodename dedicated=groupName:NoSchedule ) and then add a corresponding toleration to their pods (this would be done most easily by writing a custom admission controller ).",
+          "chunk_sha256": "c9ce9c56f61f019837319b0a73a4a7e5394ad375d82088a2feb30f8c32a51d9e",
+          "grade": 2
+        }
+      ],
+      "not_relevant": [
+        "chk_ce4eeb5a90e349c5",
+        "chk_cf9bcdb8a534ea07"
+      ]
+    },
+    "kubernetes-ko-grounded-v1-057": {
+      "passages": [
+        {
+          "chunk_id": "chk_a2aaeaee2376d3a2",
+          "document_id": "doc_4d0027bc9235e380",
+          "document_url": "https://kubernetes.io/docs/tasks/administer-cluster/manage-resources/cpu-constraint-namespace/index.html",
+          "section": "Configure Minimum and Maximum CPU Constraints for a Namespace",
+          "quote": "Because that container did not specify its own CPU request and limit, the control plane applied the default CPU request and limit from the LimitRange for this namespace.",
+          "chunk_sha256": "5a5bd7b5f2de43d6af445c1411b315af27d6cf42183e7427770f19096d3b20ca",
+          "grade": 2
+        },
+        {
+          "chunk_id": "chk_57674aa96f1c76af",
+          "document_id": "doc_c9045c8834f0af20",
+          "document_url": "https://kubernetes.io/docs/concepts/policy/limit-range/index.html",
+          "section": "Limit Ranges",
+          "quote": "- First, the LimitRange admission controller applies default request and limit values for all Pods (and their containers) that do not set compute resource requirements.",
+          "chunk_sha256": "68aef06f78f9249fa22b5dec6b54df7e8bd153b12e1f2cabfd0fa582f88d1dd5",
+          "grade": 2
+        },
+        {
+          "chunk_id": "chk_93bda4a4e8f5176d",
+          "document_id": "doc_c9045c8834f0af20",
+          "document_url": "https://kubernetes.io/docs/concepts/policy/limit-range/index.html",
+          "section": "Limit Ranges",
+          "quote": "- Define default CPU limit and request to 150m and memory default request to 300Mi for Containers started with no cpu and memory requests in their specs.",
+          "chunk_sha256": "eb0fb08ac469b0b32917c50c594375d9b7842f59f650f55273dddab0de3cf8e0",
+          "grade": 1
+        },
+        {
+          "chunk_id": "chk_2685b4f843ca8c12",
+          "document_id": "doc_8bd0e3cd51847a90",
+          "document_url": "https://kubernetes.io/docs/tasks/configure-pod-container/assign-cpu-resource/index.html",
+          "section": "Assign CPU Resources to Containers and Pods",
+          "quote": "- The Container is running in a namespace that has a default CPU limit, and the Container is automatically assigned the default limit.",
+          "chunk_sha256": "99156341246968eb541a26e887bb7db08f0e13f79271c89c831f0a22c62e5e93",
+          "grade": 2
+        },
+        {
+          "chunk_id": "chk_eafb1d3e9e249f11",
+          "document_id": "doc_d501384137af41ed",
+          "document_url": "https://kubernetes.io/docs/tasks/administer-cluster/manage-resources/cpu-default-namespace/index.html",
+          "section": "Configure Default CPU Requests and Limits for a Namespace",
+          "quote": "If any Pod in that namespace that includes a container does not specify its own CPU limit, the control plane applies the default CPU limit to that container, and the Pod can be allowed to run in a namespace that is restricted by a CPU ResourceQuota.",
+          "chunk_sha256": "5f51b84b171d88d63c6e16b59f0184a9d160fc739736f3c9dfe4e4aca2131bf0",
+          "grade": 2
+        }
+      ],
+      "not_relevant": [
+        "chk_d19d9b6527b511d2",
+        "chk_d425b3ee8bf2ce3b",
+        "chk_fe99b1f5beb611b9"
+      ]
+    },
+    "kubernetes-ko-grounded-v1-058": {
+      "passages": [
+        {
+          "chunk_id": "chk_a64ac3795820890e",
+          "document_id": "doc_978e1f926d766d04",
+          "document_url": "https://kubernetes.io/docs/reference/kubernetes-api/networking/ingress-class-v1/index.html",
+          "section": "IngressClass",
+          "quote": "The ingressclass.kubernetes.io/is-default-class annotation can be used to indicate that an IngressClass should be considered default.",
+          "chunk_sha256": "029278b7ddd6a4aeeb6c2a7426aee9f541f9d60836f357c7fcc093601fc22455",
+          "grade": 1
+        }
+      ],
+      "not_relevant": [
+        "chk_6b6005efd8a08c54",
+        "chk_9820c29c196eeb25",
+        "chk_9ba8178f71127031",
+        "chk_a625912bb94e4177",
+        "chk_ad20da9d1db53378",
+        "chk_b8110595294feafd",
+        "chk_da0974af65790549",
+        "chk_f4a627ff01c6b1b8"
+      ]
+    },
+    "kubernetes-ko-grounded-v1-059": {
+      "passages": [
+        {
+          "chunk_id": "chk_ead23d01e55de44c",
+          "document_id": "doc_345e00f86f889885",
+          "document_url": "https://kubernetes.io/docs/concepts/workloads/controllers/replicaset/index.html",
+          "section": "ReplicaSet",
+          "quote": "That is, a ReplicaSet can be auto-scaled by an HPA.",
+          "chunk_sha256": "2cb858ef93d358ca90e07601c04da305b3e00df1a74ab3c8f7a332b93152e0a9",
+          "grade": 1
+        }
+      ],
+      "not_relevant": [
+        "chk_54e9c018cb2767bf",
+        "chk_803bbe4a4c63f238",
+        "chk_aeb06817d40e615d",
+        "chk_edb64eec10f54356"
+      ]
+    },
+    "kubernetes-ko-grounded-v1-060": {
+      "passages": [],
+      "not_relevant": [
+        "chk_05aca3728c166dc2",
+        "chk_143c9a46b871aa54",
+        "chk_22bf81c4c415367c",
+        "chk_dca76a7b9618cf36",
+        "chk_f0cc6c05ee7ef913"
+      ]
+    }
+  }
+}

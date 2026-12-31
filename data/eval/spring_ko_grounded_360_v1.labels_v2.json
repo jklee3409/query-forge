@@ -1,0 +1,1151 @@
+{
+  "schema": "eval-labels-v1",
+  "question_set": "spring_ko_grounded_360_v1",
+  "questions_sha256": "4eae513e9097f563dbf2687da7f90fe06cc240c8bc375275fb6a90abec8da5cc",
+  "version": "v2",
+  "based_on": "v1",
+  "created_at": "2026-12-31T11:57:18+00:00",
+  "judgments": {
+    "spring-ko-grounded-v1-001": {
+      "passages": [
+        {
+          "chunk_id": "chk_73ddbe5641798100",
+          "document_id": "doc_a8ebfedc2813b6b9",
+          "document_url": "https://docs.spring.io/spring-security/reference/servlet/oauth2/authorization-server/core-model-components.html",
+          "section": "Core Model / Components > OAuth2TokenCustomizer",
+          "quote": "An OAuth2TokenCustomizer<JwtEncodingContext> declared with a generic type of JwtEncodingContext ( implements OAuth2TokenContext ) provides the ability to customize the headers and claims of a Jwt .",
+          "chunk_sha256": "e86b458ab024977e15f41e3bc1cf78537b6231156183199dac2df42931fffb16",
+          "grade": 2
+        }
+      ],
+      "not_relevant": [
+        "chk_289b2559001df955",
+        "chk_5188b81a7e683d3d",
+        "chk_650314ad4cc0760f",
+        "chk_88cc37a55da87764",
+        "chk_a70a81ab289445d0",
+        "chk_c9fbe59207d8db13",
+        "chk_fddfe791e287bfd6"
+      ]
+    },
+    "spring-ko-grounded-v1-002": {
+      "passages": [],
+      "not_relevant": [
+        "chk_19d2fa7bfd0da5f9",
+        "chk_3417d1f6e4a09dc9",
+        "chk_5757acd2dbf117a3",
+        "chk_85921d77e98e9423",
+        "chk_989c7d12aa80ab45",
+        "chk_9c0b1df5aedef912",
+        "chk_9ef4b3ba58332503",
+        "chk_cce31123d807df76",
+        "chk_d304727803278c4d"
+      ]
+    },
+    "spring-ko-grounded-v1-003": {
+      "passages": [],
+      "not_relevant": [
+        "chk_4812280316bfbf89",
+        "chk_b5eb0d45d30f930f",
+        "chk_d4fb0388ac52b19a",
+        "chk_edaa256cdc5186bb"
+      ]
+    },
+    "spring-ko-grounded-v1-004": {
+      "passages": [],
+      "not_relevant": [
+        "chk_40cde6a7dbe17b4e",
+        "chk_989c7d12aa80ab45",
+        "chk_9c0b1df5aedef912",
+        "chk_9f7dce501b88b3f5",
+        "chk_b39168f59b33eab4",
+        "chk_b6ae3388a857f017",
+        "chk_f6ac47c50318265e",
+        "chk_f7aa37e78f52b994"
+      ]
+    },
+    "spring-ko-grounded-v1-005": {
+      "passages": [
+        {
+          "chunk_id": "chk_81944488f5ec1e62",
+          "document_id": "doc_d67ddee34dfec31a",
+          "document_url": "https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-config/enable.html",
+          "section": "Enable MVC Configuration",
+          "quote": "| When using Spring Boot, you may want to use @Configuration classes of type WebMvcConfigurer but without @EnableWebMvc to keep Spring Boot MVC customizations.",
+          "chunk_sha256": "27e8a6f6303438a5491285515e437b8ab019868107b39a59b46ab324e1749a58",
+          "grade": 1
+        }
+      ],
+      "not_relevant": [
+        "chk_30a304627c9c7ef5",
+        "chk_61b6461c795106e7",
+        "chk_ec0c8218af4ef431"
+      ]
+    },
+    "spring-ko-grounded-v1-006": {
+      "passages": [
+        {
+          "chunk_id": "chk_42ef8a865eb98871",
+          "document_id": "doc_3e72eeab8bfe3587",
+          "document_url": "https://docs.spring.io/spring-boot/reference/features/task-execution-and-scheduling.html",
+          "section": "Task Execution and Scheduling",
+          "quote": "For Spring MVC and Spring WebFlux, this bean must be of type AsyncTaskExecutor , whereas Spring GraphQL does not enforce this type requirement.",
+          "chunk_sha256": "a8146a5a0730a72ae2fff6a5af29aa313d786a8f7326400b696fb8d45a7c8372",
+          "grade": 1
+        }
+      ],
+      "not_relevant": [
+        "chk_1f70e0d52007499d",
+        "chk_5b758249b6c75767",
+        "chk_63aa092121786bed",
+        "chk_7293cbeb9280ce61",
+        "chk_860a105daceb3a0b",
+        "chk_8be00f41c3d761ce",
+        "chk_b68a161c53031f90",
+        "chk_dd5988f04a6b276e"
+      ]
+    },
+    "spring-ko-grounded-v1-007": {
+      "passages": [
+        {
+          "chunk_id": "chk_02c88bbe703ab0cd",
+          "document_id": "doc_10729e962c6cf5a0",
+          "document_url": "https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-methods/responseentity.html",
+          "section": "ResponseEntity",
+          "quote": "A ResponseEntity<Resource> can be returned for file content, copying the InputStream content of the provided resource to the response OutputStream .",
+          "chunk_sha256": "7bb1db7989ef8900cfe3b54df5aad5adbaecd6eefcd27b554ba5da16ac43d237",
+          "grade": 1
+        }
+      ],
+      "not_relevant": [
+        "chk_548da2ed6f927f84",
+        "chk_6188403fc5369e40",
+        "chk_7cd5663dd861cdd1",
+        "chk_94a3b2cfde7a3fe1",
+        "chk_989c7d12aa80ab45",
+        "chk_9c0b1df5aedef912",
+        "chk_ce096cc005ffa9d8",
+        "chk_e18c5eddb74e2cb2"
+      ]
+    },
+    "spring-ko-grounded-v1-008": {
+      "passages": [],
+      "not_relevant": [
+        "chk_223174f846c708d4",
+        "chk_49570263211a3b1c",
+        "chk_65b24f773ccad173",
+        "chk_86e17d1341327a92",
+        "chk_9064e16a3a72e3b9",
+        "chk_cff3858950c0421b",
+        "chk_e1123d2f67f5825b",
+        "chk_ea22f4f05066f4d4",
+        "chk_ec164eeb4b2addc8"
+      ]
+    },
+    "spring-ko-grounded-v1-009": {
+      "passages": [
+        {
+          "chunk_id": "chk_dc5af9c72bcc4dbf",
+          "document_id": "doc_b9aa01da26e1672a",
+          "document_url": "https://docs.spring.io/spring-security/reference/reactive/oauth2/resource-server/jwt.html",
+          "section": "OAuth 2.0 Resource Server JWT > Configuring Trusted Algorithms > Configuring Authorization > Extracting Authorities Manually",
+          "quote": "jwt.getClaims().getOrDefault(\"mycustomclaim\", Collections.emptyList());",
+          "chunk_sha256": "ce57d8863b1f467544d3941be54b88cd315a2c67f0e2c29b45d5ba8d968fbfbb",
+          "grade": 1
+        }
+      ],
+      "not_relevant": [
+        "chk_247516c7e2e98b05",
+        "chk_3075d0ffb3a71d8f",
+        "chk_6d26268a5a5357df",
+        "chk_babac08f7ed07f02"
+      ]
+    },
+    "spring-ko-grounded-v1-010": {
+      "passages": [
+        {
+          "chunk_id": "chk_75e8c51f9c03dafc",
+          "document_id": "doc_b71dae932ec433fa",
+          "document_url": "https://docs.spring.io/spring-boot/reference/actuator/metrics.html",
+          "section": "Metrics > Customizing Individual Metrics > Per-meter Properties",
+          "quote": "The endpoint is not available by default and must be exposed.",
+          "chunk_sha256": "cd5be9bec2b827e77e0bff102e493311df2302a9546752c45c78a2261265c916",
+          "grade": 1
+        }
+      ],
+      "not_relevant": [
+        "chk_03f5c64cf6402662",
+        "chk_07253c73701bc05a",
+        "chk_70cfdf42662b4412",
+        "chk_8d7919ab385705b8",
+        "chk_cbe5ff4d968d15b9"
+      ]
+    },
+    "spring-ko-grounded-v1-011": {
+      "passages": [],
+      "not_relevant": [
+        "chk_273d4f4e417c1ddf",
+        "chk_2a4a9d0a094d256e",
+        "chk_3417d1f6e4a09dc9",
+        "chk_3a94731d31830c36",
+        "chk_6406a94c8dee4fb6",
+        "chk_716a8db35904f028",
+        "chk_76113f129b732c53",
+        "chk_7b00c8d9a580b77e",
+        "chk_d304727803278c4d"
+      ]
+    },
+    "spring-ko-grounded-v1-012": {
+      "passages": [
+        {
+          "chunk_id": "chk_1113293ba0e3c08d",
+          "document_id": "doc_ec2ecbedff0f9866",
+          "document_url": "https://docs.spring.io/spring-security/reference/features/authentication/password-storage.html",
+          "section": "Password Storage > SCryptPasswordEncoder",
+          "quote": "The BcryptPassword4jPasswordEncoder implementation uses the BCrypt algorithm via the Password4j library to hash passwords.",
+          "chunk_sha256": "65e4664dbd604d66fb566075d7263343e0800b9545a38440c4464390b8dc8607",
+          "grade": 1
+        },
+        {
+          "chunk_id": "chk_73479862379017cc",
+          "document_id": "doc_7d19364819180d1d",
+          "document_url": "https://docs.spring.io/spring-security/reference/features/integrations/cryptography.html",
+          "section": "Spring Security Crypto Module > Key Generators > StringKeyGenerator",
+          "quote": "The BCryptPasswordEncoder implementation uses the widely supported “bcrypt” algorithm to hash the passwords.",
+          "chunk_sha256": "9a5fb51e5dc4c730dc652d89c513a7fe8eb2041e51ddcbb4e2374d064a709ea0",
+          "grade": 1
+        },
+        {
+          "chunk_id": "chk_0b479dbbb003c1d9",
+          "document_id": "doc_ec2ecbedff0f9866",
+          "document_url": "https://docs.spring.io/spring-security/reference/features/authentication/password-storage.html",
+          "section": "Password Storage > Password4j-based Password Encoders > BcryptPassword4jPasswordEncoder",
+          "quote": "PasswordEncoder encoder = new BcryptPassword4jPasswordEncoder(bcryptFn);",
+          "chunk_sha256": "3c53ec6785a93d01bab697c27799a40d4be5fe9b2a37530b0b8b3884790e2465",
+          "grade": 1
+        },
+        {
+          "chunk_id": "chk_28eca23ad2d2dc7b",
+          "document_id": "doc_d201f62e8e7e948b",
+          "document_url": "https://docs.spring.io/spring-security/reference/servlet/authentication/passwords/ldap.html",
+          "section": "LDAP Authentication > Using Password Authentication",
+          "quote": "<b:bean id=\"passwordEncoder\"\n\tclass=\"org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder\" />",
+          "chunk_sha256": "44393277a0de8df9753e85cb9c8d71f81a5cd53113072b582628fb27c6e80da8",
+          "grade": 1
+        }
+      ],
+      "not_relevant": [
+        "chk_0ea1e5e640070686",
+        "chk_7915ecf4cf2e76cc",
+        "chk_9c616d7da1d41b9a"
+      ]
+    },
+    "spring-ko-grounded-v1-013": {
+      "passages": [],
+      "not_relevant": [
+        "chk_10d1d3a5f0091900",
+        "chk_25b69380fdeb09c2",
+        "chk_2c2ce63bf9b03063",
+        "chk_30c8581a4aae6f58",
+        "chk_74b61c8fca9ccb33",
+        "chk_9f7f6144be51be1f",
+        "chk_b4d24749ceee5255",
+        "chk_c8daef7351bb9870",
+        "chk_d5085fd16a4e8476",
+        "chk_d759e4adbcbadcb9"
+      ]
+    },
+    "spring-ko-grounded-v1-014": {
+      "passages": [
+        {
+          "chunk_id": "chk_c8b5386e9a5b5d6c",
+          "document_id": "doc_82543b139fcd4116",
+          "document_url": "https://docs.spring.io/spring-framework/reference/core/beans/classpath-scanning.html",
+          "section": "Classpath Scanning and Managed Components > Automatically Detecting Classes and Registering Bean Definitions > Providing Qualifier Metadata with Annotations",
+          "quote": "@Component\n@Qualifier(\"Action\")",
+          "chunk_sha256": "8d51cf6ddab72217d2daaf0c033278cbffdcdd3c412887a906bd10fd7852ca1d",
+          "grade": 1
+        }
+      ],
+      "not_relevant": [
+        "chk_02e11e40416bcbfb",
+        "chk_166f00b896f1fa4e",
+        "chk_1bf671d491248995",
+        "chk_4a1c1d1001407216",
+        "chk_6767071b0eee1edc",
+        "chk_998b4f69ce7ba21d",
+        "chk_bd2c4af4c3f963cd",
+        "chk_cf65a43809211567"
+      ]
+    },
+    "spring-ko-grounded-v1-015": {
+      "passages": [
+        {
+          "chunk_id": "chk_f45cc54f8f6f2b0a",
+          "document_id": "doc_cf7aa94ede65db58",
+          "document_url": "https://docs.spring.io/spring-framework/reference/core/beans/factory-nature.html",
+          "section": "Customizing the Nature of a Bean > Lifecycle Callbacks > Initialization Callbacks",
+          "quote": "Note that Spring also supports inference of destroy methods, detecting a public close or shutdown method.",
+          "chunk_sha256": "d5905284f4c9d52ed3641d665067af92824df90acea8f94c5e774769818c9f03",
+          "grade": 1
+        }
+      ],
+      "not_relevant": [
+        "chk_05e8abbb615199f3",
+        "chk_2ca0c0c11e62a183",
+        "chk_6dc4d05421bb05be",
+        "chk_8ac089b25eb193ff",
+        "chk_8d116deda8e17180",
+        "chk_a8011968a7336577",
+        "chk_b4859d4d02d12093"
+      ]
+    },
+    "spring-ko-grounded-v1-016": {
+      "passages": [
+        {
+          "chunk_id": "chk_2f69604c0ae7d47e",
+          "document_id": "doc_c65fd4d311ef790e",
+          "document_url": "https://docs.spring.io/spring-framework/reference/testing/testcontext-framework/fixture-di.html",
+          "section": "Dependency Injection of Test Fixtures",
+          "quote": "You can also choose to use @Inject in conjunction with @Named .",
+          "chunk_sha256": "ba6e3c777509eac12fb4d6c55b0b606cbd4a9c0872e1e3d261aa19260aa6f9b1",
+          "grade": 1
+        },
+        {
+          "chunk_id": "chk_a89cdea000ec72b8",
+          "document_id": "doc_9bf445ce157d651d",
+          "document_url": "https://docs.spring.io/spring-framework/reference/core/beans/standard-annotations.html",
+          "section": "Using JSR-330 Standard Annotations > @Named : Standard Equivalent to the @Component Annotation",
+          "quote": "Spring | JSR-330 | JSR-330 restrictions / comments",
+          "chunk_sha256": "bc36135c0d628a1ce44672d92b1f9b8bd7b543653f4814f369256e5a0da2f88b",
+          "grade": 2
+        }
+      ],
+      "not_relevant": [
+        "chk_13f454ebff04db8f",
+        "chk_28d3f4046552997d",
+        "chk_63944ad4f0b99baa",
+        "chk_998b4f69ce7ba21d",
+        "chk_bf3594e3eca94ded",
+        "chk_e59e589c74812b2d",
+        "chk_eb0606c4d72cb166"
+      ]
+    },
+    "spring-ko-grounded-v1-017": {
+      "passages": [],
+      "not_relevant": [
+        "chk_05666397122e5f35",
+        "chk_548da2ed6f927f84",
+        "chk_63aa092121786bed",
+        "chk_989c7d12aa80ab45",
+        "chk_9c0b1df5aedef912"
+      ]
+    },
+    "spring-ko-grounded-v1-018": {
+      "passages": [
+        {
+          "chunk_id": "chk_58f968fe2d1bffda",
+          "document_id": "doc_afe666368bf20ea8",
+          "document_url": "https://docs.spring.io/spring-framework/reference/core/expressions/language-ref/operator-safe-navigation.html",
+          "section": "Safe Navigation Operator > Safe Collection Selection and Projection",
+          "quote": "- null-safe selection: ?.?",
+          "chunk_sha256": "ae35d22de99b9af333cad02c85d06c7395f5bfd54dc5abc7f8dba1fb5174c85c",
+          "grade": 1
+        }
+      ],
+      "not_relevant": [
+        "chk_165948da6595448e",
+        "chk_2e9a17d78c950149",
+        "chk_3756f4cbad86ec62",
+        "chk_43f0ea94a0b15c02",
+        "chk_564bc0ad7db79636",
+        "chk_8693cde50330238c",
+        "chk_87c873efff1666e6",
+        "chk_c59328502ff5cc90",
+        "chk_eeac361bfc3037d6"
+      ]
+    },
+    "spring-ko-grounded-v1-019": {
+      "passages": [
+        {
+          "chunk_id": "chk_54bd9dee025099e5",
+          "document_id": "doc_66fda503156d70db",
+          "document_url": "https://docs.spring.io/spring-framework/reference/data-access/jdbc/embedded-database-support.html",
+          "section": "Embedded Database Support > Testing Data Access Logic with an Embedded Database",
+          "quote": "db = new EmbeddedDatabaseBuilder()\n\t\t\t\t.generateUniqueName(true)",
+          "chunk_sha256": "a65db2b8423de8eb985a454629e33499835be8b883a565d3a8ed0b3f8ada3cb0",
+          "grade": 2
+        },
+        {
+          "chunk_id": "chk_eab86bd3f7f2cdc7",
+          "document_id": "doc_e5da3bce03698080",
+          "document_url": "https://docs.spring.io/spring-security/reference/servlet/authentication/passwords/jdbc.html",
+          "section": "JDBC Authentication > JdbcUserDetailsManager Bean",
+          "quote": "return new EmbeddedDatabaseBuilder()\n\t\t.setType(H2)",
+          "chunk_sha256": "e4496bb370d739fb06d0439d303e5b27f90a0315f3e5a2e67353c7fdad5cd25d",
+          "grade": 2
+        },
+        {
+          "chunk_id": "chk_5ddf8698ae8351e1",
+          "document_id": "doc_8156aa2c2c03c435",
+          "document_url": "https://docs.spring.io/spring-framework/reference/testing/testcontext-framework/ctx-management/env-profiles.html",
+          "section": "Context Configuration with Environment Profiles",
+          "quote": "return new EmbeddedDatabaseBuilder()\n\t\t\t.setType(EmbeddedDatabaseType.HSQL)",
+          "chunk_sha256": "ca410d827e37746eb014795bb8cbc461f6440615ce77118a6c77efa135e35f70",
+          "grade": 2
+        },
+        {
+          "chunk_id": "chk_a756e6ad198745d0",
+          "document_id": "doc_d3b899570bc81d37",
+          "document_url": "https://docs.spring.io/spring-data/jpa/reference/repositories/create-instances.html",
+          "section": "Configuration",
+          "quote": "The preceding configuration class sets up an embedded HSQL database by using the EmbeddedDatabaseBuilder API of spring-jdbc .",
+          "chunk_sha256": "c8d061ed5d97469e7559734164b88700715f5d7246b893e2b26ddbfc08429079",
+          "grade": 1
+        }
+      ],
+      "not_relevant": []
+    },
+    "spring-ko-grounded-v1-020": {
+      "passages": [],
+      "not_relevant": [
+        "chk_0a0dcab270a67137",
+        "chk_40cde6a7dbe17b4e",
+        "chk_6cff4161e06822c0",
+        "chk_989c7d12aa80ab45",
+        "chk_b39168f59b33eab4",
+        "chk_b4f8f9cf36c273bf",
+        "chk_da1b4af471c25535"
+      ]
+    },
+    "spring-ko-grounded-v1-021": {
+      "passages": [],
+      "not_relevant": [
+        "chk_548da2ed6f927f84",
+        "chk_9f7dce501b88b3f5",
+        "chk_b313b3b14e8c1684",
+        "chk_b39168f59b33eab4",
+        "chk_c1bba808bd2e89eb",
+        "chk_cb08ec25b416e95e",
+        "chk_de175f5ee90d1e07"
+      ]
+    },
+    "spring-ko-grounded-v1-022": {
+      "passages": [
+        {
+          "chunk_id": "chk_09deafa35fcab994",
+          "document_id": "doc_8c630c944b191c73",
+          "document_url": "https://docs.spring.io/spring-boot/reference/io/caching.html",
+          "section": "Caching > Supported Cache Providers",
+          "quote": "JCache is bootstrapped through the presence of a CachingProvider on the classpath (that is, a JSR-107 compliant caching library exists on the classpath), and the JCacheCacheManager is provided by the spring-boot-starter-cache starter.",
+          "chunk_sha256": "3ea4ea5f5ab0f0e10215ccea7123eefc6810d943047b33fccc4768ce3cf40e73",
+          "grade": 1
+        },
+        {
+          "chunk_id": "chk_cbb9d0cc6374309b",
+          "document_id": "doc_5993c1d4e92b08e7",
+          "document_url": "https://docs.spring.io/spring-framework/reference/integration/cache/annotations.html",
+          "section": "Declarative Annotation-based Caching > The @Cacheable Annotation > Synchronized Caching",
+          "quote": "The Spring-provided ConcurrentMapCacheManager automatically adapts to that retrieval style, and CaffeineCacheManager natively supports it when its asynchronous cache mode is enabled: set setAsyncCacheMode(true) on your CaffeineCacheManager instance.",
+          "chunk_sha256": "8d4431a84becf25967271f5ba654444f1675118e78cdd445f30606a698762c36",
+          "grade": 1
+        },
+        {
+          "chunk_id": "chk_4470bb89386fb1f6",
+          "document_id": "doc_f04e530afc499233",
+          "document_url": "https://docs.spring.io/spring-framework/reference/integration/cache/store-configuration.html",
+          "section": "Configuring the Cache Storage > GemFire-based Cache",
+          "quote": "Spring’s caching abstraction can also use JSR-107-compliant caches.",
+          "chunk_sha256": "c0015990b13de8a83e947612af5f3b82245be20f2536e0c31f5fcbfbeebe6ea0",
+          "grade": 1
+        }
+      ],
+      "not_relevant": [
+        "chk_2fcf3475728a91c4",
+        "chk_92d049a7c1aa9d9f",
+        "chk_9db9840e32e85541"
+      ]
+    },
+    "spring-ko-grounded-v1-023": {
+      "passages": [],
+      "not_relevant": [
+        "chk_065c9e1825112572",
+        "chk_1a279e89b96a0c00",
+        "chk_2f3720cc26c8d92f",
+        "chk_331aa8c5e8d42729",
+        "chk_6ec6d9b08a2441a8",
+        "chk_73bf1f1db2788d70"
+      ]
+    },
+    "spring-ko-grounded-v1-024": {
+      "passages": [
+        {
+          "chunk_id": "chk_8800269712ab3f74",
+          "document_id": "doc_d8fcf7116b1fda51",
+          "document_url": "https://docs.spring.io/spring-boot/reference/using/devtools.html",
+          "section": "Developer Tools > Automatic Restart",
+          "quote": "If you wish to log all request details (including potentially sensitive information), you can turn on the spring.mvc.log-request-details or spring.http.codecs.log-request-details configuration properties.",
+          "chunk_sha256": "65b95d4eec55839b8f67a19850917858e28176be3e172fae21dd2ff7a0827673",
+          "grade": 1
+        }
+      ],
+      "not_relevant": [
+        "chk_2c608e256edf465d",
+        "chk_9b4f3d5099d234c6",
+        "chk_ba26f734d5953fcd"
+      ]
+    },
+    "spring-ko-grounded-v1-025": {
+      "passages": [],
+      "not_relevant": [
+        "chk_30a304627c9c7ef5",
+        "chk_7e1c1692fd9d863f",
+        "chk_7eb79a25c230da43",
+        "chk_ad189f622b52d533"
+      ]
+    },
+    "spring-ko-grounded-v1-026": {
+      "passages": [],
+      "not_relevant": [
+        "chk_0aad78adb361d3e2",
+        "chk_499cddd565e38622",
+        "chk_94a67da272655d72",
+        "chk_b5ab57d407a69a3a",
+        "chk_f65f1b23c5379127"
+      ]
+    },
+    "spring-ko-grounded-v1-027": {
+      "passages": [],
+      "not_relevant": [
+        "chk_1706a5fc9bd0c6e5",
+        "chk_5ab68bd83f51362f",
+        "chk_9c0b1df5aedef912",
+        "chk_a81af62272f7234d",
+        "chk_af07f7893a564334"
+      ]
+    },
+    "spring-ko-grounded-v1-028": {
+      "passages": [
+        {
+          "chunk_id": "chk_669ab6026413ecc5",
+          "document_id": "doc_fa3e4023af492ca3",
+          "document_url": "https://docs.spring.io/spring-framework/reference/core/validation/beanvalidation.html",
+          "section": "Java Bean Validation",
+          "quote": "@get:NotNull @get:Size(max=64)\n\tprivate val name: String,",
+          "chunk_sha256": "104180104037e5ae3565065d2f2886ec73917b304b4b8f3b89297ab2b8b267e3",
+          "grade": 1
+        }
+      ],
+      "not_relevant": [
+        "chk_0364c9e97b7803c5",
+        "chk_07dc619db9f63d6c",
+        "chk_0a0dcab270a67137",
+        "chk_1fd8cba0e12dad20",
+        "chk_388c039707abf2a0",
+        "chk_8d116deda8e17180",
+        "chk_903f60c8f502f3ac",
+        "chk_c0e1846935b59698",
+        "chk_feaa5af3e1f49c5f"
+      ]
+    },
+    "spring-ko-grounded-v1-029": {
+      "passages": [],
+      "not_relevant": [
+        "chk_6ef56683dcf07c4c",
+        "chk_a8011968a7336577"
+      ]
+    },
+    "spring-ko-grounded-v1-030": {
+      "passages": [
+        {
+          "chunk_id": "chk_2f941d805b88d50f",
+          "document_id": "doc_e84b9008cc33d72e",
+          "document_url": "https://docs.spring.io/spring-security/reference/servlet/authentication/architecture.html",
+          "section": "Servlet Authentication Architecture",
+          "quote": "Object principal = authentication.getPrincipal();",
+          "chunk_sha256": "972d6dd2c451c5dda8337def47e5dafbc84658fabaf9197eeba817173285ab7e",
+          "grade": 1
+        }
+      ],
+      "not_relevant": [
+        "chk_5bb7bb07fe00b990",
+        "chk_6f1470c76ff7472f",
+        "chk_d51d77aa541d4680"
+      ]
+    },
+    "spring-ko-grounded-v1-031": {
+      "passages": [
+        {
+          "chunk_id": "chk_323f373f0d92eeee",
+          "document_id": "doc_97b8c8f0312cf35f",
+          "document_url": "https://docs.spring.io/spring-security/reference/servlet/authentication/passwords/dao-authentication-provider.html",
+          "section": "DaoAuthenticationProvider",
+          "quote": "The ProviderManager is configured to use an AuthenticationProvider of type DaoAuthenticationProvider .",
+          "chunk_sha256": "aa2ad04f462c2bfa9bf2aecba6d6508b4b6fda5b1570d034cbbcaed24cec7027",
+          "grade": 1
+        }
+      ],
+      "not_relevant": [
+        "chk_a5fa81ac0dd24fc9",
+        "chk_a8011968a7336577",
+        "chk_bef6128a07fef85c"
+      ]
+    },
+    "spring-ko-grounded-v1-032": {
+      "passages": [
+        {
+          "chunk_id": "chk_167075c34e417583",
+          "document_id": "doc_3b0b13ec245b080d",
+          "document_url": "https://docs.spring.io/spring-security/reference/whats-new.html",
+          "section": "What’s New in Spring Security 7.0",
+          "quote": "- Added Support for Multi-Factor Authentication",
+          "chunk_sha256": "80532d3444208490b6ecb802da20b41113aa00c6e856f056fa1ae33cdae11770",
+          "grade": 1
+        },
+        {
+          "chunk_id": "chk_b6bfeb25fb3c9cb8",
+          "document_id": "doc_4cc474a634967767",
+          "document_url": "https://docs.spring.io/spring-security/reference/servlet/authentication/mfa.html",
+          "section": "Multi-Factor Authentication > Re-authentication",
+          "quote": "The answer to these questions, as we have already seen, is to use @EnableMultiFactorAuthentication",
+          "chunk_sha256": "64af54858b0d9fc6bd4e111c9f64f1c3d2e0312771cbd239450479db4b2693e5",
+          "grade": 2
+        }
+      ],
+      "not_relevant": [
+        "chk_326290d21681a6e0",
+        "chk_989c7d12aa80ab45",
+        "chk_ae54965129449255",
+        "chk_af843f78737b47da",
+        "chk_e6f9449d531628e0",
+        "chk_f183d2b5e6817bd5",
+        "chk_f3903bc74bc800ec"
+      ]
+    },
+    "spring-ko-grounded-v1-033": {
+      "passages": [
+        {
+          "chunk_id": "chk_66abb1ec0896cf50",
+          "document_id": "doc_e279cb894e7d61bd",
+          "document_url": "https://docs.spring.io/spring-security/reference/servlet/appendix/namespace/authentication-manager.html",
+          "section": "Authentication Services",
+          "quote": "DaoAuthenticationProvider loads user information from a UserDetailsService and compares the username/password combination with the values supplied at login.",
+          "chunk_sha256": "9df0aec2d2f4a4f33ce10f98604c620161d72e5ed34d3157ed428d37d4b4c5d8",
+          "grade": 1
+        },
+        {
+          "chunk_id": "chk_a1b7b80bc0b95878",
+          "document_id": "doc_bc123a0283118219",
+          "document_url": "https://docs.spring.io/spring-security/reference/servlet/authentication/passwords/user-details.html",
+          "section": "UserDetails",
+          "quote": "The DaoAuthenticationProvider validates the UserDetails and then returns an Authentication that has a principal that is the UserDetails returned by the configured UserDetailsService .",
+          "chunk_sha256": "d4ad09f72a784163537a5e2a32c3ce78fba9cfeff9b3df1cafa9d5399b6da850",
+          "grade": 1
+        }
+      ],
+      "not_relevant": [
+        "chk_8d0a956972bfdb11",
+        "chk_a8011968a7336577"
+      ]
+    },
+    "spring-ko-grounded-v1-034": {
+      "passages": [],
+      "not_relevant": [
+        "chk_28eca23ad2d2dc7b",
+        "chk_88d978422b76e1b6",
+        "chk_bb41f056731c63c9",
+        "chk_cb37c32c5d57d5a8"
+      ]
+    },
+    "spring-ko-grounded-v1-035": {
+      "passages": [
+        {
+          "chunk_id": "chk_2c608e256edf465d",
+          "document_id": "doc_595b976e1209fbc4",
+          "document_url": "https://docs.spring.io/spring-security/reference/servlet/appendix/faq.html",
+          "section": "Spring Security FAQ > Common Problems > I have added Spring Security’s <global-method-security> element to my application context, but, if I add security annotations to my Spring MVC controller beans (Struts actions etc.), they do not seem to have an effect. Why not?",
+          "quote": "As a result, any security constraints applied to methods in these web beans are not enforced, since the beans cannot be seen from the DispatcherServlet context.",
+          "chunk_sha256": "f49a20e3ffad76f016de64f1f82c533a7eab728e4bfeb67c87b5d79f2abbfd22",
+          "grade": 1
+        }
+      ],
+      "not_relevant": [
+        "chk_1cb9cfc9980ea11d",
+        "chk_2e55c3b4d272320f",
+        "chk_3f53af9d651c51af",
+        "chk_551fbe93e58d6df5",
+        "chk_6d1836569cb4b7d8",
+        "chk_989c7d12aa80ab45",
+        "chk_9c0b1df5aedef912",
+        "chk_ea22f4f05066f4d4"
+      ]
+    },
+    "spring-ko-grounded-v1-036": {
+      "passages": [],
+      "not_relevant": [
+        "chk_08deac7effb3728d",
+        "chk_162ca1517f6570da",
+        "chk_19f3f6491958a5da",
+        "chk_6b2a9331a9cbdf21",
+        "chk_7eb762bb6dc3bf16",
+        "chk_989c7d12aa80ab45",
+        "chk_9c0b1df5aedef912",
+        "chk_9e62669e7a384b2d",
+        "chk_e6f9449d531628e0"
+      ]
+    },
+    "spring-ko-grounded-v1-037": {
+      "passages": [
+        {
+          "chunk_id": "chk_399db8b990e52464",
+          "document_id": "doc_b9aa01da26e1672a",
+          "document_url": "https://docs.spring.io/spring-security/reference/reactive/oauth2/resource-server/jwt.html",
+          "section": "OAuth 2.0 Resource Server JWT > Configuring Trusted Algorithms > Configuring Validation > Customizing Timestamp Validation",
+          "quote": "Resource Server uses JwtTimestampValidator to verify a token’s validity window, and you can configure it with a clockSkew to alleviate the clock drift problem:",
+          "chunk_sha256": "9f0c8110c5f6e8a695abbcb02030eb062254163d3a507bb1ee65b41e828adcdd",
+          "grade": 2
+        }
+      ],
+      "not_relevant": [
+        "chk_989c7d12aa80ab45",
+        "chk_9fe4d330b8b53446",
+        "chk_e026a1ee78eac68a",
+        "chk_e4ef8edc027e8876"
+      ]
+    },
+    "spring-ko-grounded-v1-038": {
+      "passages": [],
+      "not_relevant": [
+        "chk_162ca1517f6570da",
+        "chk_19d2fa7bfd0da5f9",
+        "chk_2e55c3b4d272320f",
+        "chk_326290d21681a6e0",
+        "chk_989c7d12aa80ab45",
+        "chk_9c0b1df5aedef912",
+        "chk_beefda5ba5971345",
+        "chk_e6f9449d531628e0",
+        "chk_f92a20abcd7e6c04"
+      ]
+    },
+    "spring-ko-grounded-v1-039": {
+      "passages": [
+        {
+          "chunk_id": "chk_edf513e9c974d624",
+          "document_id": "doc_a8ebfedc2813b6b9",
+          "document_url": "https://docs.spring.io/spring-security/reference/servlet/oauth2/authorization-server/core-model-components.html",
+          "section": "Core Model / Components > RegisteredClientRepository",
+          "quote": "10 | postLogoutRedirectUris : The post logout redirect URI(s) that the client may use for logout.",
+          "chunk_sha256": "db487613682c10ed5b8d924500394ced2d4e10b6d5f5aeda122e16a0d8f49bb6",
+          "grade": 1
+        }
+      ],
+      "not_relevant": [
+        "chk_349db234b9b1abd5",
+        "chk_369e7abc4036b21d",
+        "chk_a5dd5f3ffd326e22"
+      ]
+    },
+    "spring-ko-grounded-v1-040": {
+      "passages": [
+        {
+          "chunk_id": "chk_c62d5a2005f2fd13",
+          "document_id": "doc_370b2345cb296191",
+          "document_url": "https://docs.spring.io/spring-security/reference/servlet/saml2/saml-extension-migration.html",
+          "section": "SAML 2.0 Extension Migration",
+          "quote": "Spring Security’s SAML 2.0 Service Provider support is enabled via the Spring Security DSL methods: saml2Login , saml2Logout , and saml2Metadata .",
+          "chunk_sha256": "54d848f3b9bdb952f8691329ef9c52a25b442d2ec11b5d91516606cae49f5bae",
+          "grade": 1
+        }
+      ],
+      "not_relevant": [
+        "chk_21f15844ca8206dc",
+        "chk_4dc117667fddd41b",
+        "chk_529060f1ce16131d",
+        "chk_71b4aa160b9696f3",
+        "chk_d9cb4a2e2858bc1b",
+        "chk_f135a4038fe465fb"
+      ]
+    },
+    "spring-ko-grounded-v1-041": {
+      "passages": [],
+      "not_relevant": [
+        "chk_72a82ec877696c16",
+        "chk_92c611eff604be99",
+        "chk_989c7d12aa80ab45",
+        "chk_a03c0383f893cfab",
+        "chk_f183d2b5e6817bd5"
+      ]
+    },
+    "spring-ko-grounded-v1-042": {
+      "passages": [
+        {
+          "chunk_id": "chk_cbe5ff4d968d15b9",
+          "document_id": "doc_2d79ba0d72492dd5",
+          "document_url": "https://docs.spring.io/spring-boot/reference/actuator/endpoints.html",
+          "section": "Endpoints > Health Information > Health Groups",
+          "quote": "You can also override the show-details and roles properties if required:",
+          "chunk_sha256": "74f440012328928dcfad15d548d3c00797a37d56d8b8bdc683d7343e82af4f80",
+          "grade": 1
+        },
+        {
+          "chunk_id": "chk_8d7919ab385705b8",
+          "document_id": "doc_2d79ba0d72492dd5",
+          "document_url": "https://docs.spring.io/spring-boot/reference/actuator/endpoints.html",
+          "section": "Endpoints > Health Information > Writing Custom HealthIndicators",
+          "quote": "You can also override the show-details and roles properties if required:",
+          "chunk_sha256": "b9bb6476118a271fe5fc0bebe3555b5dd4288bd66414562bbb1d59fb68f2fd8a",
+          "grade": 1
+        }
+      ],
+      "not_relevant": [
+        "chk_05666397122e5f35",
+        "chk_0faade461ad1a66f",
+        "chk_176ab5224f2dfbec",
+        "chk_19d2fa7bfd0da5f9",
+        "chk_9c0b1df5aedef912",
+        "chk_9ef4b3ba58332503",
+        "chk_be0eab42a34ae51b"
+      ]
+    },
+    "spring-ko-grounded-v1-043": {
+      "passages": [
+        {
+          "chunk_id": "chk_d6cf20bcabba3f2f",
+          "document_id": "doc_2d79ba0d72492dd5",
+          "document_url": "https://docs.spring.io/spring-boot/reference/actuator/endpoints.html",
+          "section": "Endpoints > Kubernetes Probes > Application Lifecycle and Probe States",
+          "quote": "Starting | BROKEN | REFUSING_TRAFFIC | Not started | Kubernetes checks the \"liveness\" Probe and restarts the application if it takes too long.",
+          "chunk_sha256": "72883cb9299b6d962205787768b897c9d011faa73db960687ad9571f6a4a9898",
+          "grade": 1
+        },
+        {
+          "chunk_id": "chk_6157e740c4a37505",
+          "document_id": "doc_0f3cdd2d5b76a6d5",
+          "document_url": "https://docs.spring.io/spring-boot/reference/features/spring-application.html",
+          "section": "SpringApplication > Application Availability",
+          "quote": "If you are using Spring Boot’s “actuator” support then these states are exposed as health endpoint groups.",
+          "chunk_sha256": "c927ceb99ad7903e136c5b78fe6e7e72e3ffb7f6cd0ec84d4bec1ea17b513c21",
+          "grade": 2
+        },
+        {
+          "chunk_id": "chk_70cfdf42662b4412",
+          "document_id": "doc_2d79ba0d72492dd5",
+          "document_url": "https://docs.spring.io/spring-boot/reference/actuator/endpoints.html",
+          "section": "Endpoints > Kubernetes Probes",
+          "quote": "This would make the liveness group available at /livez and the readiness group available at /readyz on the main server port.",
+          "chunk_sha256": "0c7922ae5c59cff8af89ee9bc1d98b9be85e2904cb5b43c5ccaff31b6b581ba8",
+          "grade": 2
+        },
+        {
+          "chunk_id": "chk_371a4e7bda278dcb",
+          "document_id": "doc_0f3cdd2d5b76a6d5",
+          "document_url": "https://docs.spring.io/spring-boot/reference/features/spring-application.html",
+          "section": "SpringApplication > Application Events and Listeners",
+          "quote": "- An AvailabilityChangeEvent is sent right after with LivenessState.CORRECT to indicate that the application is considered as live.",
+          "chunk_sha256": "bcd45f3aa40c5c147c1b69f9fb2f47aee9fb6cde556790d870f9f07ce31e5786",
+          "grade": 1
+        }
+      ],
+      "not_relevant": [
+        "chk_273d4f4e417c1ddf",
+        "chk_94becb0b2ec5956e",
+        "chk_989c7d12aa80ab45"
+      ]
+    },
+    "spring-ko-grounded-v1-044": {
+      "passages": [
+        {
+          "chunk_id": "chk_30ab00d5f2a3858f",
+          "document_id": "doc_b71dae932ec433fa",
+          "document_url": "https://docs.spring.io/spring-boot/reference/actuator/metrics.html",
+          "section": "Metrics > Supported Monitoring Systems > Simple",
+          "quote": "To enable Prometheus Pushgateway support, add the following dependency to your project:",
+          "chunk_sha256": "b8e1162812a905c1ce5c6baca0c799a865ba39cfe8785eb3cdad0f40fcf01db8",
+          "grade": 1
+        },
+        {
+          "chunk_id": "chk_369b87e08f9d0979",
+          "document_id": "doc_b71dae932ec433fa",
+          "document_url": "https://docs.spring.io/spring-boot/reference/actuator/metrics.html",
+          "section": "Metrics > Supported Monitoring Systems > AppOptics",
+          "quote": "By default, the AppOptics registry periodically pushes metrics to api.appoptics.com/v1/measurements .",
+          "chunk_sha256": "0b7fb86280ca64c604cbd270a4ea8368be45a1e5d7fc13efa45f9d4a698514b8",
+          "grade": 1
+        }
+      ],
+      "not_relevant": [
+        "chk_49c191a1909657fe",
+        "chk_a264c714e346683f",
+        "chk_b9f6e8f24c949e82",
+        "chk_c44e3c0a38982d7b",
+        "chk_f7e7a11febc43337"
+      ]
+    },
+    "spring-ko-grounded-v1-045": {
+      "passages": [],
+      "not_relevant": [
+        "chk_2e55c3b4d272320f",
+        "chk_3f53af9d651c51af",
+        "chk_7279e6a71c25f02a",
+        "chk_989c7d12aa80ab45",
+        "chk_9c0b1df5aedef912"
+      ]
+    },
+    "spring-ko-grounded-v1-046": {
+      "passages": [
+        {
+          "chunk_id": "chk_24aa3a6b70151c7f",
+          "document_id": "doc_9945c6277bafde43",
+          "document_url": "https://docs.spring.io/spring-boot/reference/web/reactive.html",
+          "section": "Reactive Web Applications > The “Spring WebFlux Framework” > Static Content",
+          "quote": "By default, Spring Boot serves static content from a directory called /static (or /public or /resources or /META-INF/resources ) in the classpath.",
+          "chunk_sha256": "28f8ea3773173de567cd171c9a6e5d2b8287a5646daa07d352abd70128acbd43",
+          "grade": 2
+        }
+      ],
+      "not_relevant": [
+        "chk_0a328bc1f33f0b65",
+        "chk_1a5e06c413594f2b",
+        "chk_34a26cd9167b1e9a",
+        "chk_499cddd565e38622",
+        "chk_b61a2334b4fb86b1",
+        "chk_b968e6302829522a",
+        "chk_e10692e979546ac6",
+        "chk_e19e11b9a69fb623",
+        "chk_e38cac27f2294732"
+      ]
+    },
+    "spring-ko-grounded-v1-047": {
+      "passages": [],
+      "not_relevant": [
+        "chk_272f8a9a7277b909",
+        "chk_3a94731d31830c36",
+        "chk_547045e7d2c6f935",
+        "chk_54b3892c41e23652",
+        "chk_5d8f59eeeecae065",
+        "chk_967e5943cd22165d",
+        "chk_99c6c9b88d4acf0e",
+        "chk_bb354ae3c74466e6",
+        "chk_d3e0e532b0d4df48"
+      ]
+    },
+    "spring-ko-grounded-v1-048": {
+      "passages": [],
+      "not_relevant": [
+        "chk_48fd7d8eeac82150",
+        "chk_4a523fa21f5595e7",
+        "chk_54b3892c41e23652",
+        "chk_551fbe93e58d6df5",
+        "chk_5a343930a53e4a72",
+        "chk_989c7d12aa80ab45",
+        "chk_9ef4b3ba58332503",
+        "chk_e2099393bd2fa61a",
+        "chk_f627f23ffcfbde60"
+      ]
+    },
+    "spring-ko-grounded-v1-049": {
+      "passages": [
+        {
+          "chunk_id": "chk_cd5391e9d39c8e76",
+          "document_id": "doc_d200d50415217218",
+          "document_url": "https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-config/conversion.html",
+          "section": "Type Conversion",
+          "quote": "registrar.setUseIsoFormat(true);",
+          "chunk_sha256": "4878a2acec1782728bae8c6e2f37afda4e789ccec2de2defecb59cdfdeff89bd",
+          "grade": 2
+        },
+        {
+          "chunk_id": "chk_c8c462ae57afbe44",
+          "document_id": "doc_48f2b3cfed2cbbe0",
+          "document_url": "https://docs.spring.io/spring-framework/reference/core/validation/format.html",
+          "section": "Spring Field Formatting > The FormatterRegistry SPI",
+          "quote": "A FormatterRegistrar is useful when registering multiple related converters and formatters for a given formatting category, such as date formatting.",
+          "chunk_sha256": "162f8c7474113c8acf962e7c52be6cd57bd70bd8d6b39e5bc44d683d20e60b3a",
+          "grade": 1
+        }
+      ],
+      "not_relevant": [
+        "chk_2251e6834820cb5f",
+        "chk_5ef3bae28cd6e7ee",
+        "chk_989c7d12aa80ab45",
+        "chk_ac104f8441db2de2",
+        "chk_d17cca038e212cca"
+      ]
+    },
+    "spring-ko-grounded-v1-050": {
+      "passages": [],
+      "not_relevant": [
+        "chk_0a328bc1f33f0b65",
+        "chk_19d2fa7bfd0da5f9",
+        "chk_24aa3a6b70151c7f",
+        "chk_3ca1d593e7304cff",
+        "chk_499cddd565e38622",
+        "chk_6c55b53950f094b5",
+        "chk_989c7d12aa80ab45",
+        "chk_9c0b1df5aedef912",
+        "chk_cad6574ab62f34c9",
+        "chk_e6f9449d531628e0"
+      ]
+    },
+    "spring-ko-grounded-v1-051": {
+      "passages": [],
+      "not_relevant": [
+        "chk_6f1470c76ff7472f",
+        "chk_a9a2004cae0aba8b",
+        "chk_af843f78737b47da",
+        "chk_b68a161c53031f90",
+        "chk_bef6128a07fef85c",
+        "chk_f3903bc74bc800ec"
+      ]
+    },
+    "spring-ko-grounded-v1-052": {
+      "passages": [],
+      "not_relevant": [
+        "chk_548da2ed6f927f84",
+        "chk_98ff3ec248297be5",
+        "chk_9b4f3d5099d234c6",
+        "chk_ea04558ebef03d9f"
+      ]
+    },
+    "spring-ko-grounded-v1-053": {
+      "passages": [
+        {
+          "chunk_id": "chk_54e08596b1904c96",
+          "document_id": "doc_330cbf0a21efe313",
+          "document_url": "https://docs.spring.io/spring-framework/reference/core/beans/annotation-config/autowired-qualifiers.html",
+          "section": "Fine-tuning Annotation-based Autowiring with Qualifiers",
+          "quote": "If there is no other resolution indicator (such as a qualifier, a primary marker, or a fallback marker), for a non-unique dependency situation, Spring matches the injection point name (that is, the field name or parameter name) against the target bean names and chooses the same-named candidate, if any (either by bean name or by associated alias).",
+          "chunk_sha256": "e7318e0fd8e3b3016a79db1f5c9968ec195f29aab340fdf34077ebe96824bb78",
+          "grade": 1
+        }
+      ],
+      "not_relevant": [
+        "chk_998b4f69ce7ba21d",
+        "chk_b27384545d822fc4",
+        "chk_c8b5386e9a5b5d6c"
+      ]
+    },
+    "spring-ko-grounded-v1-054": {
+      "passages": [],
+      "not_relevant": [
+        "chk_6f553e44c69f3607",
+        "chk_72900d1578edf3f4",
+        "chk_7eb79a25c230da43",
+        "chk_8239d8f21e9bfbbb",
+        "chk_830c0397357c01dd",
+        "chk_989c7d12aa80ab45",
+        "chk_b109bf8ba4d7810b",
+        "chk_badc212d23f0e407",
+        "chk_e16cb864c6a0d922",
+        "chk_e86f36d7a9e43b13"
+      ]
+    },
+    "spring-ko-grounded-v1-055": {
+      "passages": [
+        {
+          "chunk_id": "chk_12a0b66a79d44e87",
+          "document_id": "doc_0f3cdd2d5b76a6d5",
+          "document_url": "https://docs.spring.io/spring-boot/reference/features/spring-application.html",
+          "section": "SpringApplication > Customizing the Banner",
+          "quote": "To use the application.* properties, launch your application as a packed jar using java -jar or as an unpacked jar using java org.springframework.boot.loader.launch.JarLauncher .",
+          "chunk_sha256": "0b09f77cade34c19e1a763f6259248430cfdd4d135cea78296719c26fcee87b5",
+          "grade": 1
+        },
+        {
+          "chunk_id": "chk_98ff3ec248297be5",
+          "document_id": "doc_a98a5e8286ae78d8",
+          "document_url": "https://docs.spring.io/spring-boot/reference/packaging/efficient.html",
+          "section": "Efficient Deployments > Unpacking the Executable jar",
+          "quote": "And then in production, you can run the extracted jar:",
+          "chunk_sha256": "ad1c3fbbfa90f67b3d1e0ce8dfa62e17536afb50f0ca94d2b3d6f698f1cb9f5e",
+          "grade": 1
+        },
+        {
+          "chunk_id": "chk_326290d21681a6e0",
+          "document_id": "doc_1c47822d14e599da",
+          "document_url": "https://docs.spring.io/spring-security/reference/servlet/getting-started.html",
+          "section": "Hello Spring Security",
+          "quote": "$ java -jar target/myapplication-0.0.1.jar",
+          "chunk_sha256": "e56ac7f4ac963556046e9fb25f3c0d29370d7c1a73bfa26ff8a88e13da8499c8",
+          "grade": 1
+        }
+      ],
+      "not_relevant": [
+        "chk_93b33caea11cd638",
+        "chk_989c7d12aa80ab45",
+        "chk_9c0b1df5aedef912",
+        "chk_a13fccd425686ecd",
+        "chk_e2d9b7dd2f144c53",
+        "chk_eaffb579311ba6fa"
+      ]
+    },
+    "spring-ko-grounded-v1-056": {
+      "passages": [
+        {
+          "chunk_id": "chk_ce096cc005ffa9d8",
+          "document_id": "doc_9863ff2252130147",
+          "document_url": "https://docs.spring.io/spring-framework/reference/web/webflux/controller/ann-methods/responseentity.html",
+          "section": "ResponseEntity",
+          "quote": "Use Mono if the body consists of 0..1 values or Flux if it can produce multiple values.",
+          "chunk_sha256": "38794e766992b2786b279f271e4bba157a9e93617c79b51eb9c3cf8056d684b9",
+          "grade": 2
+        }
+      ],
+      "not_relevant": [
+        "chk_0815ad6231dc49a9",
+        "chk_81abe20a3db64e27",
+        "chk_82099c312a656085",
+        "chk_952c005409fc357f",
+        "chk_ad189f622b52d533",
+        "chk_e47e453e68ff72f4",
+        "chk_ffbde8d6e2509de3"
+      ]
+    },
+    "spring-ko-grounded-v1-057": {
+      "passages": [],
+      "not_relevant": [
+        "chk_1e282e6be6dc3cb3",
+        "chk_6d26268a5a5357df",
+        "chk_dc5af9c72bcc4dbf",
+        "chk_e1bc15429dabbdea",
+        "chk_f183d2b5e6817bd5",
+        "chk_f2ed7d20b9e95761",
+        "chk_feb38da84ed89645"
+      ]
+    },
+    "spring-ko-grounded-v1-058": {
+      "passages": [],
+      "not_relevant": [
+        "chk_2b852087d86dc744",
+        "chk_92f6b3d90331e802",
+        "chk_a6ad8f6632521f8e",
+        "chk_db96f0279044a18e",
+        "chk_e2ba8661d2f33733"
+      ]
+    },
+    "spring-ko-grounded-v1-059": {
+      "passages": [],
+      "not_relevant": [
+        "chk_c276ae38e09faece",
+        "chk_cd2fe5854b924b96",
+        "chk_f0b968efa68a167a",
+        "chk_f96a2db0df769794"
+      ]
+    },
+    "spring-ko-grounded-v1-060": {
+      "passages": [],
+      "not_relevant": [
+        "chk_05666397122e5f35",
+        "chk_0faade461ad1a66f",
+        "chk_25b69380fdeb09c2",
+        "chk_29c91f4432d36eff",
+        "chk_2c3389f356a04fc2",
+        "chk_57bb8bf9b1139a47",
+        "chk_84f5d68cf32de9b6",
+        "chk_8d116deda8e17180",
+        "chk_dbcdf33607136571",
+        "chk_dcab35b045b13fab"
+      ]
+    }
+  }
+}

@@ -75,6 +75,7 @@ data/eval/*
 !data/eval/progress.md
 !data/eval/*_ko_grounded_360_v1.jsonl
 !data/eval/*_ko_grounded_360_v1.manifest.json
+!data/eval/*_ko_grounded_360_v1.labels_v*.json
 !data/eval/*_ko_no_answer_20_v1.jsonl
 data/reports/*
 !data/reports/.gitkeep
