@@ -11,6 +11,7 @@ from datasets.import_eval_jsonl import run_eval_jsonl_import
 from datasets.register_question_set import register_question_set
 from eval.answer_eval import run_answer_eval_from_env
 from eval.condition_comparison import run_condition_comparison
+from eval.label_pool import export_unjudged, merge_label_file
 from eval.retrieval_context import RetrievalContextError
 from eval.retrieval_eval import run_retrieval_eval_from_env
 from gating.quality_gating import run_quality_gating_from_env
@@ -45,6 +46,8 @@ COMMANDS = (
     "import-eval-jsonl",
     "register-question-set",
     "compare-conditions",
+    "export-unjudged",
+    "merge-labels",
     "eval-retrieval",
     "eval-answer",
 )
@@ -218,6 +221,30 @@ def build_parser() -> argparse.ArgumentParser:
     compare.add_argument("--labels", nargs="*", default=[], help="label files that add answers found later")
     compare.add_argument("--output-dir", default="data/reports")
     compare.add_argument("--log-level", default="INFO")
+
+    export = subparsers.add_parser(
+        "export-unjudged", help="write the high-ranked chunks nobody judged, without naming the condition that found them")
+    export.add_argument("--manifest", required=True)
+    export.add_argument("--rankings", nargs="+", required=True)
+    export.add_argument("--labels", default=None, help="the label version to extend; omit for the frozen labels")
+    export.add_argument("--output", required=True)
+    export.add_argument("--depth", type=int, default=5)
+    export.add_argument("--seed", type=int, default=20261231)
+    export.add_argument("--database-url", default=None)
+    export.add_argument("--db-host", default="localhost")
+    export.add_argument("--db-port", type=int, default=5432)
+    export.add_argument("--db-name", default="query_forge")
+    export.add_argument("--db-user", default="query_forge")
+    export.add_argument("--db-password", default="query_forge")
+    export.add_argument("--log-level", default="INFO")
+
+    merge = subparsers.add_parser("merge-labels", help="turn a graded export into a new label version")
+    merge.add_argument("--manifest", required=True)
+    merge.add_argument("--labels", default=None, help="the label version that was exported; omit for the frozen labels")
+    merge.add_argument("--judgments", required=True)
+    merge.add_argument("--version", required=True)
+    merge.add_argument("--output", required=True)
+    merge.add_argument("--log-level", default="INFO")
 
     return parser
 
@@ -395,6 +422,33 @@ def main() -> int:
             rankings_paths=[Path(path) for path in args.rankings],
             labels_paths=[Path(path) for path in args.labels],
             output_dir=Path(args.output_dir),
+        )
+        print(json.dumps(summary, ensure_ascii=False, indent=2))
+        return 0
+
+    if args.command == "export-unjudged":
+        summary = export_unjudged(
+            manifest_path=Path(args.manifest),
+            rankings_paths=[Path(path) for path in args.rankings],
+            labels_path=Path(args.labels) if args.labels else None,
+            output_path=Path(args.output),
+            depth=args.depth,
+            seed=args.seed,
+            database={
+                "database_url": args.database_url, "host": args.db_host, "port": args.db_port,
+                "database": args.db_name, "user": args.db_user, "password": args.db_password,
+            },
+        )
+        print(json.dumps(summary, ensure_ascii=False, indent=2))
+        return 0
+
+    if args.command == "merge-labels":
+        summary = merge_label_file(
+            manifest_path=Path(args.manifest),
+            labels_path=Path(args.labels) if args.labels else None,
+            judgments_path=Path(args.judgments),
+            version=args.version,
+            output_path=Path(args.output),
         )
         print(json.dumps(summary, ensure_ascii=False, indent=2))
         return 0
