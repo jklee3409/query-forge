@@ -13,9 +13,21 @@
 | PostgreSQL | `postgresql_kr_short_user_test_80.jsonl`, `postgresql_en_short_user_test_80.jsonl`, `postgresql_kr_anchor_translated_short_user_test_80.jsonl`, `postgresql_kr_rewrite_challenge_80.jsonl`, `postgresql_en_rewrite_challenge_80.jsonl` |
 | Kubernetes | `kubernetes_kr_short_user_test_80.jsonl`, `kubernetes_en_short_user_test_80.jsonl`, `kubernetes_kr_rewrite_challenge_80.jsonl`, `kubernetes_en_rewrite_challenge_80.jsonl` |
 
+## 근거 구절을 표시한 360문항 (`*_ko_grounded_360_v1`)
+
+LLM으로 작성하고 검증한 문항이며, 사람이 쓴 문항은 없습니다. 검증도 같은 방식으로 했으므로 사람의 판정과 얼마나 맞는지는 아직 재지 않았습니다. 연습용(`split=dev`) 60문항으로 설정을 정하고, 시험용(`split=test`) 300문항은 마지막 비교에만 씁니다. 같은 문서를 근거로 쓰는 문항은 한쪽에만 들어갑니다.
+
+- 질문은 문서 제목과 경로만 보고 고른 주제 240개, 공개 개발자 질문의 상황 120개에서 시작했습니다. 공개 질문은 문장을 옮기지 않고 상황만 가져왔으며, 주소와 라이선스를 `metadata.origin_url`, `metadata.origin_license`에 남겼습니다.
+- 질문을 먼저 쓰고 본문에서 답을 찾았습니다. 합성 질의, 메모리, 검색기 결과는 보지 않았습니다. 답이 없는 질문은 고치지 않고 버렸습니다.
+- `metadata.relevance`에 원문 구절, 청크 ID, 본문 SHA-256, 등급을 담았습니다. 그 구절만으로 답이 되면 2, 일부만 답하면 1입니다. `expected_chunk_ids`에는 등급이 가장 높은 청크만 들어갑니다.
+- 특정 생성 전략을 겨냥하지 않으므로 `target_method`는 `A/B/C/D/E`입니다. `difficulty`는 정하지 않아 `unrated`입니다.
+- 파일의 SHA-256, 기준 코퍼스의 해시, 메모리 질의나 기존 평가 문항과 거의 같은 문항의 번호는 `*.manifest.json`에 있습니다. 파일을 고치면 버전을 올립니다.
+
+`*_ko_no_answer_20_v1.jsonl`은 문서에 답이 없는 질문 20개입니다. 답할 수 없다고 말하는지를 보는 데만 쓰고, 검색 점수에는 넣지 않습니다. 근거가 없으므로 `eval_samples`에 등록하지 않습니다.
+
 ## Schema 원칙
 
-각 row는 answerable해야 하고, `expected_doc_ids`와 `expected_chunk_ids`는 현재 또는 대상 corpus snapshot에서 실제 근거를 가리켜야 합니다. Korean query dataset은 `query_language=ko`와 `user_query_ko`를 사용하고, English query dataset은 `query_language=en`과 `user_query_en`을 사용합니다. A/B/C/D/G는 Korean 또는 code-mixed query 조건이고, E/F는 English query 조건입니다.
+`*_ko_no_answer_20_v1.jsonl`을 뺀 각 row는 answerable해야 하고, `expected_doc_ids`와 `expected_chunk_ids`는 현재 또는 대상 corpus snapshot에서 실제 근거를 가리켜야 합니다. Korean query dataset은 `query_language=ko`와 `user_query_ko`를 사용하고, English query dataset은 `query_language=en`과 `user_query_en`을 사용합니다. A/B/C/D/G는 Korean 또는 code-mixed query 조건이고, E/F는 English query 조건입니다.
 
 Method-compressed Spring stress dataset은 A/B/C/D/E별 accepted synthetic query를 압축해 만든 비교용 dataset입니다. Python KR KO/EN pair는 같은 근거 chunk에서 G/F를 비교할 수 있게 분리되어 있습니다. Rewrite challenge 계열은 영어/API anchor가 제거되거나 번역된 사용자 질의 표면을 사용해 selective rewrite와 anchor recovery를 강하게 검증합니다.
 

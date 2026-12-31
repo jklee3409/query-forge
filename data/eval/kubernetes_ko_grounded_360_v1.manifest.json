@@ -1,0 +1,30 @@
+{
+  "version": "v1",
+  "frozen_on": "2026-12-31",
+  "files": {
+    "kubernetes_ko_grounded_360_v1.jsonl": {
+      "sha256": "3b83f8c079428f3f2b8fdd4f30edb4c5154c3dcde36354f758aca34b590d9ba7",
+      "rows": 360
+    },
+    "kubernetes_ko_no_answer_20_v1.jsonl": {
+      "sha256": "6a763c07d811152bbbdbcf5af80afc7eca97dc57a84863cf91f4ed19a746e6e2",
+      "rows": 20
+    }
+  },
+  "corpus": {
+    "domain": "kubernetes",
+    "active_chunks": 3013,
+    "sha256": "8b4b7f2b200613b2b530460fc618905e18504a8106cef4a8ecbdd8e953c23c6f",
+    "hash_input": "chunk_id와 본문 SHA-256을 chunk_id 순으로 이어 붙인 값"
+  },
+  "near_duplicates_of_memory": {
+    "rule": "글자 3개 묶음의 자카드 유사도 0.6 이상",
+    "memory_queries": 573,
+    "sample_ids": []
+  },
+  "near_duplicates_of_existing_eval_sets": {
+    "rule": "같은 규칙",
+    "questions": 1119,
+    "sample_ids": []
+  }
+}

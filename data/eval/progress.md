@@ -3,6 +3,11 @@
 ## Overview
 Evaluation dataset artifact changes for `data/eval/`.
 
+## [2026-12-31] Kubernetes 한국어 평가 문항 360개 추가
+
+- 연습용 60개와 시험용 300개, 문서에 답이 없는 질문 20개를 새로 만들었다. 문항마다 근거 구절을 원문 그대로 적고 두 등급으로 나눴다. LLM으로 작성하고 검증했으며 사람이 쓴 문항은 없다.
+- 검증: 구절 812개의 원문 일치와 해시, 질문과 구절만 놓고 다시 풀기, 비율, 문서별 3문항 이하, 연습용과 시험용의 문서 겹침 0. 메모리 질의나 기존 평가 문항과 거의 같은 문항은 0개다. DB에는 등록하지 않았다.
+
 ## [2026-06-01] Session Summary (Spring KR Rewrite Challenge C-Trusted Calibration)
 - What was done: Updated `spring_kr_rewrite_challenge_80.jsonl` with C trusted-memory-aware calibrated query surfaces.
 - Key decisions: Preserved all expected doc/chunk IDs and answer key points while targeting raw hit@5 `36/80`; selected variants are mostly `current`, with targeted `memory_c_ko_anchorless` and `current_glossary_c` rows.

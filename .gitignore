@@ -94,6 +94,9 @@ data/eval/*
 !data/eval/spring_method_c_compressed_eval_80_ko.jsonl
 !data/eval/spring_method_d_compressed_eval_80_ko.jsonl
 !data/eval/spring_method_e_compressed_eval_80_en.jsonl
+!data/eval/*_ko_grounded_360_v1.jsonl
+!data/eval/*_ko_grounded_360_v1.manifest.json
+!data/eval/*_ko_no_answer_20_v1.jsonl
 data/reports/*
 !data/reports/.gitkeep
 !data/reports/README.md

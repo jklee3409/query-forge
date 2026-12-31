@@ -1,5 +1,9 @@
 # progress.md
 
+## [2026-12-31] 한국어 평가 문항을 새로 작성 (Kubernetes)
+
+- 문서에서 질문을 뽑지 않고 질문을 먼저 쓴 뒤 답을 찾는 방식으로 360문항을 만들어 버전과 해시로 고정했다. 연습용으로만 설정을 정하고 시험용은 마지막 비교에 쓴다. [평가 데이터 설명](data/eval/README.md), [기록](data/eval/progress.md)
+
 ## [2026-12-31] 평가 행마다 자기 조건으로 실행
 
 - 평가 결과의 각 행이 이름대로 실행됐는지 Java가 돌려준 조건으로 확인하고 기록한다. 메모리 없는 재작성을 비교 조건으로 추가했다. 등록된 평가 문항은 따로 요청할 때만 바뀐다. [평가 API](docs/api/rag_api.md), [backend 기록](backend/progress.md), [pipeline 기록](pipeline/progress.md)

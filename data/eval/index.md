@@ -24,6 +24,9 @@
 - `postgresql_en_short_user_test_80.jsonl`: PostgreSQL English companion short-user 80 items paired to `postgresql_kr_short_user_test_80.jsonl`
 - `kubernetes_kr_short_user_test_80.jsonl`: Kubernetes 도메인 영어 기술문서 청크 기반 한국어 anchor-translated short-user 80문항
 - `kubernetes_en_short_user_test_80.jsonl`: Kubernetes English companion short-user 80 items paired to `kubernetes_kr_short_user_test_80.jsonl`
+- `kubernetes_ko_grounded_360_v1.jsonl`: Kubernetes 한국어 질문 360문항(연습용 60, 시험용 300). 원문 구절과 등급 포함
+- `kubernetes_ko_grounded_360_v1.manifest.json`: 위 파일의 해시, 기준 코퍼스 해시, 비슷한 문항 표시
+- `kubernetes_ko_no_answer_20_v1.jsonl`: Kubernetes 문서에 답이 없는 질문 20문항. 검색 점수에는 쓰지 않음
 - `spring_method_a_compressed_eval_80_ko.jsonl`: Method A compressed Spring stress eval 80문항
 - `spring_method_b_compressed_eval_80_ko.jsonl`: Method B compressed Spring stress eval 80문항
 - `spring_method_c_compressed_eval_80_ko.jsonl`: Method C compressed Spring stress eval 80문항
