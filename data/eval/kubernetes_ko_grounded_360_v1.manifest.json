@@ -26,5 +26,20 @@
     "rule": "같은 규칙",
     "questions": 1119,
     "sample_ids": []
+  },
+  "corrections": {
+    "origin_license": {
+      "reason": "문항 파일에 라이선스가 비어 있던 공개 질문. 작성일로 정했다(2018-05-02 이전은 3.0, 이후는 4.0)",
+      "values": {
+        "kubernetes-ko-grounded-v1-036": "CC BY-SA 4.0",
+        "kubernetes-ko-grounded-v1-062": "CC BY-SA 4.0",
+        "kubernetes-ko-grounded-v1-097": "CC BY-SA 4.0",
+        "kubernetes-ko-grounded-v1-143": "CC BY-SA 4.0",
+        "kubernetes-ko-grounded-v1-148": "CC BY-SA 3.0",
+        "kubernetes-ko-grounded-v1-161": "CC BY-SA 3.0",
+        "kubernetes-ko-grounded-v1-162": "CC BY-SA 4.0",
+        "kubernetes-ko-grounded-v1-230": "CC BY-SA 4.0"
+      }
+    }
   }
 }

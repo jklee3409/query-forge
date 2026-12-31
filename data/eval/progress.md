@@ -3,6 +3,10 @@
 ## Overview
 Evaluation dataset artifact changes for `data/eval/`.
 
+## [2026-12-31] Kubernetes 공개 질문 8개의 라이선스 정정
+
+- 수집할 때 라이선스가 비어 있던 8개를 작성일로 확인해 manifest의 `corrections`에 적었다. 고정한 문항 파일은 바꾸지 않았다.
+
 ## [2026-12-31] Spring 한국어 평가 문항 360개 추가
 
 - Kubernetes와 같은 기준과 개수로 만들었다. 제품별로는 Framework 160, Security 89, Boot 69, Data 42개다. LLM으로 작성하고 검증했으며 사람이 쓴 문항은 없다.
