@@ -517,12 +517,17 @@ def _load_accepted_of_domain(
     """Accepted queries of the domain. Empty unless dedup_scope is "domain".
 
     The queries gated now are left out, because a new gating of the same generation batch would refuse them all.
+    ``dedup_generation_batch_ids`` limits the comparison to these batches, so that a new question is not refused for one
+    that the new memory will not contain. An empty list compares with none.
     """
     if _dedup_scope(raw_config) != "domain":
         return []
     domain_id = str(raw_config.get("domain_id") or "").strip()
     if not domain_id:
         raise ValueError("dedup_scope=domain requires domain_id")
+    batch_ids = raw_config.get("dedup_generation_batch_ids")
+    if batch_ids is not None and not isinstance(batch_ids, list):
+        raise ValueError("dedup_generation_batch_ids must be a list")
     with connection.cursor() as cursor:
         cursor.execute(
             """
@@ -536,9 +541,15 @@ def _load_accepted_of_domain(
               AND r.synthetic_query_id <> ALL(%(gated_query_ids)s)
               AND c.domain_id = %(domain_id)s::uuid
               AND r.generation_strategy = ANY(%(strategies)s)
+              AND (%(batch_ids)s::text[] IS NULL OR r.generation_batch_id::text = ANY(%(batch_ids)s::text[]))
             ORDER BY r.synthetic_query_id
             """,
-            {"gated_query_ids": gated_query_ids, "domain_id": domain_id, "strategies": strategies},
+            {
+                "gated_query_ids": gated_query_ids,
+                "domain_id": domain_id,
+                "strategies": strategies,
+                "batch_ids": None if batch_ids is None else [str(batch_id) for batch_id in batch_ids],
+            },
         )
         rows = cursor.fetchall()
     return [(str(row["chunk_id_source"]), str(row["target_doc_id"]), str(row["query_text"])) for row in rows]
@@ -627,7 +638,20 @@ def _rank_chunks(
     ]
 
 
-def _retrieval_utility_score(
+def _search_rank_payload(query: RawQueryRow, ranked: list[tuple[ChunkItem, float]]) -> dict[str, Any]:
+    """Where the search put the source chunk, kept for refused questions too. None means outside of the searched chunks."""
+    targets = set(query.target_chunk_ids)
+    ranks = enumerate((chunk for chunk, _score in ranked), start=1)
+    places = [(rank, chunk.chunk_id in targets, chunk.document_id == query.target_doc_id) for rank, chunk in ranks]
+    return {
+        "target": next((rank for rank, is_target, _same_document in places if is_target), None),
+        "same_document": next((rank for rank, _is_target, same_document in places if same_document), None),
+        "searched": len(ranked),
+        "top_chunk_ids": [chunk.chunk_id for chunk, _score in ranked[:5]],
+    }
+
+
+def _retrieval_utility(
     *,
     query_embedding: list[float],
     query: RawQueryRow,
@@ -636,7 +660,8 @@ def _retrieval_utility_score(
     reranker: CohereReranker,
     candidate_pool_k: int,
     retriever_config: RetrieverConfig | None = None,
-) -> float:
+) -> tuple[float, dict[str, Any]]:
+    """The utility score, and the ranks of the search before a reranker changed the order."""
     initial_top_k = max(10, candidate_pool_k)
     pre_ranked = _rank_chunks(
         query.query_text,
@@ -659,6 +684,7 @@ def _retrieval_utility_score(
                     # normalize cohere relevance score(0..1) into cosine-like range(-1..1)
                     reranked.append((chunk, (float(score) * 2.0) - 1.0))
     ranked = reranked if reranked else pre_ranked[:10]
+    search_rank = _search_rank_payload(query, pre_ranked)
     rank_map = {item.chunk_id: index + 1 for index, (item, _score) in enumerate(ranked)}
     target_ranks = [rank_map.get(chunk_id) for chunk_id in query.target_chunk_ids if chunk_id in rank_map]
 
@@ -676,7 +702,7 @@ def _retrieval_utility_score(
         return utility_weights["outside_top5"]
 
     if query.answerability_type == "single" or len(query.target_chunk_ids) <= 1:
-        return _base_score(target_ranks[0] if target_ranks else None)
+        return _base_score(target_ranks[0] if target_ranks else None), search_rank
 
     hit_count = len(target_ranks)
     best_rank = min(target_ranks) if target_ranks else None
@@ -689,10 +715,10 @@ def _retrieval_utility_score(
     if hit_count == 0:
         for index, (chunk, _sim) in enumerate(ranked, start=1):
             if chunk.document_id == query.target_doc_id and index <= 3:
-                return utility_weights["same_doc_top3"]
+                return utility_weights["same_doc_top3"], search_rank
             if chunk.document_id == query.target_doc_id and index <= 5:
-                return utility_weights["same_doc_top5"]
-    return min(1.0, score)
+                return utility_weights["same_doc_top5"], search_rank
+    return min(1.0, score), search_rank
 
 
 def _llm_self_eval(
@@ -1085,10 +1111,11 @@ def run_quality_gating(
                 llm_stage_pass = None
 
             utility_score: float | None = None
+            search_rank: dict[str, Any] | None = None
             passed_utility: bool | None = None
             can_run_utility = rule_stage_pass and llm_stage_pass is not False
             if can_run_utility:
-                utility_score = _retrieval_utility_score(
+                utility_score, search_rank = _retrieval_utility(
                     query_embedding=query_embedding,
                     query=query,
                     chunks=chunks,
@@ -1303,6 +1330,8 @@ def run_quality_gating(
                                 "gating_batch_id": gating_batch_id,
                                 "rejected_stage": None if passed else rejected_stage,
                                 "retriever_config": config.retriever_config.to_metadata(),
+                                # The backend writes the gating results again from this row when the job has finished.
+                                "search_rank": search_rank,
                             }
                         ),
                     ),
@@ -1390,6 +1419,7 @@ def run_quality_gating(
                                     "llm_provider": self_eval_client.config.provider if config.enable_llm_self_eval else None,
                                     "llm_model": self_eval_client.config.model if config.enable_llm_self_eval else None,
                                     "retriever_config": config.retriever_config.to_metadata(),
+                                    "search_rank": search_rank,
                                 }
                             ),
                         ),

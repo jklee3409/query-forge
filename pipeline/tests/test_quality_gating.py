@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import unittest
 from types import SimpleNamespace
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 from pipeline.gating.quality_gating import (
     AcceptedQueries,
@@ -17,6 +17,7 @@ from pipeline.gating.quality_gating import (
     _pending_raw_queries,
     _resolve_generation_batch_ids,
     _resolve_generation_run_ids,
+    _retrieval_utility,
     _rule_pass,
     _self_eval_min_scores,
     _utility_domain_id,
@@ -239,6 +240,35 @@ class QualityGatingConfigTests(unittest.TestCase):
         self.assertEqual(connection.cursor_instance.parameters["gated_query_ids"], ["a"])
         with self.assertRaisesRegex(ValueError, "domain_id"):
             _load_accepted_of_domain(connection, {"dedup_scope": "domain"}, strategies=["C"], gated_query_ids=["a"])
+
+        # Without a list all questions of the domain count. An empty list is not the same: none does.
+        self.assertIsNone(connection.cursor_instance.parameters["batch_ids"])
+        for batch_ids in ([], ["batch"]):
+            _load_accepted_of_domain(
+                connection,
+                {"dedup_scope": "domain", "domain_id": "domain", "dedup_generation_batch_ids": batch_ids},
+                strategies=["C"],
+                gated_query_ids=["a"],
+            )
+            self.assertEqual(connection.cursor_instance.parameters["batch_ids"], batch_ids)
+
+    def test_search_rank_is_kept_for_a_question_that_does_not_find_its_chunk(self) -> None:
+        def chunk(number: int, document: str) -> ChunkItem:
+            return ChunkItem(chunk_id=f"chunk-{number}", document_id=document, title="", chunk_text="", embedding=[])
+
+        query = _row("a")
+        ranked = [(chunk(number, query.target_doc_id if number == 3 else "other"), 0.5) for number in range(1, 21)]
+        weights = {"target_top1": 1.0, "target_top3": 0.85, "target_top5": 0.7, "target_top10": 0.6, "outside_top5": 0.0}
+        for target, score, rank in (("chunk-1", 1.0, 1), ("chunk-12", 0.0, 12), ("chunk-99", 0.0, None)):
+            with self.subTest(target=target), patch("pipeline.gating.quality_gating._rank_chunks", return_value=ranked):
+                query.target_chunk_ids = [target]
+                utility, search_rank = _retrieval_utility(
+                    query_embedding=[], query=query, chunks=[], utility_weights=weights, reranker=MagicMock(),
+                    candidate_pool_k=20, retriever_config=MagicMock(rerank_enabled=False),
+                )
+                self.assertEqual((utility, search_rank["target"]), (score, rank))
+                self.assertEqual((search_rank["same_document"], search_rank["searched"]), (3, 20))
+                self.assertEqual(search_rank["top_chunk_ids"], [f"chunk-{number}" for number in range(1, 6)])
 
     def test_pending_queries_uses_last_processed_checkpoint_when_prefix_is_complete(self) -> None:
         pending = _pending_raw_queries(

@@ -228,7 +228,8 @@ public class GatingRepository {
                            'passed_llm_self_eval', g.passed_llm_self_eval,
                            'passed_retrieval_utility', g.passed_retrieval_utility,
                            'passed_diversity', g.passed_diversity,
-                           'rejection_reasons', g.rejection_reasons
+                           'rejection_reasons', g.rejection_reasons,
+                           'search_rank', g.metadata -> 'search_rank'
                        ),
                        g.created_at
                 FROM synthetic_queries_gated g
