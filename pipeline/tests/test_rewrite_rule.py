@@ -15,7 +15,7 @@ from pipeline.eval.java_retrieval_client import (
 from pipeline.eval.retrieval_context import RetrievalContextError
 from pipeline.eval.rewrite_rule import resolve_rewrite_rule
 
-from .test_java_retrieval_client import _evaluate_java_row, _FakeResponse, _sample
+from .test_java_retrieval_client import _condition, _evaluate_java_row, _FakeResponse, _sample
 
 
 DOMAIN_ID = "11111111-1111-1111-1111-111111111111"
@@ -40,6 +40,7 @@ class _Session:
             "retrievedChunkIds": ["chunk-1"],
             "retrievedDocs": [{"chunkId": "chunk-1", "documentId": "doc-1", "score": 0.5}],
             "rewriteRule": None if mode == "raw_only" else self.rule,
+            "condition": _condition(mode, json["runtimeConfig"]),
         })
 
 
@@ -133,11 +134,7 @@ class RewriteRuleTests(unittest.TestCase):
             with patch.object(retrieval_eval, "load_experiment_config", return_value=config), \
                     patch.object(retrieval_eval, "connect", return_value=MagicMock()), \
                     patch.object(retrieval_eval, "ExperimentRunRecorder", recorder), \
-                    patch.object(retrieval_eval, "load_eval_samples", return_value=[_sample()]), \
-                    patch.object(retrieval_eval, "load_chunk_items", return_value=[]), \
-                    patch.object(retrieval_eval, "load_memory_items", return_value=[]), \
-                    patch.object(retrieval_eval, "runtime_retriever_metadata", return_value={}), \
-                    patch.object(retrieval_eval, "_precompute_raw_retrieval", return_value=({}, [])):
+                    patch.object(retrieval_eval, "load_eval_samples", return_value=[_sample()]):
                 summary = retrieval_eval.run_retrieval_eval(
                     experiment="fixture", output_root=root, docs_root=root,
                     java_client=JavaRetrievalEvalClient("http://java", session=_Session()),

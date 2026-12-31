@@ -8,6 +8,7 @@ from typing import Any
 from uuid import UUID
 
 from .official_retrieval_eval import GATING_COMPARISON_MODES
+from .run_conditions import REWRITE_WITHOUT_MEMORY
 
 
 POLICY_VERSION = 2
@@ -15,6 +16,7 @@ _REWRITE_FIELDS = {
     "rewrite_applied",
     "rewrite_reason",
     "rewrite_rule",
+    "condition",
     "raw_confidence",
     "best_candidate_confidence",
     "rewrite_llm_attempted",
@@ -44,7 +46,7 @@ def resolve_answer_mode(config: dict[str, Any]) -> str:
 
 def answer_snapshot(config: dict[str, Any], mode: str) -> str | None:
     # Java reports the snapshot it used only under the evaluation policy. config_hash still covers the configured one.
-    if mode == "raw_only" or config.get("eval_policy_version") != POLICY_VERSION:
+    if mode in ("raw_only", REWRITE_WITHOUT_MEMORY) or config.get("eval_policy_version") != POLICY_VERSION:
         return None
     preset = GATING_COMPARISON_MODES.get(mode)
     if preset is not None:

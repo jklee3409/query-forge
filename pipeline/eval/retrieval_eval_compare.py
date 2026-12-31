@@ -395,8 +395,6 @@ def _run_default_comparison(
     )
     if java_settings is not None:
         java_raw.update(_java_settings_raw(java_settings))
-        if java_settings.forced_mode and java_settings.use_rewrite_effect_row_modes:
-            java_settings = replace(java_settings, use_rewrite_effect_row_modes=False)
         if java_settings.eval_policy_version is not None:
             runtime = dict(java_settings.runtime_config or {})
             runtime.pop("eval_policy_version", None)
@@ -459,7 +457,6 @@ def _java_settings_raw(settings: JavaRetrievalEvalSettings) -> dict[str, Any]:
     payload = {
         "java_backend_base_url": settings.base_url,
         "java_backend_timeout_seconds": settings.timeout_seconds,
-        "java_include_trace": settings.include_trace,
         "java_include_scores": settings.include_scores,
         "java_include_metadata": settings.include_metadata,
     }

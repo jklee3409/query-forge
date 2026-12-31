@@ -48,6 +48,13 @@ try:
         official_rewrite_diagnostics,
         official_runtime_config,
     )
+    from eval.run_conditions import (
+        REWRITE_WITHOUT_MEMORY,
+        conditions_by_mode,
+        row_runtime_config,
+        validate_row_modes,
+        verified_condition,
+    )
     from eval.rewrite_rule import (
         SHARED_RULE,
         java_rewrite_rule,
@@ -102,6 +109,13 @@ except ModuleNotFoundError:  # pragma: no cover
         official_rewrite_diagnostics,
         official_runtime_config,
     )
+    from pipeline.eval.run_conditions import (
+        REWRITE_WITHOUT_MEMORY,
+        conditions_by_mode,
+        row_runtime_config,
+        validate_row_modes,
+        verified_condition,
+    )
     from pipeline.eval.rewrite_rule import (
         SHARED_RULE,
         java_rewrite_rule,
@@ -148,6 +162,7 @@ MODES = (
     "anchor_aware_rewrite",
     "agentic_multi_query",
     "strategy_router",
+    REWRITE_WITHOUT_MEMORY,
 )
 PHASE_8D_COMPARISON_READINESS_CRITERIA = (
     "Java endpoint smoke tests pass.",
@@ -249,7 +264,7 @@ def _official_latency_summary(rows: list[dict[str, Any]]) -> dict[str, float | N
 def _selected_strategy_for_mode(mode: str) -> str | None:
     if mode in {"raw_only", "selective_rewrite", "anchor_aware_rewrite", "agentic_multi_query"}:
         return mode
-    if mode in {"rewrite_always", "selective_rewrite_with_session"} or mode in GATING_COMPARISON_MODES:
+    if mode in {"rewrite_always", "selective_rewrite_with_session", REWRITE_WITHOUT_MEMORY} or mode in GATING_COMPARISON_MODES:
         return "selective_rewrite"
     return None
 
@@ -514,18 +529,18 @@ def _java_forced_mode_for_eval_mode(
     if settings.eval_policy_version is not None:
         return official_forced_mode(mode)
     normalized_mode = normalize_forced_mode(mode)
-    if normalized_mode not in JAVA_RETRIEVAL_SUPPORTED_FORCED_MODES:
-        return None
-    if settings.use_rewrite_effect_row_modes:
-        return normalized_mode
-    return settings.forced_mode or normalized_mode
+    if settings.forced_mode:
+        return settings.forced_mode
+    if normalized_mode == REWRITE_WITHOUT_MEMORY:
+        return "selective_rewrite"
+    return normalized_mode if normalized_mode in JAVA_RETRIEVAL_SUPPORTED_FORCED_MODES else None
 
 
 def _unsupported_java_modes(modes: list[str] | tuple[str, ...]) -> list[str]:
     unsupported: list[str] = []
     for mode in modes:
         normalized = normalize_forced_mode(mode)
-        if normalized not in JAVA_RETRIEVAL_SUPPORTED_FORCED_MODES:
+        if normalized != REWRITE_WITHOUT_MEMORY and normalized not in JAVA_RETRIEVAL_SUPPORTED_FORCED_MODES:
             unsupported.append(normalized)
     return unsupported
 
@@ -605,25 +620,39 @@ def _java_rewrite_info(
     selected_mode = normalize_forced_mode(result.selected_mode or forced_mode)
     planner_calls, rewrite_calls, total_calls = _java_llm_call_counts(result.raw_response)
     final_query = result.final_query or sample.query_text
-    rewrite_applied = selected_mode in {"selective_rewrite", "anchor_aware_rewrite"} and final_query != sample.query_text
+    response_trace = result.raw_response.get("trace")
+    trace = response_trace.get("retrievalTrace") if isinstance(response_trace, dict) else None
+    trace = trace if isinstance(trace, dict) else {}
+    rewrite_applied = trace.get("rewriteApplied")
+    if not isinstance(rewrite_applied, bool):
+        # The old rule always takes a candidate, so it reports no decision.
+        rewrite_applied = (
+            selected_mode in {"selective_rewrite", "anchor_aware_rewrite"} and final_query != sample.query_text
+        )
+    candidates = trace.get("rewriteCandidates") or []
+    generation = trace.get("generation")
+    generation = generation if isinstance(generation, dict) else {}
     return {
         "rewrite_applied": rewrite_applied,
-        "raw_confidence": 0.0,
-        "best_candidate_confidence": 0.0,
+        "raw_confidence": trace.get("rawConfidence"),
+        "best_candidate_confidence": max((item["confidence"] for item in candidates), default=None),
+        "raw_retrieved_chunk_ids": trace.get("rawRetrievedChunkIds"),
         "final_query": final_query,
-        "rewrite_reason": f"java_retrieval_eval:{selected_mode}",
+        "rewrite_reason": trace.get("decisionReason") or f"java_retrieval_eval:{selected_mode}",
         "memory_top_n": [],
-        "candidates": [],
-        "selected_rewrite": None,
+        "candidates": candidates,
+        "selected_rewrite": next(
+            (item for item in candidates if rewrite_applied and item["query"] == final_query), None,
+        ),
         "anchor_candidates": [],
         "terminology_hints": None,
         "canonical_anchor_hints": None,
         "multi_source_anchor_hints": None,
         "memory_hint_query": None,
         "memory_hint_retrieval_applied": False,
-        "rewrite_llm_attempted": rewrite_calls > 0,
-        "rewrite_llm_succeeded": rewrite_calls > 0,
-        "rewrite_heuristic_fallback_used": False,
+        "rewrite_llm_attempted": generation.get("attempted", rewrite_calls > 0),
+        "rewrite_llm_succeeded": generation.get("succeeded", rewrite_calls > 0),
+        "rewrite_heuristic_fallback_used": generation.get("heuristicFallback", False),
         "planner_call_count": planner_calls,
         "rewrite_call_count": rewrite_calls,
         "llm_call_count": total_calls,
@@ -754,32 +783,27 @@ def _evaluate_mode(
         official_policy = java_settings.eval_policy_version is not None
         if official_policy:
             runtime_config = official_runtime_config(runtime_config or {}, mode, java_forced_mode)
-        elif java_settings.use_rewrite_effect_row_modes:
-            runtime_config = {
-                **(runtime_config or {}),
-                "mode": java_forced_mode,
-                "forced_retrieval_mode": java_forced_mode,
-            }
+        runtime_config = row_runtime_config(mode, java_forced_mode, runtime_config)
         request_started = time.perf_counter()
         result = java_client.retrieve(
             domain_id=java_settings.domain_id,
             query=sample.query_text,
             forced_mode=java_forced_mode,
             top_k=config.retrieval_top_k,
-            include_trace=official_policy or java_settings.include_trace,
+            include_trace=True,
             include_scores=official_policy or java_settings.include_scores,
             include_metadata=java_settings.include_metadata,
             runtime_config=runtime_config,
         )
         round_trip_ms = (time.perf_counter() - request_started) * 1000.0
-        if (official_policy or java_settings.use_rewrite_effect_row_modes) and (
-            normalize_forced_mode(result.forced_mode) != java_forced_mode
-            or normalize_forced_mode(result.selected_mode) != java_forced_mode
+        # Only the router may choose another mode than the requested one.
+        if normalize_forced_mode(result.forced_mode) != java_forced_mode or (
+            java_forced_mode != "strategy_router" and normalize_forced_mode(result.selected_mode) != java_forced_mode
         ):
             raise JavaRetrievalClientError(
                 code="java_retrieval_mode_mismatch",
                 detail=(
-                    f"Official {mode} sample {sample.sample_id} requested {java_forced_mode}, "
+                    f"{mode} sample {sample.sample_id} requested {java_forced_mode}, "
                     f"but Java reported forcedMode={result.forced_mode!r} and selectedMode={result.selected_mode!r}."
                 ),
             )
@@ -790,7 +814,10 @@ def _evaluate_mode(
             rewrite_info.update(official_rewrite_diagnostics(result, mode=mode, runtime=runtime_config))
             rewrite_info["java_round_trip_latency_ms"] = round_trip_ms
         rewrite_info["rewrite_rule"] = java_rewrite_rule(
-            result, (runtime_config or {}).get("rewrite_rule") or SHARED_RULE,
+            result, runtime_config.get("rewrite_rule") or SHARED_RULE,
+        )
+        rewrite_info["condition"] = verified_condition(
+            result.raw_response, mode=mode, forced_mode=java_forced_mode, runtime_config=runtime_config,
         )
         retrieval = result.to_retrieval_candidates()
         metrics = retrieval_metrics(
@@ -1160,6 +1187,20 @@ def _evaluate_sample_mode(
     }
 
 
+def _resolve_active_modes(raw_config: dict[str, Any], java_settings: JavaRetrievalEvalSettings | None) -> list[str]:
+    if raw_config.get("synthetic_free_baseline"):
+        return ["raw_only"]
+    configured = [str(item).strip() for item in raw_config.get("retrieval_modes") or [] if str(item).strip()]
+    if java_settings is None:
+        if REWRITE_WITHOUT_MEMORY in configured:
+            raise ValueError(f"{REWRITE_WITHOUT_MEMORY} needs retrieval_eval_backend=java.")
+        return [mode for mode in configured if mode in MODES] or list(LEGACY_DEFAULT_MODES)
+    modes = configured or list(JAVA_DEFAULT_MODES)
+    _validate_java_backend_modes(active_modes=modes, settings=java_settings)
+    validate_row_modes(modes, raw_config, java_settings)
+    return modes
+
+
 def run_retrieval_eval(
     *,
     experiment: str,
@@ -1185,6 +1226,7 @@ def run_retrieval_eval(
     policy_version = java_settings.eval_policy_version if java_settings else None
     if config.raw.get("eval_policy_version") == 2 and policy_version is None:
         raise ValueError("eval_policy_version=2 requires official Java evaluation without a forced-mode override")
+    active_modes = _resolve_active_modes(config.raw, java_settings)
     options = type(
         "DbOptions",
         (),
@@ -1238,23 +1280,11 @@ def run_retrieval_eval(
             memory_strategy_filters = []
             source_gating_run_id = None
             comparison_source_runs = {}
-        configured_modes = [
-            str(item).strip()
-            for item in (config.raw.get("retrieval_modes") or [])
-            if str(item).strip()
-        ]
-        active_modes = configured_modes if policy_version is not None else [
-            mode for mode in configured_modes if mode in MODES
-        ]
-        active_modes = active_modes or list(JAVA_DEFAULT_MODES if java_settings else LEGACY_DEFAULT_MODES)
-        if synthetic_free_baseline:
-            active_modes = ["raw_only"]
         answer_mode = resolve_answer_mode(config.raw)
         if java_settings and answer_mode not in active_modes:
             raise ValueError(f"answer_eval_mode {answer_mode!r} is not an evaluated retrieval mode")
         eval_concurrency = _resolve_eval_concurrency(config.raw)
         if java_settings:
-            _validate_java_backend_modes(active_modes=active_modes, settings=java_settings)
             LOGGER.info(
                 "retrieval_eval_java_backend enabled=true base_url=%s supported_modes=%s",
                 java_settings.base_url,
@@ -1273,7 +1303,7 @@ def run_retrieval_eval(
         )
         needs_memory = any(mode != "raw_only" for mode in active_modes)
         raw_cache_path = _raw_retrieval_cache_path(output_root, config.experiment_key)
-        if policy_version is not None:
+        if java_settings:
             chunks = []
             memories = []
             retrieval_adapter = None
@@ -1399,6 +1429,10 @@ def run_retrieval_eval(
             for sample in samples
             for mode in active_modes
         ]
+        # An official run without raw_only reports no baseline. Other Java runs search for it and add no row.
+        baseline_only = bool(java_settings) and policy_version is None and "raw_only" not in active_modes
+        if baseline_only:
+            work_items += [(sample, "raw_only") for sample in samples]
         evaluated: list[dict[str, Any]] = []
         if eval_concurrency <= 1 or len(work_items) <= 1:
             for sample, mode in work_items:
@@ -1458,7 +1492,7 @@ def run_retrieval_eval(
                 if row["mode"] == "raw_only"
             }
         )
-        if policy_version is not None:
+        if java_settings:
             raw_retrieval_by_sample = {
                 row["sample"].sample_id: row["retrieval"]
                 for row in evaluated
@@ -1467,6 +1501,8 @@ def run_retrieval_eval(
             empty_raw_sample_ids = [
                 sample_id for sample_id, retrieval in raw_retrieval_by_sample.items() if not retrieval
             ]
+        if baseline_only:
+            evaluated = [row for row in evaluated if row["mode"] != "raw_only"]
 
         for row in evaluated:
             sample = row["sample"]
@@ -1586,6 +1622,7 @@ def run_retrieval_eval(
                     "final_query": rewrite_info["final_query"],
                     "rewrite_reason": rewrite_info["rewrite_reason"],
                     "rewrite_rule": rewrite_info.get("rewrite_rule"),
+                    "condition": rewrite_info.get("condition"),
                     "selected_rewrite": rewrite_info.get("selected_rewrite"),
                     "raw_rank": raw_rank,
                     "final_rank": final_rank,
@@ -1601,6 +1638,7 @@ def run_retrieval_eval(
                             "rewrite_always",
                             "selective_rewrite",
                             "selective_rewrite_with_session",
+                            REWRITE_WITHOUT_MEMORY,
                             "anchor_aware_rewrite",
                             "agentic_multi_query",
                             "strategy_router",
@@ -1623,6 +1661,7 @@ def run_retrieval_eval(
                     "mode_ndcg": metrics["ndcg@10"],
                     "memory_top_n": rewrite_info.get("memory_top_n", []),
                     "top_memory_candidates": rewrite_info.get("memory_top_n", []),
+                    "raw_retrieved_chunk_ids": rewrite_info.get("raw_retrieved_chunk_ids"),
                     "rewrite_candidates": rewrite_info.get("candidates", []),
                     "anchor_candidates": rewrite_info.get("anchor_candidates", []),
                     "terminology_hints": rewrite_info.get("terminology_hints"),
@@ -1713,10 +1752,9 @@ def run_retrieval_eval(
 
         summary_rows: list[dict[str, Any]] = []
         category_rows: list[dict[str, Any]] = []
-        raw_rows = mode_scores.get("raw_only", [])
-        has_run_baseline = bool(raw_rows) or policy_version is None
-        raw_baseline_mrr = _mean([float(row["mrr@10"]) for row in raw_rows])
-        raw_baseline_ndcg = _mean([float(row["ndcg@10"]) for row in raw_rows])
+        has_run_baseline = bool(raw_metrics_by_sample) or policy_version is None
+        raw_baseline_mrr = _mean([float(metrics["mrr@10"]) for metrics in raw_metrics_by_sample.values()])
+        raw_baseline_ndcg = _mean([float(metrics["ndcg@10"]) for metrics in raw_metrics_by_sample.values()])
 
         for mode in active_modes:
             rows = mode_scores.get(mode, [])
@@ -1740,13 +1778,14 @@ def run_retrieval_eval(
                     "rewrite_always",
                     "selective_rewrite",
                     "selective_rewrite_with_session",
+                    REWRITE_WITHOUT_MEMORY,
                     "anchor_aware_rewrite",
                     "strategy_router",
                 }
                 else 0.0
             )
             deltas = [float(row["confidence_delta"]) for row in rows if row.get("confidence_delta") is not None]
-            avg_confidence_delta = _mean(deltas) if deltas or policy_version is None else None
+            avg_confidence_delta = _mean(deltas) if deltas or not java_settings else None
             avg_latency_ms = _mean([float(row.get("elapsed_ms", 0.0)) for row in rows])
             degraded_query_count = sum(1 for row in rows if bool(row.get("degraded_vs_raw")))
             llm_summary = _llm_call_summary(rows)
@@ -1850,7 +1889,7 @@ def run_retrieval_eval(
             "memory_generation_strategies": memory_strategy_filters,
             "synthetic_free_baseline": synthetic_free_baseline,
             "memory_experiment_key": config.experiment_key if needs_memory else None,
-            "memory_entry_count_loaded": None if policy_version is not None or retrieval_backend == "db_ann" else len(memories),
+            "memory_entry_count_loaded": None if java_settings or retrieval_backend == "db_ann" else len(memories),
             **retriever_metadata,
             "backend": "java" if java_settings else "python_legacy",
             **eval_backend_metadata,
@@ -1863,7 +1902,10 @@ def run_retrieval_eval(
             "phase_8d_comparison_readiness_criteria": list(PHASE_8D_COMPARISON_READINESS_CRITERIA),
             "active_modes": active_modes,
             "rewrite_rule": rule_of_rows([row["rewrite_info"].get("rewrite_rule") for row in evaluated]),
-            "raw_retrieval_cache_path": str(raw_cache_path) if policy_version is None else None,
+            "conditions": conditions_by_mode(
+                [(row["mode"], row["rewrite_info"].get("condition")) for row in evaluated]
+            ),
+            "raw_retrieval_cache_path": None if java_settings else str(raw_cache_path),
             "raw_retrieval_empty_sample_ids": empty_raw_sample_ids,
             "rewrite_llm_attempted_count": rewrite_llm_attempted_total,
             "rewrite_llm_success_count": rewrite_llm_success_total,
@@ -1914,7 +1956,7 @@ def run_retrieval_eval(
                 "multi_source_anchor_expansion_supported": False,
                 "multi_source_anchor_expansion_requested": _is_multi_source_anchor_expansion_enabled(config.raw),
             })
-        else:
+        if not java_settings:
             report_paths["raw_retrieval_cache"] = str(raw_cache_path)
         summary_path.write_text(
             json.dumps(summary_payload, ensure_ascii=False, indent=2),

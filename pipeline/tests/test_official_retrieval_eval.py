@@ -14,7 +14,7 @@ from pipeline.eval.java_retrieval_client import (
 )
 from pipeline.eval.official_retrieval_eval import GATING_COMPARISON_MODES
 
-from .test_java_retrieval_client import _FakeResponse, _evaluate_java_row, _sample
+from .test_java_retrieval_client import _condition, _FakeResponse, _evaluate_java_row, _sample
 
 
 DOMAIN_ID = "11111111-1111-1111-1111-111111111111"
@@ -52,6 +52,7 @@ class _OfficialSession:
             "retrievedDocs": [{"chunkId": item, "score": 0.5} for item in retrieved_ids],
             "latencyMs": 15,
             "rewriteRule": None if raw else {"name": "confidence_delta", "version": 1, "threshold": 0.05},
+            "condition": _condition(mode, runtime),
         }
         if not self.omit_trace:
             body["trace"] = {"retrievalTrace": {

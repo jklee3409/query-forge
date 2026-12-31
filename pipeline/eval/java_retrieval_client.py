@@ -52,7 +52,7 @@ _RUNTIME_CONFIG_KEYS = frozenset("""
     retrievalBackend retrieval_backend chunk_embedding_model
     retrievalTopK retrieval_top_k topK top_k rerankTopN rerank_top_n
     memoryTopN memory_top_n rewriteCandidateCount rewrite_candidate_count
-    rewriteThreshold rewrite_threshold threshold rewriteFailurePolicy rewrite_failure_policy
+    rewrite_memory_enabled rewriteThreshold rewrite_threshold threshold rewriteFailurePolicy rewrite_failure_policy
     readyForRewrite ready_for_rewrite
 """.split())
 _METADATA_KEYS = frozenset("""
@@ -119,12 +119,10 @@ class JavaRetrievalEvalSettings:
     base_url: str
     timeout_seconds: float
     domain_id: str | None
-    include_trace: bool
     include_scores: bool
     include_metadata: bool
     forced_mode: str | None = None
     runtime_config: dict[str, Any] | None = None
-    use_rewrite_effect_row_modes: bool = False
     eval_policy_version: int | None = None
 
 
@@ -431,17 +429,6 @@ def java_retrieval_settings_from_config(raw_config: dict[str, Any] | None) -> Ja
     )
     if uses_official_policy:
         runtime_config["eval_policy_version"] = policy_version
-    forced_mode = explicit_forced_mode or _str_from_config(
-        source, keys=("forced_retrieval_mode",), default=""
-    )
-    modes = source.get("retrieval_modes")
-    use_rewrite_effect_row_modes = (
-        not explicit_forced_mode
-        and source.get("run_discipline") == "official"
-        and source.get("official_comparison_type") == "rewrite_effect"
-        and isinstance(modes, (list, tuple))
-        and {normalize_forced_mode(mode) for mode in modes} == {"raw_only", "selective_rewrite"}
-    )
     return JavaRetrievalEvalSettings(
         enabled=True,
         base_url=base_url,
@@ -451,11 +438,6 @@ def java_retrieval_settings_from_config(raw_config: dict[str, Any] | None) -> Ja
             default=10.0,
         ),
         domain_id=domain_id or None,
-        include_trace=_bool_from_config(
-            source,
-            keys=("java_include_trace", "java_backend_include_trace"),
-            default=False,
-        ),
         include_scores=_bool_from_config(
             source,
             keys=("java_include_scores", "java_backend_include_scores"),
@@ -466,9 +448,9 @@ def java_retrieval_settings_from_config(raw_config: dict[str, Any] | None) -> Ja
             keys=("java_include_metadata", "java_backend_include_metadata"),
             default=False,
         ),
-        forced_mode=normalize_forced_mode(forced_mode) if forced_mode else None,
+        # Each row runs its own mode. forced_retrieval_mode only names the main mode of the run.
+        forced_mode=normalize_forced_mode(explicit_forced_mode) if explicit_forced_mode else None,
         runtime_config=runtime_config,
-        use_rewrite_effect_row_modes=use_rewrite_effect_row_modes,
         eval_policy_version=policy_version if uses_official_policy else None,
     )
 

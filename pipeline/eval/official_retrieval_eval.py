@@ -8,6 +8,7 @@ from .java_retrieval_client import (
     JavaRetrievalEvalResult,
     normalize_forced_mode,
 )
+from .run_conditions import REWRITE_WITHOUT_MEMORY
 
 
 GATING_COMPARISON_MODES = {
@@ -19,13 +20,14 @@ OFFICIAL_MODES = frozenset({
     "raw_only",
     "selective_rewrite",
     "anchor_aware_rewrite",
+    REWRITE_WITHOUT_MEMORY,
     *GATING_COMPARISON_MODES,
 })
 
 
 def official_forced_mode(mode: str) -> str | None:
     normalized = normalize_forced_mode(mode)
-    if normalized in GATING_COMPARISON_MODES:
+    if normalized in GATING_COMPARISON_MODES or normalized == REWRITE_WITHOUT_MEMORY:
         return "selective_rewrite"
     return normalized if normalized in OFFICIAL_MODES else None
 
@@ -93,7 +95,7 @@ def official_rewrite_diagnostics(
             code="java_retrieval_snapshot_mismatch",
             detail=f"Java did not execute {mode} against its configured gating batch and run.",
         )
-    if mode != "raw_only" and gating_preset is None:
+    if mode not in ("raw_only", REWRITE_WITHOUT_MEMORY) and gating_preset is None:
         declared_batch = runtime.get("sourceGatingBatchId") or runtime.get("source_gating_batch_id")
         declared_run = runtime.get("sourceGatingRunId") or runtime.get("source_gating_run_id")
         if (declared_batch or declared_run) and (

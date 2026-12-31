@@ -31,6 +31,19 @@ def _rewrite_rule(mode: str) -> dict | None:
     return None if mode == "raw_only" else {"name": "confidence_delta", "version": 1, "threshold": 0.05}
 
 
+def _condition(mode: str, runtime: dict | None = None) -> dict:
+    """What the Java backend reports for a request with this mode and runtimeConfig."""
+    runtime = runtime or {}
+    rewrite = mode != "raw_only"
+    memory = rewrite and runtime.get("rewrite_memory_enabled", True)
+    anchors = memory and (mode == "anchor_aware_rewrite" or bool(runtime.get("rewrite_anchor_injection_enabled")))
+    return {
+        "rewrite": rewrite, "memory": memory, "memoryCount": 3 if memory else 0, "anchors": anchors,
+        "retrieverMode": "hybrid", "embeddingModel": "e5", "rerankerModel": "local",
+        "rewriteModel": "gemini:flash" if rewrite else None,
+    }
+
+
 class _FakeResponse:
     def __init__(self, *, status_code: int, body: dict | None = None, text: str = "") -> None:
         self.status_code = status_code
@@ -89,6 +102,7 @@ class _RecordingJavaClient:
                 },
                 "warnings": ["diagnostic warning"],
                 "rewriteRule": _rewrite_rule(kwargs["forced_mode"]),
+                "condition": _condition(kwargs["forced_mode"], kwargs.get("runtime_config")),
             }
         )
 
@@ -416,7 +430,6 @@ class RetrievalEvalJavaAdapterTests(unittest.TestCase):
             base_url="http://localhost:8080",
             timeout_seconds=1.0,
             domain_id="11111111-1111-1111-1111-111111111111",
-            include_trace=False,
             include_scores=True,
             include_metadata=False,
         )
@@ -495,6 +508,7 @@ class RetrievalEvalJavaAdapterTests(unittest.TestCase):
                     "selectedMode": mode,
                     "retrievedChunkIds": ["chunk-1"],
                     "rewriteRule": _rewrite_rule(mode),
+                    "condition": _condition(mode),
                 }))
                 metrics, info, _ = _evaluate_java_row(mode, config, settings, session)
 
@@ -529,19 +543,18 @@ class RetrievalEvalJavaAdapterTests(unittest.TestCase):
                     _evaluate_java_row("raw_only", config, settings, session)
                 self.assertEqual(context.exception.code, "java_retrieval_mode_mismatch")
 
-    def test_single_mode_and_explicit_overrides_keep_run_forced_mode(self) -> None:
+    def test_only_an_explicit_override_replaces_the_mode_of_a_row(self) -> None:
         config = _official_rewrite_effect_config()
-        for override in (
-            {"retrieval_modes": ["raw_only"]},
-            {"run_discipline": "exploratory"},
-            {"java_forced_mode": "selective_rewrite"},
-            {"java_retrieval_forced_mode": "selective_rewrite"},
+        for override, expected in (
+            ({"retrieval_modes": ["raw_only"]}, "raw_only"),
+            ({"run_discipline": "exploratory"}, "raw_only"),
+            ({"java_forced_mode": "selective_rewrite"}, "selective_rewrite"),
+            ({"java_retrieval_forced_mode": "selective_rewrite"}, "selective_rewrite"),
         ):
             with self.subTest(override=override):
                 settings = java_retrieval_settings_from_config({**config.raw, **override})
                 self.assertEqual(
-                    retrieval_eval._java_forced_mode_for_eval_mode(mode="raw_only", settings=settings),
-                    "selective_rewrite",
+                    retrieval_eval._java_forced_mode_for_eval_mode(mode="raw_only", settings=settings), expected,
                 )
 
     def test_official_java_backend_allows_supported_modes(self) -> None:
@@ -555,7 +568,6 @@ class RetrievalEvalJavaAdapterTests(unittest.TestCase):
             base_url="http://localhost:8080",
             timeout_seconds=1.0,
             domain_id="11111111-1111-1111-1111-111111111111",
-            include_trace=False,
             include_scores=True,
             include_metadata=False,
         )
@@ -594,7 +606,6 @@ class RetrievalEvalJavaAdapterTests(unittest.TestCase):
             base_url="http://localhost:8080",
             timeout_seconds=1.0,
             domain_id="11111111-1111-1111-1111-111111111111",
-            include_trace=False,
             include_scores=True,
             include_metadata=False,
         )
@@ -631,7 +642,6 @@ class RetrievalEvalJavaAdapterTests(unittest.TestCase):
             base_url="http://localhost:8080",
             timeout_seconds=1.0,
             domain_id="11111111-1111-1111-1111-111111111111",
-            include_trace=False,
             include_scores=True,
             include_metadata=False,
             forced_mode="agentic_multi_query",
@@ -675,7 +685,6 @@ class RetrievalEvalJavaAdapterTests(unittest.TestCase):
             base_url="http://localhost:8080",
             timeout_seconds=1.0,
             domain_id="11111111-1111-1111-1111-111111111111",
-            include_trace=False,
             include_scores=True,
             include_metadata=False,
         )

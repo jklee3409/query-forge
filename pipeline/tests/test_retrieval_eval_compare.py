@@ -242,7 +242,7 @@ class RetrievalEvalCompareTests(unittest.TestCase):
         self.assertNotIn("contentPreview", encoded)
         self.assertNotIn("preview must not be copied", encoded)
 
-    def test_default_comparison_preserves_an_explicit_java_settings_override(self) -> None:
+    def test_default_comparison_runs_each_row_with_its_own_mode(self) -> None:
         base_raw = {
             "retrieval_eval_backend": "java",
             "run_discipline": "official",
@@ -251,7 +251,6 @@ class RetrievalEvalCompareTests(unittest.TestCase):
             "forced_retrieval_mode": "selective_rewrite",
         }
         settings = java_retrieval_settings_from_config(base_raw)
-        self.assertTrue(settings.use_rewrite_effect_row_modes)
         with patch("pipeline.eval.retrieval_eval_compare.run_retrieval_eval", return_value=_payload()) as runner:
             _run_default_comparison(
                 base_raw=base_raw,
@@ -269,10 +268,7 @@ class RetrievalEvalCompareTests(unittest.TestCase):
                 java_settings=settings,
             )
 
-        override = runner.call_args.kwargs["java_settings"]
-        self.assertEqual(override.forced_mode, "selective_rewrite")
-        self.assertFalse(override.use_rewrite_effect_row_modes)
-        self.assertTrue(settings.use_rewrite_effect_row_modes)
+        self.assertIsNone(runner.call_args.kwargs["java_settings"].forced_mode)
 
     def test_java_client_error_fails_fast(self) -> None:
         def legacy_runner(**_kwargs):
