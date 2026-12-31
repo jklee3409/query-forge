@@ -17,6 +17,7 @@ from psycopg import sql
 from psycopg.types.json import Jsonb
 
 try:
+    from common.call_unit import PER_CHUNK, load_call_unit, match_by_number
     from common.corpus_shadow_sync import sync_shadow_tables
     from common.anchor_normalization import (
         DEFAULT_MAPPING_VERSION as ANCHOR_MAPPING_VERSION,
@@ -38,6 +39,7 @@ try:
     from common.prompt_assets import PromptAsset, load_and_register_prompt
     from loaders.common import connect, default_database_args
 except ModuleNotFoundError:  # pragma: no cover - direct module execution fallback
+    from pipeline.common.call_unit import PER_CHUNK, load_call_unit, match_by_number
     from pipeline.common.corpus_shadow_sync import sync_shadow_tables
     from pipeline.common.anchor_normalization import (
         DEFAULT_MAPPING_VERSION as ANCHOR_MAPPING_VERSION,
@@ -123,6 +125,27 @@ QUERY_BASE_RESPONSE_SCHEMA: dict[str, Any] = {
         "query_type": {"type": "string"},
         "answerability_type": {"type": "string"},
         "style_note": {"type": "string"},
+    },
+    "additionalProperties": True,
+}
+
+QUERY_GROUP_RESPONSE_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "required": ["queries"],
+    "properties": {
+        "queries": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["no", "query_ko"],
+                "properties": {
+                    "no": {"type": "integer"},
+                    "query_ko": {"type": "string"},
+                    "style_note": {"type": "string"},
+                },
+                "additionalProperties": True,
+            },
+        },
     },
     "additionalProperties": True,
 }
@@ -282,6 +305,13 @@ def _read_prompt(path: Path) -> str:
     return path.read_text(encoding="utf-8")
 
 
+def _generation_call_unit(config: ExperimentConfig) -> str:
+    unit = load_call_unit(config.raw)
+    if unit == PER_CHUNK and (config.generation_strategy.strip().upper() != "C" or config.enable_code_mixed):
+        raise ValueError("llm_call_unit=chunk is supported only for strategy C without enable_code_mixed")
+    return unit
+
+
 def _resolve_prompt_bundle(
     connection: psycopg.Connection[Any],
     *,
@@ -294,7 +324,9 @@ def _resolve_prompt_bundle(
     query_paths = {
         "A": prompt_root / "query_generation" / "gen_a_v1.md",
         "B": prompt_root / "query_generation" / "gen_b_v1.md",
-        "C": prompt_root / "query_generation" / "gen_c_v1.md",
+        "C": prompt_root / "query_generation" / (
+            "gen_c_chunk_v1.md" if _generation_call_unit(config) == PER_CHUNK else "gen_c_v1.md"
+        ),
         "D": prompt_root / "query_generation" / "gen_d_v1.md",
         "E": prompt_root / "query_generation" / "gen_e_v1.md",
         "F": prompt_root / "query_generation" / "gen_f_v1.md",
@@ -1930,7 +1962,8 @@ def _build_query_payload(
 ) -> dict[str, Any]:
     strategy = generation_strategy.strip().upper()
     original_chunk_en = "" if strategy in {"F", "G"} else chunk.chunk_text
-    payload_original_chunk_ko = "" if strategy == "B" else original_chunk_ko
+    # For C the "Korean" chunk is the English one again.
+    payload_original_chunk_ko = "" if strategy in {"B", "C"} else original_chunk_ko
     payload_translated_chunk_ko = translated_chunk_ko
     payload_summary_ko = extractive_summary_ko
     if strategy == "B" and b_payload_limits is not None:
@@ -2348,6 +2381,119 @@ def _query_count_for_chunk(config: ExperimentConfig, rng: random.Random) -> int:
     return max(1, int(round(config.avg_queries_per_chunk + rng.uniform(-0.9, 0.9))))
 
 
+def _other_query_types(distribution: dict[str, float], used: set[str]) -> dict[str, float]:
+    """The distribution without the types already used, or all of it when every type is used."""
+    rest = {name: weight for name, weight in distribution.items() if name not in used and weight > 0}
+    total = sum(rest.values())
+    return {name: weight / total for name, weight in rest.items()} if total > 0 else distribution
+
+
+def _plan_chunk_items(
+    *,
+    chunk: ChunkRow,
+    config: ExperimentConfig,
+    strategy: str,
+    prompts: PromptBundle,
+    relations: dict[str, dict[str, list[str]]],
+    glossary_terms: list[str],
+    method_id_cache: dict[str, str | None],
+    rng: random.Random,
+) -> list[PlannedQueryItem]:
+    source_fingerprint = _source_fingerprint(chunk)
+    one_call = _generation_call_unit(config) == PER_CHUNK
+    items: list[PlannedQueryItem] = []
+    for query_index in range(_query_count_for_chunk(config, rng)):
+        distribution = config.query_type_distribution
+        if one_call:
+            distribution = _other_query_types(distribution, {item.query_type for item in items})
+        query_type = _weighted_choice(rng, distribution)
+        answerability_type, target_chunk_ids = _select_answerability_target(
+            chunk,
+            _weighted_choice(rng, config.answerability_distribution),
+            relations,
+            rng,
+        )
+        generation_strategy = _generation_strategy_for_query_type(
+            strategy,
+            query_type,
+            config.enable_code_mixed,
+        )
+        query_prompt_asset = prompts.query_assets[generation_strategy]
+        items.append(
+            PlannedQueryItem(
+                chunk=chunk,
+                query_index=query_index,
+                query_type=query_type,
+                answerability_type=answerability_type,
+                target_chunk_ids=target_chunk_ids,
+                generation_strategy=generation_strategy,
+                raw_table_name=_raw_table_for_strategy(generation_strategy),
+                generation_method_id=method_id_cache.get(generation_strategy),
+                query_prompt_asset=query_prompt_asset,
+                query_prompt_text=prompts.query_texts[generation_strategy],
+                stable_query_id=_stable_id(
+                    [
+                        generation_strategy,
+                        chunk.chunk_id,
+                        source_fingerprint,
+                        query_prompt_asset.version,
+                        query_type,
+                        answerability_type,
+                        str(query_index),
+                    ]
+                ),
+                source_fingerprint=source_fingerprint,
+                glossary_terms_keep_english=glossary_terms,
+            )
+        )
+    return items
+
+
+def _llm_query_group(
+    client: LlmClient,
+    *,
+    items: list[PlannedQueryItem],
+    prompt_text: str,
+    summary_en: str,
+    summary_ko: str,
+) -> dict[str, dict[str, Any]]:
+    """The answers for the questions of one chunk by query ID. Empty when the answer did not fit them twice."""
+    chunk = items[0].chunk
+    payload: dict[str, Any] = {
+        "title": chunk.title,
+        "product": chunk.product_name,
+        "version": chunk.version_label,
+        "original_chunk_en": chunk.chunk_text,
+        "extractive_summary_en": summary_en,
+        "extractive_summary_ko": summary_ko,
+        "glossary_terms_keep_english": items[0].glossary_terms_keep_english,
+        "questions": [{"no": number, "query_type": item.query_type} for number, item in enumerate(items, start=1)],
+    }
+    for purpose in ("generate_query", "generate_query_retry"):
+        response = _llm_query_json(
+            client,
+            prompt_text=prompt_text,
+            payload=payload,
+            response_schema=QUERY_GROUP_RESPONSE_SCHEMA,
+            request_purpose=purpose,
+            trace_id=f"chunk:{chunk.chunk_id}",
+        )
+        try:
+            answers = match_by_number(response.get("queries"), len(items))
+            blank = [number for number, answer in answers.items() if not str(answer.get("query_ko") or "").strip()]
+            if blank:
+                raise ValueError(f"questions without text: {blank}")
+        except ValueError as exception:
+            LOGGER.warning("Query answer does not fit the questions. chunk=%s reason=%s", chunk.chunk_id, exception)
+            payload = {**payload, "retry_hint": f"The previous answer was refused: {exception}. Return every no once."}
+            continue
+        return {
+            item.stable_query_id: {**answers[number], "_llm_meta": response.get("_llm_meta")}
+            for number, item in enumerate(items, start=1)
+        }
+    return {}
+
+
 def _plan_query_items(
     *,
     chunks: list[ChunkRow],
@@ -2365,54 +2511,17 @@ def _plan_query_items(
         if max_total_queries is not None and len(planned) >= max_total_queries:
             break
         chunk_glossary_terms = glossary_by_doc.get(chunk.document_id, [])[:12]
-        base_count = _query_count_for_chunk(config, rng)
-        source_fingerprint = _source_fingerprint(chunk)
-        for query_index in range(base_count):
-            if max_total_queries is not None and len(planned) >= max_total_queries:
-                break
-            query_type = _weighted_choice(rng, config.query_type_distribution)
-            answerability_type = _weighted_choice(rng, config.answerability_distribution)
-            answerability_type, target_chunk_ids = _select_answerability_target(
-                chunk,
-                answerability_type,
-                relations,
-                rng,
-            )
-            generation_strategy = _generation_strategy_for_query_type(
-                strategy,
-                query_type,
-                config.enable_code_mixed,
-            )
-            raw_table_name = _raw_table_for_strategy(generation_strategy)
-            query_prompt_asset = prompts.query_assets[generation_strategy]
-            stable_query_id = _stable_id(
-                [
-                    generation_strategy,
-                    chunk.chunk_id,
-                    source_fingerprint,
-                    query_prompt_asset.version,
-                    query_type,
-                    answerability_type,
-                    str(query_index),
-                ]
-            )
-            planned.append(
-                PlannedQueryItem(
-                    chunk=chunk,
-                    query_index=query_index,
-                    query_type=query_type,
-                    answerability_type=answerability_type,
-                    target_chunk_ids=target_chunk_ids,
-                    generation_strategy=generation_strategy,
-                    raw_table_name=raw_table_name,
-                    generation_method_id=method_id_cache.get(generation_strategy),
-                    query_prompt_asset=query_prompt_asset,
-                    query_prompt_text=prompts.query_texts[generation_strategy],
-                    stable_query_id=stable_query_id,
-                    source_fingerprint=source_fingerprint,
-                    glossary_terms_keep_english=chunk_glossary_terms,
-                )
-            )
+        items = _plan_chunk_items(
+            chunk=chunk,
+            config=config,
+            strategy=strategy,
+            prompts=prompts,
+            relations=relations,
+            glossary_terms=chunk_glossary_terms,
+            method_id_cache=method_id_cache,
+            rng=rng,
+        )
+        planned.extend(items if max_total_queries is None else items[: max_total_queries - len(planned)])
     return planned
 
 
@@ -3263,6 +3372,7 @@ def run_generation(
     strategy = config.generation_strategy.strip().upper()
     b_summary_max_chars = _b_summary_max_chars(config.raw) if strategy == "B" else B_DEFAULT_SUMMARY_MAX_CHARS
     b_payload_limits = _b_query_payload_limits(config.raw) if strategy == "B" else None
+    call_unit = _generation_call_unit(config)
     llm_execution_mode = _llm_execution_mode(config.raw)
     if llm_execution_mode == "gemini_batch" and strategy != "B":
         raise ValueError("llm_execution_mode=gemini_batch is currently supported only for Strategy B")
@@ -3308,6 +3418,7 @@ def run_generation(
                 "queries_per_chunk": config.raw.get("queries_per_chunk"),
                 "random_chunk_sampling": bool(config.raw.get("random_chunk_sampling", False)),
                 "llm_execution_mode": llm_execution_mode,
+                "llm_call_unit": call_unit,
                 "gemini_batch_input_mode": (
                     _gemini_batch_input_mode(config.raw)
                     if llm_execution_mode == "gemini_batch"
@@ -3504,39 +3615,30 @@ def run_generation(
                 break
             chunk_glossary_terms = glossary_by_doc.get(chunk.document_id, [])[:12]
             chunk_glossary_term_candidates = glossary_term_candidates_by_doc.get(chunk.document_id, [])
-            base_count = _query_count_for_chunk(config, rng)
-            source_fingerprint = _source_fingerprint(chunk)
-            for query_index in range(base_count):
+            chunk_items = _plan_chunk_items(
+                chunk=chunk,
+                config=config,
+                strategy=strategy,
+                prompts=prompts,
+                relations=relations,
+                glossary_terms=chunk_glossary_terms,
+                method_id_cache=method_id_cache,
+                rng=rng,
+            )
+            group_answers: dict[str, dict[str, Any]] | None = None
+            for item_index, item in enumerate(chunk_items):
                 if max_total_queries is not None and generated_count >= max_total_queries:
                     break
-                query_type = _weighted_choice(rng, config.query_type_distribution)
-                answerability_type = _weighted_choice(rng, config.answerability_distribution)
-                answerability_type, target_chunk_ids = _select_answerability_target(
-                    chunk,
-                    answerability_type,
-                    relations,
-                    rng,
-                )
-                generation_strategy = _generation_strategy_for_query_type(
-                    strategy,
-                    query_type,
-                    config.enable_code_mixed,
-                )
-                raw_table_name = _raw_table_for_strategy(generation_strategy)
-                generation_method_id = method_id_cache.get(generation_strategy)
-                query_prompt_asset = prompts.query_assets[generation_strategy]
-                query_prompt_text = prompts.query_texts[generation_strategy]
-                stable_query_id = _stable_id(
-                    [
-                        generation_strategy,
-                        chunk.chunk_id,
-                        source_fingerprint,
-                        query_prompt_asset.version,
-                        query_type,
-                        answerability_type,
-                        str(query_index),
-                    ]
-                )
+                query_type = item.query_type
+                answerability_type = item.answerability_type
+                target_chunk_ids = item.target_chunk_ids
+                generation_strategy = item.generation_strategy
+                raw_table_name = item.raw_table_name
+                generation_method_id = item.generation_method_id
+                query_prompt_asset = item.query_prompt_asset
+                query_prompt_text = item.query_prompt_text
+                stable_query_id = item.stable_query_id
+                source_fingerprint = item.source_fingerprint
 
                 generation_asset_ids: list[str] = []
                 en_summary = ""
@@ -3701,14 +3803,38 @@ def run_generation(
                     b_payload_limits=b_payload_limits if generation_strategy == "B" else None,
                 )
                 query_response_schema = _query_response_schema_for_strategy(generation_strategy)
-                query_response = _llm_query_json(
-                    query_client,
-                    prompt_text=query_prompt_text,
-                    payload=query_payload,
-                    response_schema=query_response_schema,
-                    request_purpose="generate_query",
-                    trace_id=f"query:{stable_query_id}",
-                )
+                if call_unit == PER_CHUNK:
+                    if group_answers is None:
+                        group_answers = _llm_query_group(
+                            query_client,
+                            items=[
+                                other
+                                for other in chunk_items[item_index:]
+                                if not _find_cached_query(
+                                    connection,
+                                    table_name=other.raw_table_name,
+                                    synthetic_query_id=other.stable_query_id,
+                                    source_fingerprint=other.source_fingerprint,
+                                    prompt_template_version=other.query_prompt_asset.version,
+                                )
+                            ],
+                            prompt_text=query_prompt_text,
+                            summary_en=en_summary,
+                            summary_ko=summary_ko,
+                        )
+                    if stable_query_id not in group_answers:
+                        skipped_empty_count += 1
+                        continue
+                    query_response = group_answers[stable_query_id]
+                else:
+                    query_response = _llm_query_json(
+                        query_client,
+                        prompt_text=query_prompt_text,
+                        payload=query_payload,
+                        response_schema=query_response_schema,
+                        request_purpose="generate_query",
+                        trace_id=f"query:{stable_query_id}",
+                    )
                 query_text, extra_trace = _extract_query_text(
                     generation_strategy=generation_strategy,
                     query_type=query_type,
@@ -3799,6 +3925,7 @@ def run_generation(
                                 "fg_summary_mode": fg_summary_mode if generation_strategy in {"F", "G"} else None,
                                 "related_chunks_ko_count": len(related_chunks_ko),
                                 "translated_chunk_excerpt": translated_chunk_ko[:320],
+                                "llm_call_unit": call_unit,
                                 **extra_trace,
                             },
                         }
@@ -3855,6 +3982,7 @@ def run_generation(
             "relation_source_chunks_loaded": len(relations),
             "glossary_documents_loaded": len(glossary_by_doc),
             "llm_execution_mode": llm_execution_mode,
+            "llm_call_unit": call_unit,
             "b_summary_mode": "extractive" if strategy == "B" else None,
             "b_summary_max_chars": b_summary_max_chars if strategy == "B" else None,
             "b_query_payload_limits": _b_query_payload_limits_dict(b_payload_limits) if strategy == "B" else None,

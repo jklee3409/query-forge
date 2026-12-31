@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import random
 import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -18,6 +19,7 @@ from pipeline.generation.synthetic_query_generator import BatchJsonExecution
 from pipeline.generation.synthetic_query_generator import ChunkRow
 from pipeline.generation.synthetic_query_generator import GeminiBatchExecutionError
 from pipeline.generation.synthetic_query_generator import LlmRequestRejectedError
+from pipeline.generation.synthetic_query_generator import PlannedQueryItem
 from pipeline.generation.synthetic_query_generator import PromptBundle
 from pipeline.generation.synthetic_query_generator import TRANSLATION_SEGMENTATION_VERSION
 from pipeline.generation.synthetic_query_generator import _b_summary_max_chars
@@ -27,6 +29,7 @@ from pipeline.generation.synthetic_query_generator import _build_query_payload
 from pipeline.generation.synthetic_query_generator import _build_query_row_payload
 from pipeline.generation.synthetic_query_generator import _extract_query_text
 from pipeline.generation.synthetic_query_generator import _gemini_batch_input_mode
+from pipeline.generation.synthetic_query_generator import _generation_call_unit
 from pipeline.generation.synthetic_query_generator import _generation_strategy_for_query_type
 from pipeline.generation.synthetic_query_generator import _is_max_tokens_truncation_error
 from pipeline.generation.synthetic_query_generator import _deterministic_summary_template_version
@@ -34,7 +37,9 @@ from pipeline.generation.synthetic_query_generator import _bounded_query_evidenc
 from pipeline.generation.synthetic_query_generator import _compact_ko_evidence_summary
 from pipeline.generation.synthetic_query_generator import _execute_gemini_batch_json_requests
 from pipeline.generation.synthetic_query_generator import _llm_execution_mode
+from pipeline.generation.synthetic_query_generator import _llm_query_group
 from pipeline.generation.synthetic_query_generator import _load_chunks
+from pipeline.generation.synthetic_query_generator import _plan_chunk_items
 from pipeline.generation.synthetic_query_generator import _primary_chunk_text
 from pipeline.generation.synthetic_query_generator import _query_count_for_chunk
 from pipeline.generation.synthetic_query_generator import _query_response_schema_for_strategy
@@ -788,6 +793,91 @@ class SyntheticQueryGeneratorSchemaTests(unittest.TestCase):
         self.assertEqual(
             attach_cached.call_args.kwargs["generation_asset_ids"],
             ["translation-asset", "summary-asset"],
+        )
+
+    def test_c_sends_the_english_chunk_once(self) -> None:
+        chunk = _chunk()
+        payload = _build_query_payload(
+            chunk=chunk,
+            generation_strategy="C",
+            original_chunk_ko=chunk.chunk_text,
+            related_chunks_ko=[],
+            extractive_summary_en="summary",
+            translated_chunk_ko="",
+            extractive_summary_ko="요약",
+            glossary_terms_keep_english=[],
+            query_type="reason",
+            answerability_type="single",
+            target_chunk_ids=[chunk.chunk_id],
+        )
+        self.assertEqual(payload["original_chunk_en"], chunk.chunk_text)
+        self.assertEqual(payload["original_chunk_ko"], "")
+
+    def test_one_call_per_chunk_is_only_for_strategy_c(self) -> None:
+        config = _experiment_config_for_b()
+        self.assertEqual(_generation_call_unit(config), "query")
+        config.raw["llm_call_unit"] = "chunk"
+        with self.assertRaisesRegex(ValueError, "strategy C"):
+            _generation_call_unit(config)
+        config.generation_strategy = "C"
+        self.assertEqual(_generation_call_unit(config), "chunk")
+        config.enable_code_mixed = True  # would send some of the questions to strategy D
+        with self.assertRaisesRegex(ValueError, "strategy C"):
+            _generation_call_unit(config)
+
+    def test_questions_of_one_call_have_different_types(self) -> None:
+        config = _experiment_config_for_b()
+        config.generation_strategy = "C"
+        config.query_type_distribution = {"reason": 0.9, "procedure": 0.05, "definition": 0.05}
+        config.raw["queries_per_chunk"] = 3
+        plan = lambda seed: _plan_chunk_items(  # noqa: E731
+            chunk=_chunk(), config=config, strategy="C", prompts=_prompt_bundle(), relations={},
+            glossary_terms=[], method_id_cache={}, rng=random.Random(seed),
+        )
+        self.assertTrue(any(len({item.query_type for item in plan(seed)}) < 3 for seed in range(5)))
+        config.raw["llm_call_unit"] = "chunk"
+        for seed in range(5):
+            self.assertEqual({item.query_type for item in plan(seed)}, {"reason", "procedure", "definition"})
+        config.raw["queries_per_chunk"] = 4  # more questions than types
+        self.assertEqual(len(plan(0)), 4)
+
+    def test_group_answers_are_matched_by_number(self) -> None:
+        items = self._group_items()
+        answer = {"queries": [{"no": 2, "query_ko": "둘"}, {"no": 1, "query_ko": "하나"}]}
+        with patch("pipeline.generation.synthetic_query_generator._llm_query_json", return_value=answer) as call:
+            answers = self._ask_group(items)
+        self.assertEqual([answers[item.stable_query_id]["query_ko"] for item in items], ["하나", "둘"])
+        call.assert_called_once()
+        sent = call.call_args.kwargs["payload"]
+        self.assertEqual([question["no"] for question in sent["questions"]], [1, 2])
+        self.assertNotIn("original_chunk_ko", sent)
+
+    def test_a_group_answer_that_does_not_fit_is_asked_once_more_and_then_dropped(self) -> None:
+        items = self._group_items()
+        good = {"queries": [{"no": 1, "query_ko": "하나"}, {"no": 2, "query_ko": "둘"}]}
+        part = {"queries": [{"no": 1, "query_ko": "하나"}]}
+        blank = {"queries": [{"no": 1, "query_ko": "하나"}, {"no": 2, "query_ko": " "}]}
+        for responses, expected in (([part, good], 2), ([blank, good], 2), ([part, part], 0), ([blank, blank], 0)):
+            with self.subTest(responses=responses), patch(
+                "pipeline.generation.synthetic_query_generator._llm_query_json", side_effect=responses
+            ) as call:
+                self.assertEqual(len(self._ask_group(items)), expected)
+                self.assertEqual(call.call_count, 2)
+                self.assertIn("retry_hint", call.call_args.kwargs["payload"])
+
+    def _group_items(self) -> list[PlannedQueryItem]:
+        config = _experiment_config_for_b()
+        config.generation_strategy = "C"
+        config.query_type_distribution = {"reason": 0.5, "procedure": 0.5}
+        config.raw.update(queries_per_chunk=2, llm_call_unit="chunk")
+        return _plan_chunk_items(
+            chunk=_chunk(), config=config, strategy="C", prompts=_prompt_bundle(), relations={},
+            glossary_terms=[], method_id_cache={}, rng=random.Random(1),
+        )
+
+    def _ask_group(self, items: list[PlannedQueryItem]) -> dict[str, dict[str, object]]:
+        return _llm_query_group(
+            _FakeClient(), items=items, prompt_text="prompt", summary_en="summary", summary_ko="요약",
         )
 
     def test_a_plan_fixes_the_chunks_and_the_queries_per_chunk(self) -> None:
