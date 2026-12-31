@@ -1,0 +1,39 @@
+# 재작성이 검색을 올리는지 판정하는 기준.
+# 시험용(test) 문항은 status가 confirmed일 때만 돌릴 수 있다. 확정한 뒤에는 고치지 않고 새 버전을 만든다.
+version: 1
+status: draft
+confirmed_on: null
+
+primary_metric: success@5
+# 이보다 작은 차이는 있어도 의미가 작다고 본다. 0.03은 100문항 중 3문항이다.
+minimum_difference: 0.03
+confidence: 0.95
+resamples: 10000
+seed: 20261231
+
+question_sets:
+  - manifest: data/eval/kubernetes_ko_grounded_360_v1.manifest.json
+    file_sha256: 3b83f8c079428f3f2b8fdd4f30edb4c5154c3dcde36354f758aca34b590d9ba7
+  - manifest: data/eval/spring_ko_grounded_360_v1.manifest.json
+    file_sha256: 4eae513e9097f563dbf2687da7f90fe06cc240c8bc375275fb6a90abec8da5cc
+
+# 이 비교로만 판정한다. 여러 번 비교한 만큼 p값을 보정한다(Holm).
+primary_comparisons:
+  - name: 원 질문 대 전체 방식
+    before: raw_only
+    after: anchor_aware_rewrite
+  - name: 메모리 없는 재작성 대 전체 방식
+    before: rewrite_without_memory
+    after: anchor_aware_rewrite
+
+# 참고용이다. 판정하지 않는다.
+reference_comparisons:
+  - name: 원 질문 대 메모리 없는 재작성
+    before: raw_only
+    after: rewrite_without_memory
+  - name: 메모리만 더한 몫
+    before: rewrite_without_memory
+    after: selective_rewrite
+  - name: Anchor만 더한 몫
+    before: selective_rewrite
+    after: anchor_aware_rewrite

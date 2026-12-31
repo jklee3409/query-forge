@@ -10,6 +10,7 @@ from collectors.spring_docs_collector import collect_documents, source_directori
 from datasets.import_eval_jsonl import run_eval_jsonl_import
 from datasets.register_question_set import register_question_set
 from eval.answer_eval import run_answer_eval_from_env
+from eval.condition_comparison import run_condition_comparison
 from eval.retrieval_context import RetrievalContextError
 from eval.retrieval_eval import run_retrieval_eval_from_env
 from gating.quality_gating import run_quality_gating_from_env
@@ -43,6 +44,7 @@ COMMANDS = (
     "build-eval-dataset",
     "import-eval-jsonl",
     "register-question-set",
+    "compare-conditions",
     "eval-retrieval",
     "eval-answer",
 )
@@ -208,6 +210,14 @@ def build_parser() -> argparse.ArgumentParser:
     register.add_argument("--db-user", default="query_forge")
     register.add_argument("--db-password", default="query_forge")
     register.add_argument("--log-level", default="INFO")
+
+    compare = subparsers.add_parser(
+        "compare-conditions", help="compare conditions that answered the same frozen questions; reads files only")
+    compare.add_argument("--criteria", default="configs/eval/decision_criteria_v1.yaml")
+    compare.add_argument("--rankings", nargs="+", required=True, help="eval_rankings files written by eval-retrieval")
+    compare.add_argument("--labels", nargs="*", default=[], help="label files that add answers found later")
+    compare.add_argument("--output-dir", default="data/reports")
+    compare.add_argument("--log-level", default="INFO")
 
     return parser
 
@@ -375,6 +385,16 @@ def main() -> int:
             db_name=args.db_name,
             db_user=args.db_user,
             db_password=args.db_password,
+        )
+        print(json.dumps(summary, ensure_ascii=False, indent=2))
+        return 0
+
+    if args.command == "compare-conditions":
+        summary = run_condition_comparison(
+            criteria_path=Path(args.criteria),
+            rankings_paths=[Path(path) for path in args.rankings],
+            labels_paths=[Path(path) for path in args.labels],
+            output_dir=Path(args.output_dir),
         )
         print(json.dumps(summary, ensure_ascii=False, indent=2))
         return 0
