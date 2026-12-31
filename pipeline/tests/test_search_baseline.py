@@ -1,8 +1,14 @@
 from __future__ import annotations
 
 import re
+import tempfile
 import unittest
+from pathlib import Path
+from unittest import mock
 
+import numpy as np
+
+from pipeline.eval import search_baseline
 from pipeline.eval.question_set import Passage
 from pipeline.eval.search_baseline import (
     Encoder, answers_in_pieces, best_parents, fuse, judged_share, recommend, split_offsets, top_ids, within_budget,
@@ -15,7 +21,38 @@ def word_offsets(text: str) -> list[tuple[int, int]]:
     return [match.span() for match in re.finditer(r"\S+", text)]
 
 
+class FakeModel:
+    """Turns a text into its length. It stops like a computer that was switched off once ``left`` parts are done."""
+
+    def __init__(self, left: int) -> None:
+        self.left, self.seen = left, []
+
+    def encode(self, texts: list[str], **_: object) -> np.ndarray:
+        if self.left == 0:
+            raise KeyboardInterrupt
+        self.left -= 1
+        self.seen += texts
+        return np.array([[len(text), 1.0] for text in texts])
+
+
 class SearchBaselineTest(unittest.TestCase):
+
+    def test_an_interrupted_embedding_continues_after_the_last_saved_part(self) -> None:
+        texts = ["a" * length for length in (5, 1, 4, 2, 3)]
+        encoder = Encoder("model", "revision")
+        notes = {"passage_seconds": {}}
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(search_baseline, "PART_SIZE", 2):
+            cache, first = Path(folder), FakeModel(1)
+            with self.assertRaises(KeyboardInterrupt):
+                search_baseline._vectors(encoder, lambda: first, texts, cache, notes)
+            second = FakeModel(9)
+            vectors = search_baseline._vectors(encoder, lambda: second, texts, cache, notes)
+
+        self.assertEqual(second.seen, ["aaa", "aaaa", "aaaaa"])
+        self.assertEqual(vectors[:, 0].tolist(), [5, 1, 4, 2, 3])
+
+    def test_the_batch_size_does_not_make_saved_vectors_unusable(self) -> None:
+        self.assertEqual(Encoder("m", "r").identity(), Encoder("m", "r", batch_size=4).identity())
 
     def test_fusion_adds_the_weighted_reciprocal_ranks_like_the_chat_search(self) -> None:
         fused = fuse({"dense": ["a", "b"], "text": ["b", "c"]}, {"dense": 0.58, "text": 0.42})

@@ -36,6 +36,7 @@ MODES = ("text", "dense", "hybrid")
 TERM = re.compile(r"[@A-Za-z0-9_./:$-]{2,}|[가-힣]{2,}")
 PUNCTUATION = "./:@$_-"
 BUDGET_METRIC = "success@same_text"
+PART_SIZE = 64
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,6 +47,7 @@ class Encoder:
     passage_prefix: str = ""
     max_tokens: int = 512
     dimensions: int | None = None
+    batch_size: int = 16
 
     def passage(self, text: str) -> str:
         return self.passage_prefix + text
@@ -54,7 +56,8 @@ class Encoder:
         return self.query_prefix + text
 
     def identity(self) -> str:
-        return json.dumps(asdict(self), sort_keys=True)
+        """What decides the vectors. The batch size only decides how long they take."""
+        return json.dumps({name: value for name, value in asdict(self).items() if name != "batch_size"}, sort_keys=True)
 
     def load(self, model_dir: Path | None = None) -> Any:
         """Opens only a model that is already on this computer, and never runs code from its repository.
@@ -333,13 +336,40 @@ def _vectors(
     path = cache_dir / f"{digest.hexdigest()[:24]}.npz"
     if not path.exists():
         LOGGER.info("[search-baseline] embedding %s texts with %s", len(texts), encoder.model)
-        started = time.perf_counter()
-        vectors = model().encode(
-            [encoder.passage(text) for text in texts], batch_size=16, normalize_embeddings=True, show_progress_bar=False)
-        np.savez(path, vectors=np.asarray(vectors, dtype=np.float32), seconds=time.perf_counter() - started)
+        vectors, seconds = _encode_in_parts(encoder, model, texts, path)
+        np.savez(path, vectors=vectors, seconds=seconds)
     with np.load(path) as saved:
         notes["passage_seconds"][f"{encoder.model} {len(texts)}"] = round(float(saved["seconds"]), 1)
         return saved["vectors"]
+
+
+def _encode_in_parts(
+    encoder: Encoder, model: Callable[[], Any], texts: list[str], path: Path,
+) -> tuple[np.ndarray, float]:
+    """Saves the vectors after every part, so that a run that was interrupted continues where it stopped."""
+    folder = path.with_suffix(".parts")
+    folder.mkdir(exist_ok=True)
+    # Texts of similar length share a batch, because every text is padded to the longest one of its batch.
+    order = sorted(range(len(texts)), key=lambda index: len(texts[index]))
+    vectors, seconds = None, 0.0
+    for start in range(0, len(order), PART_SIZE):
+        part = order[start:start + PART_SIZE]
+        saved = folder / f"{start:06d}.npz"
+        if not saved.exists():
+            started = time.perf_counter()
+            encoded = model().encode(
+                [encoder.passage(texts[index]) for index in part], batch_size=encoder.batch_size,
+                normalize_embeddings=True, show_progress_bar=False)
+            unfinished = saved.with_suffix(".tmp.npz")
+            np.savez(unfinished, vectors=np.asarray(encoded, dtype=np.float32), seconds=time.perf_counter() - started)
+            unfinished.replace(saved)
+            LOGGER.info("[search-baseline] %s of %s texts", start + len(part), len(order))
+        with np.load(saved) as content:
+            if vectors is None:
+                vectors = np.empty((len(texts), content["vectors"].shape[1]), dtype=np.float32)
+            vectors[part] = content["vectors"]
+            seconds += float(content["seconds"])
+    return vectors, seconds
 
 
 def _text_search(connection: Any, table: str, domain: str, question: str, limit: int) -> list[str]:

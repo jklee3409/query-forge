@@ -13,6 +13,7 @@
 - `app/llm_usage_policy.yml`: 하루 LLM 비용 한도와 모델별 단가. backend와 pipeline이 함께 읽음
 - `app/sources/*.yaml`: 수집 대상 소스 정의(Spring Boot/Data/Framework/Security, PostgreSQL current docs, PostGIS docs)
 - `eval/search_baseline_v1.yaml`: LLM 없는 검색 비교의 조건, 임베딩 모델의 버전과 접두어, 청크를 나누는 길이
+- `eval/search_baseline_v2.yaml`: v1에 `Qwen3-Embedding-0.6B`를 더한 비교
 - `eval/decision_criteria_v1.yaml`: 재작성이 검색을 올리는지 판정하는 기준. `status: draft`인 동안은 시험용 문항을 돌릴 수 없음
 - `experiments/*.yaml`: generation/gating/eval 실험 프리셋(`gen_*`, `e2e_*`, `rule_*`, `rewrite_*` 등)
 - `prompts/query_generation/gen_[a-g]_v1.md`: 전략별 합성 질의 프롬프트
