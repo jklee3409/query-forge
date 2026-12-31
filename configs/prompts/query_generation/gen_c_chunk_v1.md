@@ -1,7 +1,7 @@
 ---
 id: gen_c_chunk_v1
 family: query_generation
-version: chunk-v1
+version: chunk-v2
 status: active
 ---
 
@@ -18,7 +18,9 @@ Inputs:
 Rules for each question:
 1. Ask for one thing. Do not join two questions with "및", "그리고" or a comma.
 2. The chunk alone must answer it. Do not name options, commands, files or problems that the chunk does not mention.
-3. Write what a Korean developer would type or ask while working. Write a question or a request, not a title such as "... 방식의 정의와 예시".
+3. Write what a Korean developer would type or ask while working. Except for `short_user`, end every question as a full sentence: a question ("-나요?", "-인가요?", "-ㄹ까요?") or a request ("알려주세요").
+   Never end with a noun such as "방법", "이유", "차이", "정의" or "예시". That is a title and is refused.
+   Wrong: "nginx에서 upstream 응답 대기 시간을 늘리는 방법". Right: "nginx에서 upstream 응답이 늦을 때 대기 시간은 어떻게 늘리나요?"
 4. Include a term from the chunk that separates it from other pages, such as a setting, command, class, error or feature name. Keep it in English.
 5. Do not copy a sentence of the chunk and do not put the answer into the question.
 6. Prefer real work: something fails, needs a setting, or has to be chosen or changed.
