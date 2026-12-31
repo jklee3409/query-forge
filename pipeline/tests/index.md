@@ -11,7 +11,8 @@ Focused Python unit tests for pipeline runtime helpers, evaluation logic, LLM cl
 - Java client coverage includes the runtime override payload and the existing official raw-row mode reproduction for work item 03-A.
 - `test_retrieval_eval_compare.py` covers the Phase 8C/8D legacy vs Java-backed comparison runner, report schema contract, metric deltas, mismatch rows, mode validation, Phase 9 readiness note, and fake Java client injection.
 - `test_strategy_router_eval.py` covers the opt-in retrieval-eval `strategy_router` decision rules and sample trace fallback behavior.
-- `test_eval_dataset_commands.py` checks that `build-eval-dataset` and `import-eval-jsonl` delete no evaluation samples. The import cases run against a PostgreSQL container.
+- `test_eval_run_conditions.py` checks that each row runs and records its own condition, and that a row under another condition is not scored.
+- `test_eval_dataset_commands.py` checks that `build-eval-dataset` and `import-eval-jsonl` delete no evaluation samples and that an existing sample changes only on request. The import cases run against a PostgreSQL container.
 - `test_document_collection.py` runs the collector against a local HTTP site: blocked addresses, redirects, robots.txt, sitemap, page limit, and URL handling.
 - `test_general_html.py` covers main-content extraction for registered sites and checks that existing HTML shapes keep their sections and chunks.
 - `test_repeated_text.py` covers removal of site-wide repeated text and checks that existing sources are not touched.

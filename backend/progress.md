@@ -1,5 +1,12 @@
 # progress.md
 
+## [2026-12-31] 평가 API가 실제로 실행한 조건을 응답에 기록
+
+- 응답의 `condition`에 재작성, 메모리, Anchor, 모델 등 실제 실행 조건을 담고, Admin 결과의 `metric_contribution.condition`에 남긴다. 버전이 없는 평가도 재작성 진단과 채택하지 않은 쪽의 검색 결과를 trace로 준다. 스키마 변경은 없다.
+- `rewrite_memory_enabled=false`로 메모리 없는 재작성을 실행할 수 있다. 평가의 `selective_rewrite`도 채팅처럼 Anchor 설정을 따른다. 전에는 버전이 없는 평가가 이 설정을 무시했고, 공식 평가의 `anchor_aware_rewrite`는 설정이 꺼져 있으면 Anchor 없이 돌았다. 채팅의 동작은 그대로다.
+- 남은 문제: 채팅에서 `anchor_aware_rewrite`를 골라도 Anchor 설정이 꺼져 있으면 Anchor를 쓰지 않는다.
+- 평가 API, 채팅, Admin 결과 저장의 관련 테스트를 통과했다. 전체 테스트와 실제 모델 호출은 하지 않았다.
+
 ## [2026-12-31] 평가 API의 재작성 채택 규칙을 채팅과 통일
 
 - `eval_policy_version`이 없는 검색 평가도 `RewriteDecisionPolicy.decide`로 채택을 정한다. 전에는 원 질문보다 나쁜 후보도 그대로 썼다. 예전 동작은 `rewrite_rule=legacy_best_candidate`를 적은 요청에만 남겼다. 임계값과 계산식, 채팅의 동작은 그대로다.

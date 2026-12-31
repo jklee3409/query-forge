@@ -1,5 +1,12 @@
 # progress.md
 
+## [2026-12-31] 평가의 각 행을 자기 조건으로 실행
+
+- `forced_retrieval_mode`가 모든 행에 적용돼 `raw_only` 행까지 재작성으로 돌던 것을 고쳤다. 행마다 자기 모드로 실행하고, Java가 돌려준 `condition`이 행의 뜻과 다르면 채점하지 않는다. 조건은 행과 요약에 남긴다. 같은 조건을 두 이름으로 비교하는 설정은 DB에 연결하기 전에 거부한다.
+- 메모리 없이 재작성하는 `rewrite_without_memory`를 추가했다. 원 질문의 기준 점수는 항상 Java 검색으로 구한다. 전에는 버전이 없는 평가가 Python 검색을 기준으로 삼았고, `raw_only` 행이 없으면 기준을 0으로 두어 향상 폭이 부풀었다.
+- `import-eval-jsonl`은 이미 있는 문항의 내용이 다르면 멈춘다. 덮어쓰려면 `--update-existing`을 준다.
+- 관련 Python 테스트를 통과했다. 실제 DB와 모델로는 실행하지 않았다. 이전에 버전 없이 실행한 결과는 다시 계산하지 않았다.
+
 ## [2026-12-31] 평가의 재작성 채택 규칙을 Java로 통일
 
 - 새 평가는 Java 응답의 `rewriteRule`을 확인하고 행, 요약, 실행 기록에 남긴다. 요청한 규칙과 다르면 채점하지 않는다. Python 규칙은 `retrieval_eval_backend: legacy`와 `rewrite_rule: legacy_python_score`를 함께 적은 재현 실행에서만 돈다.

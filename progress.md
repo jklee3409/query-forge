@@ -1,5 +1,9 @@
 # progress.md
 
+## [2026-12-31] 평가 행마다 자기 조건으로 실행
+
+- 평가 결과의 각 행이 이름대로 실행됐는지 Java가 돌려준 조건으로 확인하고 기록한다. 메모리 없는 재작성을 비교 조건으로 추가했다. 등록된 평가 문항은 따로 요청할 때만 바뀐다. [평가 API](docs/api/rag_api.md), [backend 기록](backend/progress.md), [pipeline 기록](pipeline/progress.md)
+
 ## [2026-12-31] 재작성 채택 규칙 통일
 
 - 채팅과 평가가 서로 다른 규칙으로 재작성을 채택하던 것을 Java 규칙 하나로 맞추고, 결과에 규칙의 이름과 버전을 남긴다. 예전 규칙 두 개는 재현용으로만 남겼다. [평가 API](docs/api/rag_api.md), [backend 기록](backend/progress.md), [pipeline 기록](pipeline/progress.md)
