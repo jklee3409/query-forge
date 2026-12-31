@@ -171,6 +171,13 @@ def build_parser() -> argparse.ArgumentParser:
         subparser.add_argument("--log-level", default="INFO")
         if command == "eval-answer":
             subparser.add_argument("--retrieval-run-id")
+        if command == "eval-retrieval":
+            subparser.add_argument(
+                "--split", choices=("dev", "test"), default="dev",
+                help="questions of a registered question set. test needs confirmed --criteria and is recorded",
+            )
+            subparser.add_argument("--criteria", type=Path)
+            subparser.add_argument("--repeat-reason", help="why the test split has to run again")
 
     import_eval = subparsers.add_parser("import-eval-jsonl")
     import_eval.add_argument("--eval-dev", default="data/eval/human_eval_dev.jsonl")
@@ -373,7 +380,9 @@ def main() -> int:
         return 0
 
     if args.command == "eval-retrieval":
-        summary = run_retrieval_eval_from_env(args.experiment)
+        summary = run_retrieval_eval_from_env(
+            args.experiment, split=args.split, criteria_path=args.criteria, repeat_reason=args.repeat_reason,
+        )
         LOGGER.info("[pipeline] command=%s finished summary=%s", args.command, summary)
         print(json.dumps(summary, ensure_ascii=False, indent=2))
         return 0

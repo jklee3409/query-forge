@@ -155,7 +155,35 @@ class EvalRunConditionTests(unittest.TestCase):
                 retrieval_eval.run_retrieval_eval(experiment="conditions")
             connect.assert_not_called()
 
-    def _run(self, config, backend: _Backend) -> tuple[dict, list[dict]]:
+    def test_a_registered_question_set_keeps_the_full_ranking_of_every_row(self) -> None:
+        dataset = {"key": "docs", "version": "v1", "file_sha256": "abc"}
+        with patch.object(retrieval_eval, "registered_question_set", return_value=dataset), \
+                patch.object(retrieval_eval, "memory_covered_samples", return_value=["sample-1"]):
+            summary, _ = self._run(_config(["raw_only", "selective_rewrite"]), _Backend(), files="eval_rankings_*.json")
+
+        written = self.files[0]
+        self.assertEqual((written["dataset"], written["split"], written["depth"]), (dataset, "dev", 10))
+        self.assertEqual(written["memory_covered"], ["sample-1"])
+        raw, rewrite = written["rows"]
+        self.assertEqual((raw["mode"], raw["chunk_ids"], raw["candidate_chunk_ids"]), ("raw_only", ["chunk-1"], []))
+        self.assertEqual((rewrite["chunk_ids"], rewrite["candidate_chunk_ids"]), (["other"], [["worse"], ["other"]]))
+        self.assertEqual((rewrite["rewrite_applied"], rewrite["rewrite_failed"], rewrite["llm_calls"]), (True, False, 1))
+        self.assertEqual(rewrite["condition"]["embeddingModel"], "e5")
+        self.assertIn("eval_rankings_conditions_", summary["rankings_path"])
+
+    def test_other_datasets_write_no_rankings(self) -> None:
+        summary, _ = self._run(_config(["raw_only"]), _Backend(), files="eval_rankings_*.json")
+
+        self.assertEqual(self.files, [])
+        self.assertIsNone(summary["rankings_path"])
+
+    def test_the_test_split_is_refused_before_the_first_search(self) -> None:
+        backend = _Backend()
+        with self.assertRaisesRegex(ValueError, "registered"):
+            self._run(_config(["raw_only"]), backend, split="test")
+        self.assertEqual(backend.calls, [])
+
+    def _run(self, config, backend: _Backend, files: str = "none", **options) -> tuple[dict, list[dict]]:
         config.raw["eval_concurrency"] = 1
         recorder = MagicMock()
         recorder.return_value.start_run.return_value.experiment_run_id = ID
@@ -168,9 +196,10 @@ class EvalRunConditionTests(unittest.TestCase):
             root = Path(temporary)
             summary = retrieval_eval.run_retrieval_eval(
                 experiment="conditions", output_root=root, docs_root=root,
-                java_client=JavaRetrievalEvalClient("http://java", session=backend),
+                java_client=JavaRetrievalEvalClient("http://java", session=backend), **options,
             )
             rows = json.loads((root / "rewrite_cases_conditions.json").read_text(encoding="utf-8"))
+            self.files = [json.loads(path.read_text(encoding="utf-8")) for path in root.glob(files)]
         return summary, rows
 
 

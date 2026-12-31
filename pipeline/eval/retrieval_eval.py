@@ -14,6 +14,8 @@ from typing import Any
 import psycopg
 from psycopg.types.json import Jsonb
 
+from .rankings import memory_covered_samples, registered_question_set, write_rankings
+from .split_guard import LOG_NAME, finish_test_run, start_test_run
 from .retrieval_context import answer_snapshot, resolve_answer_mode, write_retrieval_context
 
 try:
@@ -1215,7 +1217,11 @@ def run_retrieval_eval(
     db_password: str = "query_forge",
     java_client: JavaRetrievalEvalClient | None = None,
     java_settings: JavaRetrievalEvalSettings | None = None,
+    split: str = "dev",
+    criteria_path: Path | None = None,
+    repeat_reason: str | None = None,
 ) -> dict[str, Any]:
+    """``split`` chooses the questions of a registered question set. Other datasets always run completely."""
     config = load_experiment_config(experiment, experiment_root=experiment_root)
     retrieval_backend = normalize_retrieval_backend(str(config.raw.get("retrieval_backend") or "local"))
     configured_eval_backend = retrieval_eval_backend_policy(config.raw)
@@ -1241,6 +1247,13 @@ def run_retrieval_eval(
     )()
     connection = connect(options, autocommit=False)
     try:
+        dataset_id = str(config.raw.get("dataset_id") or "").strip() or None
+        question_set = registered_question_set(connection, dataset_id)
+        test_log = output_root / LOG_NAME
+        test_run = start_test_run(
+            dataset=question_set, config=config, criteria_path=criteria_path, repeat_reason=repeat_reason,
+            log_path=test_log,
+        ) if split == "test" else None
         recorder = ExperimentRunRecorder(connection)
         run_context = recorder.start_run(
             experiment_key=config.experiment_key,
@@ -1254,12 +1267,12 @@ def run_retrieval_eval(
                 "retrieval_backend": retrieval_backend,
                 **eval_backend_metadata,
                 "rewrite_rule": rewrite_rule,
+                **({"question_set": question_set, "split": split} if question_set else {}),
                 **({"eval_policy_version": policy_version} if policy_version is not None else {}),
             },
             run_label="eval-retrieval",
         )
 
-        dataset_id = str(config.raw.get("dataset_id") or "").strip() or None
         synthetic_free_baseline = bool(config.raw.get("synthetic_free_baseline", False))
         memory_strategy_filters = [
             str(item).upper()
@@ -1294,7 +1307,9 @@ def run_retrieval_eval(
             java_client = build_java_retrieval_client_from_config(config.raw)
 
         eval_query_language = str(config.raw.get("eval_query_language") or "ko").strip().lower()
-        samples = load_eval_samples(connection, dataset_id=dataset_id, query_language=eval_query_language)
+        samples = load_eval_samples(
+            connection, dataset_id=dataset_id, query_language=eval_query_language, split=split,
+        )
         LOGGER.info(
             "retrieval_eval_parallelism samples=%s modes=%s concurrency=%s",
             len(samples),
@@ -1958,6 +1973,20 @@ def run_retrieval_eval(
             })
         if not java_settings:
             report_paths["raw_retrieval_cache"] = str(raw_cache_path)
+        rankings_path = write_rankings(
+            output_root,
+            config=config,
+            run_id=run_context.experiment_run_id,
+            dataset=question_set,
+            split=split,
+            rewrite_rule=summary_payload["rewrite_rule"],
+            eval_concurrency=eval_concurrency,
+            memory_covered=memory_covered_samples(connection, samples, source_gating_run_id),
+            evaluated=evaluated,
+        ) if question_set else None
+        summary_payload["rankings_path"] = str(rankings_path) if rankings_path else None
+        if rankings_path:
+            report_paths["rankings"] = str(rankings_path)
         summary_path.write_text(
             json.dumps(summary_payload, ensure_ascii=False, indent=2),
             encoding="utf-8",
@@ -2069,6 +2098,8 @@ def run_retrieval_eval(
             },
         )
         connection.commit()
+        if test_run:
+            finish_test_run(test_run, experiment_run_id=run_context.experiment_run_id, log_path=test_log)
         return summary_payload
     except Exception as exception:  # noqa: BLE001
         connection.rollback()
@@ -2116,10 +2147,15 @@ def _write_answer_context(
     )
 
 
-def run_retrieval_eval_from_env(experiment: str) -> dict[str, Any]:
+def run_retrieval_eval_from_env(
+    experiment: str, *, split: str = "dev", criteria_path: Path | None = None, repeat_reason: str | None = None,
+) -> dict[str, Any]:
     defaults = default_database_args()
     return run_retrieval_eval(
         experiment=experiment,
+        split=split,
+        criteria_path=criteria_path,
+        repeat_reason=repeat_reason,
         database_url=defaults["database_url"],
         db_host=defaults["db_host"],
         db_port=defaults["db_port"],
