@@ -52,6 +52,8 @@ tests/          stage-level regression tests
 
 `gating/quality_gating.py`는 generation strategy와 generation batch를 기준으로 대상을 좁힌 뒤 rule threshold, LLM self-eval, retrieval utility, diversity score, final score를 계산합니다. `memory/build_memory.py`는 accepted query를 snapshot 단위로 materialize합니다. 기본 RAG 평가에서 memory는 최종 검색어가 아니라 selective rewrite의 few-shot example과 anchor hint로 쓰입니다.
 
+전략 C와 게이팅은 `llm_call_unit`으로 LLM을 부르는 단위를 고릅니다. 기본값 `query`는 질문마다 한 번씩 부르고, `chunk`는 한 청크의 질문을 한 번에 만들고 한 번에 채점합니다. 응답은 질문 번호로 맞추며, 번호가 맞지 않으면 한 번 더 묻고 그래도 맞지 않으면 쓰지 않습니다. 채점의 통과 점수는 `self_eval_min_scores`, 짧은 길이 제한을 받는 질문 유형은 `rule_short_query_types`, 이미 통과한 질문과의 중복 검사 범위는 `dedup_scope`(`batch` 또는 `domain`)로 바꿉니다.
+
 ## 실행 예시
 
 ```powershell

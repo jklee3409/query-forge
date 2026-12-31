@@ -4,7 +4,7 @@ import json
 import logging
 import uuid
 from collections import Counter, defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -12,6 +12,7 @@ import psycopg
 from psycopg.types.json import Jsonb
 
 try:
+    from common.call_unit import PER_CHUNK, load_call_unit, match_by_number
     from common.cohere_reranker import CohereReranker, load_cohere_rerank_config
     from common.embeddings import cosine_similarity, embed_text
     from common.experiment_config import ExperimentConfig, load_experiment_config
@@ -22,6 +23,7 @@ try:
     from common.text_utils import copy_ratio, korean_ratio, special_char_ratio, token_count
     from loaders.common import connect, default_database_args
 except ModuleNotFoundError:  # pragma: no cover - direct module execution fallback
+    from pipeline.common.call_unit import PER_CHUNK, load_call_unit, match_by_number
     from pipeline.common.cohere_reranker import CohereReranker, load_cohere_rerank_config
     from pipeline.common.embeddings import cosine_similarity, embed_text
     from pipeline.common.experiment_config import ExperimentConfig, load_experiment_config
@@ -76,6 +78,38 @@ SELF_EVAL_RESPONSE_SCHEMA: dict[str, Any] = {
     "additionalProperties": True,
 }
 
+SELF_EVAL_GROUP_RESPONSE_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "required": ["results"],
+    "properties": {
+        "results": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["no", "answer_quote", "problems", "scores", "duplicate_of"],
+                "properties": {
+                    "no": {"type": "integer"},
+                    "answer_quote": {"type": "string"},
+                    "problems": {"type": "array", "items": {"type": "string"}},
+                    "scores": SELF_EVAL_RESPONSE_SCHEMA["properties"]["scores"],
+                    "duplicate_of": {"type": "integer"},
+                },
+                "additionalProperties": True,
+            },
+        },
+    },
+    "additionalProperties": True,
+}
+
+# The lowest scores that pass when a run does not set self_eval_min_scores.
+DEFAULT_SELF_EVAL_MIN_SCORES: dict[str, int] = {
+    "grounded": 4,
+    "answerable": 3,
+    "user_like": 3,
+    "naturalness": 3,
+    "copy_control": 3,
+}
+
 
 @dataclass(slots=True)
 class RawQueryRow:
@@ -100,6 +134,42 @@ class ChunkItem:
     title: str
     chunk_text: str
     embedding: list[float]
+
+
+@dataclass(slots=True)
+class SelfEvalGrade:
+    scores: dict[str, int]
+    payload: dict[str, Any]
+    duplicate_of: str | None = None
+
+
+@dataclass(slots=True)
+class AcceptedQueries:
+    """The queries accepted so far, which a new one is compared with."""
+
+    compare_text: bool = True
+    by_chunk: dict[str, list[list[float]]] = field(default_factory=lambda: defaultdict(list))
+    by_doc: dict[str, list[list[float]]] = field(default_factory=lambda: defaultdict(list))
+    embeddings: list[list[float]] = field(default_factory=list)
+    texts: set[str] = field(default_factory=set)
+    query_ids: set[str] = field(default_factory=set)
+
+    def add(self, chunk_id: str, doc_id: str, text: str, query_id: str | None = None) -> None:
+        embedding = embed_text(text)
+        self.by_chunk[chunk_id].append(embedding)
+        self.by_doc[doc_id].append(embedding)
+        self.embeddings.append(embedding)
+        self.texts.add(_normalized(text))
+        if query_id:
+            self.query_ids.add(query_id)
+
+    def has_duplicate(self, query: RawQueryRow, named: set[str]) -> bool:
+        """named: queries that the grader called the same question."""
+        return bool(named & self.query_ids) or (self.compare_text and _normalized(query.query_text) in self.texts)
+
+
+def _normalized(text: str) -> str:
+    return " ".join(text.lower().split())
 
 
 def _stable_id(parts: list[str]) -> str:
@@ -437,6 +507,50 @@ def _load_existing_gating_state(
     return state
 
 
+def _load_accepted_of_domain(
+    connection: psycopg.Connection[Any],
+    raw_config: dict[str, Any],
+    *,
+    strategies: list[str],
+    gated_query_ids: list[str],
+) -> list[tuple[str, str, str]]:
+    """Accepted queries of the domain. Empty unless dedup_scope is "domain".
+
+    The queries gated now are left out, because a new gating of the same generation batch would refuse them all.
+    """
+    if _dedup_scope(raw_config) != "domain":
+        return []
+    domain_id = str(raw_config.get("domain_id") or "").strip()
+    if not domain_id:
+        raise ValueError("dedup_scope=domain requires domain_id")
+    with connection.cursor() as cursor:
+        cursor.execute(
+            """
+            SELECT r.chunk_id_source,
+                   r.target_doc_id,
+                   r.query_text
+            FROM synthetic_queries_gated g
+            JOIN synthetic_queries_raw_all r ON r.synthetic_query_id = g.synthetic_query_id
+            JOIN corpus_chunks c ON c.chunk_id = r.chunk_id_source
+            WHERE g.final_decision
+              AND r.synthetic_query_id <> ALL(%(gated_query_ids)s)
+              AND c.domain_id = %(domain_id)s::uuid
+              AND r.generation_strategy = ANY(%(strategies)s)
+            ORDER BY r.synthetic_query_id
+            """,
+            {"gated_query_ids": gated_query_ids, "domain_id": domain_id, "strategies": strategies},
+        )
+        rows = cursor.fetchall()
+    return [(str(row["chunk_id_source"]), str(row["target_doc_id"]), str(row["query_text"])) for row in rows]
+
+
+def _dedup_scope(raw_config: dict[str, Any]) -> str:
+    scope = str(raw_config.get("dedup_scope") or "batch").strip().lower()
+    if scope not in {"batch", "domain"}:
+        raise ValueError("dedup_scope must be one of: batch, domain")
+    return scope
+
+
 def _utility_domain_id(raw_config: dict[str, Any]) -> str | None:
     """The domain whose chunks compete in the utility stage. None ranks the chunks of all domains, the default."""
     scope = str(raw_config.get("utility_chunk_scope") or "all").strip().lower()
@@ -620,16 +734,66 @@ def _llm_self_eval(
     return scores, payload
 
 
-def _llm_pass(scores: dict[str, int]) -> bool:
-    return all(
-        [
-            scores["grounded"] >= 4,
-            scores["answerable"] >= 3,
-            scores["user_like"] >= 3,
-            scores["naturalness"] >= 3,
-            scores["copy_control"] >= 3,
-        ]
-    )
+def _llm_self_eval_group(
+    queries: list[RawQueryRow],
+    source_chunk: ChunkItem,
+    *,
+    client: LlmClient,
+    prompt_text: str,
+) -> dict[str, SelfEvalGrade]:
+    """The grades for the queries of one chunk by query ID. Empty when the answer did not fit them twice."""
+    request: dict[str, Any] = {
+        "title": source_chunk.title,
+        "source_chunk_text": source_chunk.chunk_text,
+        "questions": [
+            {"no": number, "query_type": query.query_type, "query_text": query.query_text}
+            for number, query in enumerate(queries, start=1)
+        ],
+    }
+    for purpose in ("quality_gating_self_eval", "quality_gating_self_eval_retry"):
+        response = client.chat_json(
+            system_prompt=prompt_text,
+            user_prompt=json.dumps(request, ensure_ascii=False, indent=2),
+            response_schema=SELF_EVAL_GROUP_RESPONSE_SCHEMA,
+            request_purpose=purpose,
+            trace_id=f"chunk:{source_chunk.chunk_id}",
+        )
+        try:
+            grades = match_by_number(response.get("results"), len(queries))
+            for number, grade in grades.items():
+                wrong = {name: grade["scores"].get(name) for name in DEFAULT_SELF_EVAL_MIN_SCORES
+                         if grade["scores"].get(name) not in range(1, 6)}
+                if wrong:
+                    raise ValueError(f"scores of question {number} are not from 1 to 5: {wrong}")
+        except ValueError as exception:
+            LOGGER.warning("Grades do not fit the questions. chunk=%s reason=%s", source_chunk.chunk_id, exception)
+            request["retry_hint"] = f"The previous answer was refused: {exception}. Return every no once."
+            continue
+        numbers = {number: query.synthetic_query_id for number, query in enumerate(queries, start=1)}
+        return {
+            numbers[number]: SelfEvalGrade(
+                scores={name: grade["scores"][name] for name in DEFAULT_SELF_EVAL_MIN_SCORES},
+                payload={**grade, "graded_together": len(queries), "_llm_meta": response.get("_llm_meta")},
+                duplicate_of=numbers.get(grade.get("duplicate_of")) if grade.get("duplicate_of") != number else None,
+            )
+            for number, grade in grades.items()
+        }
+    return {}
+
+
+def _self_eval_min_scores(raw_config: dict[str, Any]) -> dict[str, int]:
+    configured = raw_config.get("self_eval_min_scores") or {}
+    if set(configured) - set(DEFAULT_SELF_EVAL_MIN_SCORES) or any(
+        value not in range(1, 6) for value in configured.values()
+    ):
+        raise ValueError(
+            f"self_eval_min_scores takes scores from 1 to 5 for: {', '.join(DEFAULT_SELF_EVAL_MIN_SCORES)}"
+        )
+    return {**DEFAULT_SELF_EVAL_MIN_SCORES, **configured}
+
+
+def _llm_pass(scores: dict[str, int], min_scores: dict[str, int]) -> bool:
+    return bool(scores) and all(scores[name] >= lowest for name, lowest in min_scores.items())
 
 
 def _first_rejection_stage(
@@ -670,8 +834,9 @@ def _rule_pass(
     short_max_len = int(config.raw.get("rule_max_len_short_en" if is_english else "rule_max_len_short", 120 if is_english else 60))
     long_min_len = int(config.raw.get("rule_min_len_long", 8))
     long_max_len = int(config.raw.get("rule_max_len_long_en" if is_english else "rule_max_len_long", 200 if is_english else 100))
-    min_len = short_min_len if query.query_type in SHORT_TYPES else long_min_len
-    max_len = short_max_len if query.query_type in SHORT_TYPES else long_max_len
+    short_types = set(config.raw.get("rule_short_query_types") or SHORT_TYPES)
+    min_len = short_min_len if query.query_type in short_types else long_min_len
+    max_len = short_max_len if query.query_type in short_types else long_max_len
     if length < min_len or length > max_len:
         reasons.append("length_out_of_range")
 
@@ -754,6 +919,9 @@ def run_quality_gating(
             "password": db_password,
         },
     )()
+    call_unit = load_call_unit(config.raw)
+    min_scores = _self_eval_min_scores(config.raw)
+    dedup_scope = _dedup_scope(config.raw)
     connection = connect(options, autocommit=False)
     try:
         recorder = ExperimentRunRecorder(connection)
@@ -770,12 +938,17 @@ def run_quality_gating(
                 "enable_llm_self_eval": config.enable_llm_self_eval,
                 "enable_retrieval_utility": config.enable_retrieval_utility,
                 "enable_diversity": config.enable_diversity,
+                "llm_call_unit": call_unit,
+                "self_eval_min_scores": min_scores,
+                "dedup_scope": dedup_scope,
                 "retriever_config": config.retriever_config.to_metadata(),
             },
             run_label="gate-queries",
         )
 
-        self_eval_prompt_path = prompt_root / "self_eval" / "quality_gate_v1.md"
+        self_eval_prompt_path = prompt_root / "self_eval" / (
+            "quality_gate_v2.md" if call_unit == PER_CHUNK else "quality_gate_v1.md"
+        )
         self_eval_prompt = load_and_register_prompt(connection, self_eval_prompt_path)
         self_eval_prompt_text = self_eval_prompt_path.read_text(encoding="utf-8")
         self_eval_client = LlmClient(load_stage_config(stage="self_eval", raw_config=config.raw))
@@ -815,16 +988,20 @@ def run_quality_gating(
 
         chunks, chunk_index = _load_chunk_items(connection, domain_id=_utility_domain_id(config.raw))
 
-        accepted_by_chunk: dict[str, list[list[float]]] = defaultdict(list)
-        accepted_by_doc: dict[str, list[list[float]]] = defaultdict(list)
-        accepted_global: list[list[float]] = []
-        for chunk_id_source, target_doc_id, query_text in existing_state["accepted_seed_rows"]:
-            if not chunk_id_source or not target_doc_id or not query_text:
-                continue
-            seed_embedding = embed_text(query_text)
-            accepted_by_chunk[chunk_id_source].append(seed_embedding)
-            accepted_by_doc[target_doc_id].append(seed_embedding)
-            accepted_global.append(seed_embedding)
+        accepted_queries = AcceptedQueries(compare_text=dedup_scope == "domain")
+        earlier_rows = _load_accepted_of_domain(
+            connection,
+            config.raw,
+            strategies=strategies,
+            gated_query_ids=[query.synthetic_query_id for query in raw_queries],
+        )
+        for chunk_id_source, target_doc_id, query_text in [*earlier_rows, *existing_state["accepted_seed_rows"]]:
+            if chunk_id_source and target_doc_id and query_text:
+                accepted_queries.add(chunk_id_source, target_doc_id, query_text)
+        pending_by_chunk: dict[str, list[RawQueryRow]] = defaultdict(list)
+        for query in pending_queries:
+            pending_by_chunk[query.chunk_id_source].append(query)
+        group_grades: dict[str, dict[str, SelfEvalGrade]] = {}
 
         decision_counter: Counter[str] = Counter(existing_state["decision_counter"])
         rejection_counter: Counter[str] = Counter(existing_state["rejection_counter"])
@@ -873,15 +1050,33 @@ def run_quality_gating(
             llm_payload: dict[str, Any] = {"schema_version": "v1", "scores": {}}
             llm_avg: float | None = None
             passed_llm: bool | None = None
+            invalid_grade = False
             if config.enable_llm_self_eval and rule_stage_pass:
-                llm_scores, llm_payload = _llm_self_eval(
-                    query,
-                    source_chunk,
-                    client=self_eval_client,
-                    prompt_text=self_eval_prompt_text,
-                )
-                passed_llm = _llm_pass(llm_scores)
-                llm_avg = sum(llm_scores.values()) / (len(llm_scores) * 5.0)
+                if call_unit == PER_CHUNK:
+                    if query.chunk_id_source not in group_grades:
+                        group_grades[query.chunk_id_source] = _llm_self_eval_group(
+                            [
+                                other
+                                for other in pending_by_chunk[query.chunk_id_source]
+                                if not config.enable_rule_filter or _rule_pass(other, source_chunk, config)[0]
+                            ],
+                            source_chunk,
+                            client=self_eval_client,
+                            prompt_text=self_eval_prompt_text,
+                        )
+                    grade = group_grades[query.chunk_id_source].get(query.synthetic_query_id)
+                    invalid_grade = grade is None
+                    if grade is not None:
+                        llm_scores, llm_payload = grade.scores, grade.payload
+                else:
+                    llm_scores, llm_payload = _llm_self_eval(
+                        query,
+                        source_chunk,
+                        client=self_eval_client,
+                        prompt_text=self_eval_prompt_text,
+                    )
+                passed_llm = _llm_pass(llm_scores, min_scores)
+                llm_avg = sum(llm_scores.values()) / (len(llm_scores) * 5.0) if llm_scores else None
                 llm_stage_pass: bool | None = passed_llm
             elif not config.enable_llm_self_eval:
                 llm_avg = 1.0
@@ -914,24 +1109,31 @@ def run_quality_gating(
 
             novelty_score: float | None = None
             passed_diversity: bool | None = None
+            same_question = False
             can_run_diversity = can_run_utility and utility_stage_pass is not False
             if can_run_diversity:
                 max_chunk_similarity = max(
-                    [cosine_similarity(query_embedding, emb) for emb in accepted_by_chunk[query.chunk_id_source]]
+                    [cosine_similarity(query_embedding, emb) for emb in accepted_queries.by_chunk[query.chunk_id_source]]
                     or [0.0]
                 )
                 max_doc_similarity = max(
-                    [cosine_similarity(query_embedding, emb) for emb in accepted_by_doc[query.target_doc_id]]
+                    [cosine_similarity(query_embedding, emb) for emb in accepted_queries.by_doc[query.target_doc_id]]
                     or [0.0]
                 )
                 max_global_similarity = max(
-                    [cosine_similarity(query_embedding, emb) for emb in accepted_global]
+                    [cosine_similarity(query_embedding, emb) for emb in accepted_queries.embeddings]
                     or [0.0]
                 )
                 novelty_score = max(0.0, 1.0 - max_global_similarity)
                 if config.enable_diversity:
+                    grades = group_grades.get(query.chunk_id_source, {})
+                    named = {other for other, grade in grades.items() if grade.duplicate_of == query.synthetic_query_id}
+                    if query.synthetic_query_id in grades and grades[query.synthetic_query_id].duplicate_of:
+                        named.add(grades[query.synthetic_query_id].duplicate_of)
+                    same_question = accepted_queries.has_duplicate(query, named)
                     passed_diversity = (
-                        max_chunk_similarity <= config.diversity_threshold_same_chunk
+                        not same_question
+                        and max_chunk_similarity <= config.diversity_threshold_same_chunk
                         and max_doc_similarity <= config.diversity_threshold_same_doc
                     )
                     diversity_stage_pass: bool | None = passed_diversity
@@ -982,11 +1184,11 @@ def run_quality_gating(
 
             rejection_reasons = list(rule_reasons)
             if llm_stage_pass is False:
-                rejection_reasons.append("llm_self_eval_failed")
+                rejection_reasons.append("llm_self_eval_invalid" if invalid_grade else "llm_self_eval_failed")
             if utility_stage_pass is False:
                 rejection_reasons.append("utility_failed")
             if diversity_stage_pass is False:
-                rejection_reasons.append("diversity_failed")
+                rejection_reasons.append("duplicate_question" if same_question else "diversity_failed")
             if passed_final_score is False:
                 rejection_reasons.append("final_score_failed")
 
@@ -1000,9 +1202,9 @@ def run_quality_gating(
                 stage_counter["diversity_dedup"] += 1
 
             if passed:
-                accepted_by_chunk[query.chunk_id_source].append(query_embedding)
-                accepted_by_doc[query.target_doc_id].append(query_embedding)
-                accepted_global.append(query_embedding)
+                accepted_queries.add(
+                    query.chunk_id_source, query.target_doc_id, query.query_text, query.synthetic_query_id
+                )
                 decision_counter["accepted"] += 1
                 stage_counter["final_approved"] += 1
             else:
@@ -1078,6 +1280,8 @@ def run_quality_gating(
                                 "schema_version": "v1",
                                 "scores": llm_scores,
                                 "raw": llm_payload,
+                                "min_scores": min_scores,
+                                "llm_call_unit": call_unit,
                                 "prompt_version": self_eval_prompt.version,
                                 "prompt_hash": self_eval_prompt.content_hash,
                                 "provider": self_eval_client.config.provider,

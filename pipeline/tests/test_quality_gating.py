@@ -1,14 +1,24 @@
 from __future__ import annotations
 
+import json
 import unittest
+from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 from pipeline.gating.quality_gating import (
+    AcceptedQueries,
+    ChunkItem,
     RawQueryRow,
+    _llm_pass,
+    _llm_self_eval_group,
+    _load_accepted_of_domain,
     _load_chunk_items,
     _load_raw_queries,
     _pending_raw_queries,
     _resolve_generation_batch_ids,
     _resolve_generation_run_ids,
+    _rule_pass,
+    _self_eval_min_scores,
     _utility_domain_id,
 )
 
@@ -55,6 +65,20 @@ def _row(query_id: str) -> RawQueryRow:
         source_summary="",
         metadata={},
     )
+
+
+def _chunk_item() -> ChunkItem:
+    return ChunkItem("chunk-1", "doc-1", "Title", "Text of the chunk.", [])
+
+
+def _grade(number: int, *, duplicate_of: int = 0, **scores: int) -> dict[str, object]:
+    return {
+        "no": number,
+        "answer_quote": "Text",
+        "problems": [],
+        "scores": {"grounded": 5, "answerable": 5, "user_like": 5, "naturalness": 5, "copy_control": 5, **scores},
+        "duplicate_of": duplicate_of,
+    }
 
 
 class QualityGatingConfigTests(unittest.TestCase):
@@ -149,6 +173,72 @@ class QualityGatingConfigTests(unittest.TestCase):
 
         self.assertIn("experiment_run_id = ANY", connection.cursor_instance.sql)
         self.assertEqual(connection.cursor_instance.parameters, [["B"], ["run-a"]])
+
+    def test_which_question_types_are_short_comes_from_the_run(self) -> None:
+        query = _row("follow-up")
+        query.query_type = "follow_up"
+        query.query_text = "PUT 요청에서 tax 값이 기본값으로 덮어써지는데, 요청에 담지 않은 필드의 값은 그대로 두려면 어떻게 해야 하나요?"
+        chunk = ChunkItem("chunk-1", "doc-1", "Body", "English text", [])
+        raw = {"rule_max_len_short": 60, "rule_max_len_long": 100, "rule_max_tokens": 30, "rule_min_korean_ratio": 0.2}
+        self.assertEqual(_rule_pass(query, chunk, SimpleNamespace(raw=raw)), (False, ["length_out_of_range"]))
+        raw["rule_short_query_types"] = ["short_user"]
+        self.assertEqual(_rule_pass(query, chunk, SimpleNamespace(raw=raw)), (True, []))
+        query.query_type = "short_user"
+        self.assertFalse(_rule_pass(query, chunk, SimpleNamespace(raw=raw))[0])
+
+    def test_the_lowest_scores_that_pass_come_from_the_run(self) -> None:
+        scores = {"grounded": 4, "answerable": 3, "user_like": 3, "naturalness": 3, "copy_control": 3}
+        self.assertTrue(_llm_pass(scores, _self_eval_min_scores({})))
+        strict = _self_eval_min_scores({"self_eval_min_scores": {"answerable": 4}})
+        self.assertFalse(_llm_pass(scores, strict))
+        self.assertTrue(_llm_pass({**scores, "answerable": 4}, strict))
+        for wrong in ({"fluency": 4}, {"grounded": 6}, {"grounded": 0}):
+            with self.subTest(wrong=wrong), self.assertRaisesRegex(ValueError, "self_eval_min_scores"):
+                _self_eval_min_scores({"self_eval_min_scores": wrong})
+
+    def test_group_grades_are_matched_by_number(self) -> None:
+        client = MagicMock()
+        client.chat_json.return_value = {"results": [_grade(2, grounded=1), _grade(1, duplicate_of=2)]}
+        grades = _llm_self_eval_group([_row("a"), _row("b")], _chunk_item(), client=client, prompt_text="prompt")
+        self.assertEqual((grades["a"].scores["grounded"], grades["b"].scores["grounded"]), (5, 1))
+        self.assertEqual((grades["a"].duplicate_of, grades["b"].duplicate_of), ("b", None))
+        client.chat_json.assert_called_once()
+        sent = json.loads(client.chat_json.call_args.kwargs["user_prompt"])
+        self.assertEqual([question["no"] for question in sent["questions"]], [1, 2])
+
+    def test_group_grades_that_do_not_fit_are_asked_once_more_and_then_dropped(self) -> None:
+        good, part = {"results": [_grade(1), _grade(2)]}, {"results": [_grade(1)]}
+        too_high = {"results": [_grade(1), _grade(2, grounded=7)]}
+        for responses, expected in (([part, good], 2), ([too_high, good], 2), ([part, part], 0)):
+            with self.subTest(responses=responses):
+                client = MagicMock()
+                client.chat_json.side_effect = responses
+                grades = _llm_self_eval_group([_row("a"), _row("b")], _chunk_item(), client=client, prompt_text="prompt")
+                self.assertEqual((len(grades), client.chat_json.call_count), (expected, 2))
+
+    def test_the_second_of_two_equal_questions_is_a_duplicate(self) -> None:
+        accepted = AcceptedQueries()
+        first, second, third = _row("a"), _row("b"), _row("c")
+        first.query_text, second.query_text, third.query_text = "Pod를 다시 띄우는 방법은?", "pod를  다시 띄우는 방법은?", "Pod 재시작"
+        self.assertFalse(accepted.has_duplicate(first, {"c"}))
+        accepted.add(first.chunk_id_source, first.target_doc_id, first.query_text, first.synthetic_query_id)
+        self.assertTrue(accepted.has_duplicate(second, set()))
+        self.assertFalse(accepted.has_duplicate(third, set()))
+        # The grader named the other question. It counts in both directions, whichever comes first.
+        self.assertTrue(accepted.has_duplicate(third, {"a"}))
+
+    def test_earlier_questions_of_the_domain_count_only_when_the_run_asks_for_them(self) -> None:
+        connection = _FakeConnection()
+        self.assertEqual(_load_accepted_of_domain(connection, {}, strategies=["C"], gated_query_ids=["a"]), [])
+        _load_accepted_of_domain(
+            connection, {"dedup_scope": "domain", "domain_id": "domain"}, strategies=["C"], gated_query_ids=["a"]
+        )
+        self.assertIn("c.domain_id = %(domain_id)s::uuid", connection.cursor_instance.sql)
+        # Gating the same generation batch again must not refuse its own questions.
+        self.assertIn("r.synthetic_query_id <> ALL(%(gated_query_ids)s)", connection.cursor_instance.sql)
+        self.assertEqual(connection.cursor_instance.parameters["gated_query_ids"], ["a"])
+        with self.assertRaisesRegex(ValueError, "domain_id"):
+            _load_accepted_of_domain(connection, {"dedup_scope": "domain"}, strategies=["C"], gated_query_ids=["a"])
 
     def test_pending_queries_uses_last_processed_checkpoint_when_prefix_is_complete(self) -> None:
         pending = _pending_raw_queries(

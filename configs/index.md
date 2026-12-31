@@ -17,7 +17,9 @@
 - `experiments/*.yaml`: generation/gating/eval 실험 프리셋(`gen_*`, `e2e_*`, `rule_*`, `rewrite_*` 등)
 - `prompts/query_generation/gen_[a-g]_v1.md`: 전략별 합성 질의 프롬프트
 - `prompts/summary_extraction/*.md`: 요약/한국어 요약 프롬프트
-- `prompts/self_eval/quality_gate_v1.md`: 게이팅 자기평가 프롬프트
+- `prompts/query_generation/gen_c_chunk_v1.md`: 전략 C의 청크 질문을 한 번에 만드는 프롬프트(`llm_call_unit: chunk`)
+- `prompts/self_eval/quality_gate_v1.md`: 게이팅 자기평가 프롬프트. 질문마다 부른다
+- `prompts/self_eval/quality_gate_v2.md`: 점수마다 기준이 있고 청크의 질문을 한 번에 채점하는 프롬프트(`llm_call_unit: chunk`)
 - `prompts/rewrite/selective_rewrite_v1.md`, `prompts/rewrite/selective_rewrite_v2.md`, `prompts/rewrite/selective_rewrite_v3.md`, `prompts/rewrite/selective_rewrite_en_v1.md`, `prompts/rewrite/selective_rewrite_detailed_intent_v1.md`: 선택적 리라이트 프롬프트 버전
 - `prompts/translation/translate_chunk_en_to_ko_v1.md`: 번역 프롬프트
 
