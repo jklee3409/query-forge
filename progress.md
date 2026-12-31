@@ -1,5 +1,9 @@
 # progress.md
 
+## [2026-12-31] 두 번째 평가 문서를 Spring으로 정하고 문항 작성
+
+- Kubernetes와 같은 기준으로 Spring 360문항을 만들어 버전과 해시로 고정했다. 두 문서 모두 연습용으로만 설정을 정한다. [평가 데이터 설명](data/eval/README.md), [기록](data/eval/progress.md)
+
 ## [2026-12-31] 한국어 평가 문항을 새로 작성 (Kubernetes)
 
 - 문서에서 질문을 뽑지 않고 질문을 먼저 쓴 뒤 답을 찾는 방식으로 360문항을 만들어 버전과 해시로 고정했다. 연습용으로만 설정을 정하고 시험용은 마지막 비교에 쓴다. [평가 데이터 설명](data/eval/README.md), [기록](data/eval/progress.md)

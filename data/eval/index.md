@@ -27,6 +27,9 @@
 - `kubernetes_ko_grounded_360_v1.jsonl`: Kubernetes 한국어 질문 360문항(연습용 60, 시험용 300). 원문 구절과 등급 포함
 - `kubernetes_ko_grounded_360_v1.manifest.json`: 위 파일의 해시, 기준 코퍼스 해시, 비슷한 문항 표시
 - `kubernetes_ko_no_answer_20_v1.jsonl`: Kubernetes 문서에 답이 없는 질문 20문항. 검색 점수에는 쓰지 않음
+- `spring_ko_grounded_360_v1.jsonl`: Spring 한국어 질문 360문항(연습용 60, 시험용 300). Framework, Security, Boot, Data의 원문 구절과 등급 포함
+- `spring_ko_grounded_360_v1.manifest.json`: 위 파일의 해시, 기준 코퍼스 해시, 비슷한 문항 표시
+- `spring_ko_no_answer_20_v1.jsonl`: Spring 문서에 답이 없는 질문 20문항. 검색 점수에는 쓰지 않음
 - `spring_method_a_compressed_eval_80_ko.jsonl`: Method A compressed Spring stress eval 80문항
 - `spring_method_b_compressed_eval_80_ko.jsonl`: Method B compressed Spring stress eval 80문항
 - `spring_method_c_compressed_eval_80_ko.jsonl`: Method C compressed Spring stress eval 80문항

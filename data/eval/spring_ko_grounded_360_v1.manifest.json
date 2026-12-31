@@ -1,0 +1,34 @@
+{
+  "version": "v1",
+  "frozen_on": "2026-12-31",
+  "files": {
+    "spring_ko_grounded_360_v1.jsonl": {
+      "sha256": "4eae513e9097f563dbf2687da7f90fe06cc240c8bc375275fb6a90abec8da5cc",
+      "rows": 360
+    },
+    "spring_ko_no_answer_20_v1.jsonl": {
+      "sha256": "664e4b893b36c944911b931788526b8e6a60f9636acd7013a8531f19215f7a41",
+      "rows": 20
+    }
+  },
+  "corpus": {
+    "domain": "spring",
+    "active_chunks": 1990,
+    "sha256": "91748f716d99c70c5bda7ce69b83b1810271d9b233367e71446b6a1109270dad",
+    "hash_input": "chunk_id와 본문 SHA-256을 chunk_id 순으로 이어 붙인 값"
+  },
+  "near_duplicates_of_memory": {
+    "rule": "글자 3개 묶음의 자카드 유사도 0.6 이상",
+    "memory_queries": 3389,
+    "sample_ids": []
+  },
+  "near_duplicates_of_existing_eval_sets": {
+    "rule": "같은 규칙",
+    "questions": 1119,
+    "sample_ids": [
+      "spring-ko-grounded-v1-033",
+      "spring-ko-grounded-v1-098",
+      "spring-ko-grounded-v1-116"
+    ]
+  }
+}
