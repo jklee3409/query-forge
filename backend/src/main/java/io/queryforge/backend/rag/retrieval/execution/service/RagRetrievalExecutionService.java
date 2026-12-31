@@ -77,15 +77,26 @@ public class RagRetrievalExecutionService {
         return executeCandidates(request, generateRewriteCandidates(request, modelSelection), started);
     }
 
+    /** Only model-generated candidates may enter the official selective policy. */
     public ObservedRewrite executeObservedRewrite(RewriteExecutionRequest request, RewriteModelSelection modelSelection) {
+        return executeObservedRewrite(request, modelSelection, false);
+    }
+
+    /** Searches the same candidates as {@link #executeRewrite}, and also reports how they were generated. */
+    public ObservedRewrite executeRewriteWithGeneration(RewriteExecutionRequest request, RewriteModelSelection modelSelection) {
+        return executeObservedRewrite(request, modelSelection, true);
+    }
+
+    private ObservedRewrite executeObservedRewrite(
+            RewriteExecutionRequest request, RewriteModelSelection modelSelection, boolean keepHeuristicCandidates
+    ) {
         long started = System.nanoTime();
         RewriteDtos.CandidateGeneration generation = rewriteCandidateService.buildObservedCandidates(
                 request.rawQuery(), request.sessionContextSnapshot(), request.memoryCandidates(),
                 request.candidateCount(), request.rewriteQueryProfile(), request.anchorInjectionEnabled(),
                 request.domainContext(), modelSelection
         );
-        // Only model-generated candidates may enter the official selective policy.
-        List<RewriteDtos.CandidateTemplate> eligible = generation.diagnostics().succeeded()
+        List<RewriteDtos.CandidateTemplate> eligible = keepHeuristicCandidates || generation.diagnostics().succeeded()
                 ? generation.candidates() : List.of();
         return new ObservedRewrite(executeCandidates(request, eligible, started), generation);
     }

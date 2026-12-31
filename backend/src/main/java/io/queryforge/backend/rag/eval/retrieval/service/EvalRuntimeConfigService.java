@@ -61,6 +61,27 @@ class EvalRuntimeConfigService {
         return true;
     }
 
+    /** False runs a rewrite that sees only the question. That is the baseline for what the memory adds. */
+    static boolean rewriteMemoryEnabled(RagRetrievalEvalDtos.RagRetrievalEvalRequest request) {
+        JsonNode enabled = request.runtimeConfig() == null ? null : request.runtimeConfig().get("rewrite_memory_enabled");
+        if (enabled == null || enabled.isNull()) {
+            return true;
+        }
+        boolean supported = enabled.isBoolean() && (enabled.booleanValue() || "raw_only".equals(request.forcedMode())
+                || "selective_rewrite".equals(request.forcedMode()) && !usesLegacyRewriteRule(request));
+        if (!supported) {
+            throw new RagRetrievalEvalException("unsupported_rewrite_condition",
+                    "rewrite_memory_enabled must be a boolean, and false needs forcedMode selective_rewrite "
+                            + "without rewrite_rule " + RewriteDecisionPolicy.LEGACY_BEST_CANDIDATE.name());
+        }
+        return enabled.booleanValue();
+    }
+
+    /** Anchors come from the memory, so a rewrite without memory has none. */
+    static boolean usesAnchors(String forcedMode, boolean memoryEnabled, ChatConfigDtos.ChatRuntimeConfigResponse config) {
+        return memoryEnabled && ("anchor_aware_rewrite".equals(forcedMode) || config.rewriteAnchorInjectionEnabled());
+    }
+
     RuntimeEvalContext resolve(
             RagRetrievalEvalDtos.RagRetrievalEvalRequest request,
             ChatConfigDtos.ChatRuntimeConfigResponse baseConfig,
@@ -148,7 +169,7 @@ class EvalRuntimeConfigService {
         sourceGatingRunIds = GatingSnapshotDtos.withLegacyId(sourceGatingRunIds, sourceGatingRunId);
         if (official) {
             mode = request.forcedMode();
-            SnapshotIds snapshots = "raw_only".equals(mode)
+            SnapshotIds snapshots = "raw_only".equals(mode) || !rewriteMemoryEnabled(request)
                     ? new SnapshotIds(List.of(), List.of())
                     : officialSnapshotIds(runtime);
             sourceGatingBatchIds = snapshots.batchIds();

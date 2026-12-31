@@ -74,7 +74,8 @@ public final class RagRetrievalEvalDtos {
             boolean persisted,
             RagPersistPolicy persistPolicy,
             List<String> warnings,
-            RagRewriteRule rewriteRule
+            RagRewriteRule rewriteRule,
+            RagEvalCondition condition
     ) {
         public RagRetrievalEvalResponse {
             retrievedChunkIds = retrievedChunkIds == null ? List.of() : List.copyOf(retrievedChunkIds);
@@ -100,6 +101,26 @@ public final class RagRetrievalEvalDtos {
             String name,
             int version,
             Double threshold
+    ) {
+    }
+
+    /**
+     * What the search really used, so that a result cannot be filed under a condition that never ran.
+     * {@code anchors} is null for the agentic search because each subquery decides on its own.
+     * {@code rewriteModel} is null when no model was called.
+     */
+    public record RagEvalCondition(
+            boolean rewrite,
+            boolean memory,
+            int memoryCount,
+            Boolean anchors,
+            String gatingPreset,
+            List<UUID> sourceGatingBatchIds,
+            List<UUID> sourceGatingRunIds,
+            String retrieverMode,
+            String embeddingModel,
+            String rerankerModel,
+            String rewriteModel
     ) {
     }
 

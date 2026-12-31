@@ -939,6 +939,7 @@
 
 | Type | Named nested types | Backend type references |
 | --- | --- | --- |
+| [EvalConditions](../../backend/src/main/java/io/queryforge/backend/rag/eval/retrieval/service/EvalConditions.java) | — | `ChatConfigDtos`, `MemoryCandidate`, `RagRetrievalEvalDtos`, `RetrievalDtos`, `RewriteDtos` |
 | [EvalRuntimeConfigService](../../backend/src/main/java/io/queryforge/backend/rag/eval/retrieval/service/EvalRuntimeConfigService.java#L33) | `RuntimeEvalContext`, `AgenticEvalSettings` | `ChatConfigDtos`, `ChatReadinessDtos`, `RagRetrievalEvalDtos`, `RewriteDecisionPolicy` |
 | [RagRetrievalEvalService](../../backend/src/main/java/io/queryforge/backend/rag/eval/retrieval/service/RagRetrievalEvalService.java#L47) | — | `AgenticExecutionDtos`, `AgenticRetrievalService`, `ChatConfigDtos`, `ChatReadinessDtos`, `ChatReadinessService`, `ChatRuntimeConfigService`, `DomainScopedRetrievalService`, `EvalRuntimeConfigService`, `MemoryCandidate`, `QueryRouteContext`, `QueryRouteDecision`, `QueryStrategyRouter`, `RagLlmCallCount`, `RagPersistPolicy`, `RagRetrievalEvalDtos`, `RagRetrievalEvalException`, `RagRetrievalExecutionService`, `RetrievalDoc`, `RetrievalDtos`, `RetrievalExecutionDtos` |
 

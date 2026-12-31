@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.queryforge.backend.rag.eval.retrieval.dto.RagRetrievalEvalDtos.RagEvalCondition;
 import io.queryforge.backend.rag.provider.environment.model.RewriteModelSelection;
 import io.queryforge.backend.rag.retrieval.candidate.dto.RetrievalDtos.RetrievalRuntime;
 import io.queryforge.backend.rag.retrieval.candidate.service.DomainScopedRetrievalService;
@@ -26,6 +27,7 @@ import java.util.List;
 import java.util.Set;
 
 import static io.queryforge.backend.rag.eval.retrieval.service.EvalRuntimeConfigService.normalizeText;
+import static io.queryforge.backend.rag.eval.retrieval.service.EvalRuntimeConfigService.usesAnchors;
 
 final class OfficialRetrievalEval {
 
@@ -45,16 +47,17 @@ final class OfficialRetrievalEval {
             RetrievalRuntime runtime,
             RagExecutionSettings settings,
             RewriteModelSelection rewriteModel,
+            boolean memoryEnabled,
             boolean includeTrace,
             DomainScopedRetrievalService retrieval,
             RagRetrievalExecutionService execution,
             ObjectMapper mapper
     ) {
         boolean rawOnly = "raw_only".equals(mode);
-        boolean useAnchors = !rawOnly && config.rewriteAnchorInjectionEnabled();
+        boolean useAnchors = !rawOnly && usesAnchors(mode, memoryEnabled, config);
         String preset = normalizeText(config.gatingPreset(), "full_gating");
         String embedding = retrieval.embeddingLiteral(query, runtime);
-        List<MemoryCandidate> memories = rawOnly ? List.of() : retrieval.findMemoryCandidates(
+        List<MemoryCandidate> memories = rawOnly || !memoryEnabled ? List.of() : retrieval.findMemoryCandidates(
                 query, embedding, settings.memoryTopN(), preset, config, runtime
         );
         double memorySimilarity = memories.isEmpty() ? 0.0d : memories.getFirst().similarity();
@@ -76,7 +79,10 @@ final class OfficialRetrievalEval {
         JsonNode trace = includeTrace
                 ? trace(mapper, mode, raw, rewrite, decision, config, preset, useAnchors)
                 : null;
-        return new Result(decision, trace, new RagLlmCallCount(calls, 0, 0, calls));
+        RagEvalCondition condition = rawOnly
+                ? EvalConditions.raw(runtime, raw.rerankerModel())
+                : EvalConditions.rewrite(config, runtime, memoryEnabled, memories, useAnchors, raw.rerankerModel(), generation);
+        return new Result(decision, trace, new RagLlmCallCount(calls, 0, 0, calls), condition);
     }
 
     private static JsonNode trace(
@@ -164,6 +170,6 @@ final class OfficialRetrievalEval {
         row.put("source_memory_index", memoryIndex);
     }
 
-    record Result(Decision decision, JsonNode trace, RagLlmCallCount llmCallCount) {
+    record Result(Decision decision, JsonNode trace, RagLlmCallCount llmCallCount, RagEvalCondition condition) {
     }
 }

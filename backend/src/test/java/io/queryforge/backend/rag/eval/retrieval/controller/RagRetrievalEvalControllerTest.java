@@ -324,7 +324,8 @@ class RagRetrievalEvalControllerTest {
                 RagPersistPolicy.NONE,
                 List.of(),
                 "raw_only".equals(selectedMode)
-                        ? null : new RagRetrievalEvalDtos.RagRewriteRule("confidence_delta", 1, 0.05d)
+                        ? null : new RagRetrievalEvalDtos.RagRewriteRule("confidence_delta", 1, 0.05d),
+                null
         );
     }
 }
