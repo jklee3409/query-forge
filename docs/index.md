@@ -5,6 +5,7 @@ Project documentation hub for API specs, architecture, UI behavior, and experime
 
 ## Structure
 - `README.md`: docs directory guide
+- `domain_build_runbook.md`: order of a full paid build of synthetic query memories, with backup, cost limit, and recovery
 - `api/`: backend/admin API references
 - `architecture/`: system design and storage/orchestration docs
 - `ui/`: admin/backoffice UI behavior docs

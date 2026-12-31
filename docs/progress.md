@@ -3,6 +3,10 @@
 ## Overview
 High-level progress tracking for the `docs` directory.
 
+## [2026-12-31] 메모리 전체 제작 순서
+
+- [제작 순서](domain_build_runbook.md)에 백업, V49~V52 적용, 앱이 켜질 때 다시 시작하는 작업 확인, 비용 한도, 이어서 하는 방법을 적었다. DB 사본과 가짜 LLM 서버로 백업부터 메모리 완성까지 연습했고, 한도에서 멈춘 뒤와 앱을 끈 뒤에 이어지는 것을 확인했다.
+
 ## [2026-12-30] 인증 문서
 
 - `api/authentication.md`에 로그인, 접근 토큰, 오류 코드를 정리하고 MCP와 RAG API 문서를 맞췄다. 문서의 `curl` 로그인 예시를 실행해 확인했다.

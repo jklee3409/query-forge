@@ -1,5 +1,9 @@
 # progress.md
 
+## [2026-12-31] 메모리 전체 제작 준비
+
+- Kubernetes와 Spring 메모리를 앱에서 만들 수 있게 하고, 제작 순서를 DB 사본과 가짜 LLM 서버로 끝까지 연습했다. 실제 DB의 V49~V52 적용과 유료 제작은 아직 하지 않았다. 예상 금액은 Kubernetes 약 $5.3, Spring 약 $4.0(예전 질문이 있는 656개까지 새로 만들면 $6.0)이다. [제작 순서](docs/domain_build_runbook.md), [backend 기록](backend/progress.md), [pipeline 기록](pipeline/progress.md)
+
 ## [2026-12-31] 합성 질의를 만드는 호출을 청크당 6번에서 4번으로 줄임
 
 - 전략 C의 질문을 청크 단위로 한 번에 만들고 한 번에 채점한다. FastAPI 청크 10개를 `gemini-3.5-flash-lite`로 만들어 비교하니 청크당 입력 토큰이 9,173에서 4,880으로 줄었고, 모델이 다시 읽어 쓸 만하다고 본 질문은 20개 중 9개에서 15개로 늘었다. 표본이 작고 사람이 평가한 결과가 아니다.
