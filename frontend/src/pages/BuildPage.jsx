@@ -208,6 +208,7 @@ function BuildSteps({ build }) {
 
 function ApprovalPanel({ approval, busy, act, notify }) {
   const [form, setForm] = useState(() => Object.fromEntries(PLAN_FIELDS.map((name) => [name, approval[name]])))
+  const [excluded, setExcluded] = useState(() => approval.excludedPaths.join('\n'))
   const [models, setModels] = useState([approval.llmModel])
   const [confirming, setConfirming] = useState(false)
 
@@ -217,7 +218,9 @@ function ApprovalPanel({ approval, busy, act, notify }) {
       .catch((error) => notify(error.message, 'error'))
   }, [notify])
 
+  const excludedPaths = excluded.split('\n').map((path) => path.trim()).filter(Boolean)
   const changed = PLAN_FIELDS.some((name) => String(form[name]) !== String(approval[name]))
+    || excludedPaths.join('\n') !== approval.excludedPaths.join('\n')
   const complete = PLAN_FIELDS.every((name) => form[name] !== '')
   const field = (name) => ({ value: form[name], onChange: (event) => setForm((prev) => ({ ...prev, [name]: event.target.value })) })
   const { budget, previous, total } = approval
@@ -230,6 +233,7 @@ function ApprovalPanel({ approval, busy, act, notify }) {
       llmModel: form.llmModel,
       utilityThreshold: Number(form.utilityThreshold),
       finalScoreThreshold: Number(form.finalScoreThreshold),
+      excludedPaths,
     })
   }
 
@@ -265,6 +269,10 @@ function ApprovalPanel({ approval, busy, act, notify }) {
               <label className="filter-field">최종 점수 기준
                 <input type="number" min="0" max="1" step="0.01" required {...field('finalScoreThreshold')} />
                 <span className="field-hint">높일수록 통과하는 질문이 줄어듭니다. 0~1</span>
+              </label>
+              <label className="filter-field">제외할 문서 폴더
+                <textarea rows="2" value={excluded} placeholder="/docs/reference/" onChange={(event) => setExcluded(event.target.value)} />
+                <span className="field-hint">이 폴더의 문서로는 질문을 만들지 않습니다. 검색에는 그대로 나옵니다. 한 줄에 하나씩 적으세요.</span>
               </label>
             </div>
             <div className="form-actions">
