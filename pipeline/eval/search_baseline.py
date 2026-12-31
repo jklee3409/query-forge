@@ -420,6 +420,18 @@ def _report(
         rows = {key: list(by_name[name].values()) for key, by_name in results.items()}
         everything = [row for part in rows.values() for row in part]
         summary[name] = {"sets": {key: _means(part) for key, part in rows.items()}, "both": _means(everything)}
+        metric = BUDGET_METRIC if name.endswith("|piece") else "success@5"
+        strata = {
+            key: Stratum([0.0] * len(group), [results[key][name][sample][metric] for sample in group], list(group.values()))
+            for key, group in groups.items()
+        }
+        for values, parts in (
+            *((summary[name]["sets"][key], [item]) for key, item in strata.items()),
+            (summary[name]["both"], list(strata.values())),
+        ):
+            interval = paired_difference(
+                parts, resamples=config["resamples"], seed=config["seed"], confidence=config["confidence"])
+            values["interval"] = [interval["low"], interval["high"]]
     return {
         "schema": "search-baseline-v1", "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "split": "dev", "config": config,
@@ -444,12 +456,13 @@ def render(report: dict[str, Any]) -> str:
 
     lines = [
         "# LLM 없는 검색 비교 (연습용 문항)", "",
-        "| 조건 | 문항 | success@5 | 같은 글 양에서 성공 | nDCG@10 | MRR@10 | 채점된 비율 | 결과 없음 |",
-        "| --- | --- | --- | --- | --- | --- | --- | --- |",
+        "| 조건 | 문항 | success@5 | 같은 글 양에서 성공 | 95% 구간 | nDCG@10 | MRR@10 | 채점된 비율 | 결과 없음 |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     for name, summary in report["conditions"].items():
         for key, values in (*summary["sets"].items(), ("합산", summary["both"])):
             cells = [percent(values.get(m)) for m in ("success@5", BUDGET_METRIC, "ndcg@10", "mrr@10", "judged@5")]
+            cells.insert(2, " ~ ".join(percent(value) for value in values["interval"]))
             lines.append(f"| {name.replace('|', ' / ')} | {key} | {' | '.join(cells)} | {values['without_result']} |")
     for title, items in (("미리 정한 비교", report["planned"]), ("참고", report["reference"])):
         lines += ["", f"## {title}", "",
