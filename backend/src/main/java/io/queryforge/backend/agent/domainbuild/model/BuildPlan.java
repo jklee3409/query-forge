@@ -3,7 +3,11 @@ package io.queryforge.backend.agent.domainbuild.model;
 import java.math.BigDecimal;
 import java.util.List;
 
-/** What an administrator approves. The hash of its JSON changes with every value here, so nothing else can run. */
+/**
+ * What an administrator approves. The hash of its JSON changes with every value here, so nothing else can run.
+ *
+ * @param excludedPaths folders of the document URLs whose chunks get no questions, such as "/docs/reference/kubectl/"
+ */
 public record BuildPlan(
         String kind,
         String strategy,
@@ -13,6 +17,7 @@ public record BuildPlan(
         double utilityThreshold,
         double finalScoreThreshold,
         String llmCallUnit,
+        List<String> excludedPaths,
         List<String> chunkIds,
         Estimate generation,
         Estimate gating
@@ -21,6 +26,11 @@ public record BuildPlan(
     public static final String PILOT = "pilot";
     public static final String EXPANSION = "expansion";
     public static final String CALL_PER_CHUNK = "chunk";
+
+    /** Plans from before this value existed exclude nothing. */
+    public BuildPlan {
+        excludedPaths = excludedPaths == null ? List.of() : List.copyOf(excludedPaths);
+    }
 
     public int queries() {
         return chunkIds.size() * queriesPerChunk;

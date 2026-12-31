@@ -3,10 +3,7 @@ package io.queryforge.backend.agent.domainbuild.service;
 import io.queryforge.backend.admin.console.jobs.service.LlmJobService;
 import io.queryforge.backend.admin.domain.identity.dto.DomainIdentityDtos.DomainSummary;
 import io.queryforge.backend.admin.domain.identity.service.DomainIdentityService;
-import io.queryforge.backend.admin.domain.source.dto.DomainSourceDtos.DomainSource;
-import io.queryforge.backend.admin.domain.source.service.DomainSourceService;
 import io.queryforge.backend.admin.pipeline.execution.service.PipelineAdminService;
-import io.queryforge.backend.admin.pipeline.source.service.SourceCatalogService;
 import io.queryforge.backend.agent.analysis.exception.AnalysisException;
 import io.queryforge.backend.agent.domainbuild.configuration.DomainBuildProperties;
 import io.queryforge.backend.agent.domainbuild.dto.DomainBuildDtos.ApprovalView;
@@ -60,8 +57,7 @@ public class DomainBuildService {
     private final DomainBuildPlanner planner;
     private final DomainBuildProperties properties;
     private final DomainIdentityService domainService;
-    private final DomainSourceService sourceService;
-    private final SourceCatalogService sourceCatalog;
+    private final DomainIndexStatus index;
     private final PipelineAdminService pipelineService;
     private final LlmJobService jobService;
     private final LlmUsageService usageService;
@@ -134,11 +130,8 @@ public class DomainBuildService {
         if (!"en".equals(domain.sourceLanguage()) || !"ko".equals(domain.primaryLanguage())) {
             throw new AnalysisException(INVALID_ARGUMENT, "지금은 영어 문서에 한국어로 질문하는 도메인만 구축할 수 있습니다.");
         }
-        List<String> sourceIds = sourceService.findSources(domain.domainId()).stream()
-                .filter(DomainSource::active).map(DomainSource::sourceId).toList();
-        if (!sourceCatalog.areRegisteredSites(sourceIds)) {
-            throw new AnalysisException(INVALID_ARGUMENT,
-                    "직접 등록한 문서 사이트만 있는 도메인을 구축할 수 있습니다. 연구용 문서가 있거나 등록한 사이트가 없습니다.");
+        if (!index.mayCollect(domain.domainId()) && !index.allChunksIndexed(domain.domainId())) {
+            throw new AnalysisException(INVALID_ARGUMENT, DomainIndexStatus.NOT_INDEXED);
         }
     }
 
@@ -191,9 +184,10 @@ public class DomainBuildService {
         return new ApprovalView(
                 approval.status(), approval.planHash(), approval.expiresAt(), approval.decidedBy(), approval.decidedAt(),
                 plan.kind(), plan.strategy(), plan.llmModel(), plan.chunkIds().size(),
-                waiting ? planner.maxChunks(build.domainId(), plan.kind()) : plan.chunkIds().size(),
+                waiting ? planner.maxChunks(build.domainId(), plan) : plan.chunkIds().size(),
                 plan.queriesPerChunk(), properties.maxQueriesPerChunk(), plan.queries(),
-                plan.utilityThreshold(), plan.finalScoreThreshold(), plan.generation(), plan.gating(), total,
+                plan.utilityThreshold(), plan.finalScoreThreshold(), plan.excludedPaths(),
+                plan.generation(), plan.gating(), total,
                 waiting ? budget(total.expectedCostUsd()) : null,
                 waiting ? previousBuild(build.domainId()) : null);
     }

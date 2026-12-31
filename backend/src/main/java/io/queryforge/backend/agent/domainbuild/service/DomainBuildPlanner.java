@@ -11,6 +11,7 @@ import io.queryforge.backend.agent.domainbuild.configuration.DomainBuildProperti
 import io.queryforge.backend.agent.domainbuild.dto.DomainBuildDtos.PlanChangeRequest;
 import io.queryforge.backend.agent.domainbuild.model.BuildPlan;
 import io.queryforge.backend.agent.domainbuild.model.BuildPlan.Estimate;
+import io.queryforge.backend.agent.domainbuild.model.DomainBuild;
 import io.queryforge.backend.agent.domainbuild.repository.DomainBuildRepository;
 import io.queryforge.backend.agent.domainbuild.repository.DomainBuildRepository.ChunkSize;
 import io.queryforge.backend.rag.provider.usage.model.LlmUsagePolicy;
@@ -29,6 +30,7 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import static io.queryforge.backend.agent.analysis.exception.AnalysisException.Code.INVALID_ARGUMENT;
@@ -44,6 +46,7 @@ public class DomainBuildPlanner {
     /** Document title, glossary terms and the response format that each request carries besides the texts. */
     private static final int OTHER_INPUT_TOKENS = 200;
     private static final int COST_SCALE = 4;
+    private static final int MAX_EXCLUDED_PATHS = 20;
 
     private final DomainBuildRepository repository;
     private final DomainBuildProperties properties;
@@ -62,22 +65,27 @@ public class DomainBuildPlanner {
     }
 
     /** The most chunks one build of the domain can take. */
-    int maxChunks(UUID domainId, String kind) {
-        return unusedChunks(domainId, chunkLimit(kind)).size();
+    int maxChunks(UUID domainId, BuildPlan plan) {
+        return unusedChunks(domainId, plan.excludedPaths(), chunkLimit(plan.kind())).size();
     }
 
     private BuildPlan plan(UUID domainId, PlanChangeRequest change, BuildPlan current) {
-        String kind = repository.findLastReady(domainId).isPresent() ? BuildPlan.EXPANSION : BuildPlan.PILOT;
+        Optional<DomainBuild> lastReady = repository.findLastReady(domainId);
+        String kind = lastReady.isPresent() ? BuildPlan.EXPANSION : BuildPlan.PILOT;
         int queriesPerChunk = between("queriesPerChunk", change.queriesPerChunk(),
                 current == null ? properties.queriesPerChunk() : current.queriesPerChunk(),
                 properties.maxQueriesPerChunk());
         int limit = chunkLimit(kind);
         int chunkCount = between("chunkCount", change.chunkCount(),
                 current == null ? limit : current.chunkIds().size(), limit);
-        List<ChunkSize> chunks = unusedChunks(domainId, chunkCount);
+        List<String> excludedPaths = change.excludedPaths() != null ? excludedPaths(domainId, change.excludedPaths())
+                : current != null ? current.excludedPaths()
+                : lastReady.flatMap(last -> repository.findLatestApproval(last.buildId()))
+                        .map(approval -> approval.plan().excludedPaths()).orElse(List.of());
+        List<ChunkSize> chunks = unusedChunks(domainId, excludedPaths, chunkCount);
         if (chunks.isEmpty()) {
             throw new AnalysisException(INVALID_ARGUMENT,
-                    "질의를 만들 청크가 없습니다. 모든 청크에 이미 질의가 있거나 수집한 문서가 없습니다.");
+                    "질의를 만들 청크가 없습니다. 모든 청크에 이미 질의가 있거나, 수집한 문서가 없거나, 모두 제외했습니다.");
         }
 
         RuntimeCatalog catalog = runtimeOptions.loadRuntimeCatalog();
@@ -94,6 +102,7 @@ public class DomainBuildPlanner {
                 ratio("finalScoreThreshold", change.finalScoreThreshold(),
                         current == null ? properties.finalScoreThreshold() : current.finalScoreThreshold()),
                 properties.llmCallUnit(),
+                excludedPaths,
                 chunks.stream().map(ChunkSize::chunkId).toList(),
                 generationEstimate(chunks, queriesPerChunk, price),
                 gatingEstimate(chunks, queriesPerChunk, price));
@@ -159,9 +168,29 @@ public class DomainBuildPlanner {
                 maxCost.multiply(BigDecimal.valueOf(share)).setScale(COST_SCALE, RoundingMode.CEILING));
     }
 
-    private List<ChunkSize> unusedChunks(UUID domainId, int limit) {
+    private List<ChunkSize> unusedChunks(UUID domainId, List<String> excludedPaths, int limit) {
         List<String> sourceIds = scopeService.allowedSourceIdsForRun(STRATEGY, domainId);
-        return sourceIds.isEmpty() ? List.of() : repository.findUnusedChunks(domainId, sourceIds, STRATEGY, limit);
+        return sourceIds.isEmpty() ? List.of()
+                : repository.findUnusedChunks(domainId, sourceIds, STRATEGY, excludedPaths, limit);
+    }
+
+    /** A path without documents is refused, because a typing error would pay for the documents it should leave out. */
+    private List<String> excludedPaths(UUID domainId, List<String> requested) {
+        List<String> paths = requested.stream()
+                .filter(path -> path != null && !path.isBlank())
+                .map(String::trim)
+                .map(path -> path.endsWith("/") ? path : path + "/")
+                .distinct().sorted().toList();
+        if (paths.size() > MAX_EXCLUDED_PATHS) {
+            throw new AnalysisException(INVALID_ARGUMENT, "제외할 경로는 " + MAX_EXCLUDED_PATHS + "개까지 적을 수 있습니다.");
+        }
+        for (String path : paths) {
+            if (!path.startsWith("/") || !repository.hasDocumentsUnder(domainId, path)) {
+                throw new AnalysisException(INVALID_ARGUMENT, "제외할 경로에 해당하는 문서가 없습니다: " + path
+                        + " 문서 주소에서 도메인 뒤의 폴더를 /docs/reference/ 처럼 적으세요.");
+            }
+        }
+        return paths;
     }
 
     private int chunkLimit(String kind) {

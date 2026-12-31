@@ -231,7 +231,8 @@ public class DomainBuildRepository {
      * Chunks without queries of the strategy. Queries of a build that did not finish do not count, so the next build
      * picks the same chunks and reuses what was already paid for.
      */
-    public List<ChunkSize> findUnusedChunks(UUID domainId, List<String> sourceIds, String strategy, int limit) {
+    public List<ChunkSize> findUnusedChunks(
+            UUID domainId, List<String> sourceIds, String strategy, List<String> excludedPaths, int limit) {
         return jdbcTemplate.query("""
                 SELECT c.chunk_id, octet_length(c.chunk_text) AS bytes
                 FROM corpus_chunks c
@@ -249,10 +250,30 @@ public class DomainBuildRepository {
                         AND q.generation_strategy = :strategy
                         AND b.build_id IS NULL
                   )
+                  AND NOT EXISTS (
+                      SELECT 1
+                      FROM unnest(string_to_array(:excludedPaths, chr(10))) AS excluded(path)
+                      WHERE starts_with(regexp_replace(d.canonical_url, '^[a-z]+://[^/]+', '') || '/', excluded.path)
+                  )
                 ORDER BY md5(c.chunk_id)
                 LIMIT :limit
-                """, Map.of("domainId", domainId, "sourceIds", sourceIds, "strategy", strategy, "limit", limit),
+                """, Map.of("domainId", domainId, "sourceIds", sourceIds, "strategy", strategy,
+                        "excludedPaths", String.join("\n", excludedPaths), "limit", limit),
                 (rs, row) -> new ChunkSize(rs.getString("chunk_id"), rs.getInt("bytes")));
+    }
+
+    /** @param path a folder of the document URLs, starting and ending with a slash */
+    public boolean hasDocumentsUnder(UUID domainId, String path) {
+        return Boolean.TRUE.equals(jdbcTemplate.queryForObject("""
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM corpus_documents d
+                    JOIN corpus_chunks c ON c.document_id = d.document_id
+                    WHERE c.domain_id = :domainId
+                      AND d.is_active
+                      AND starts_with(regexp_replace(d.canonical_url, '^[a-z]+://[^/]+', '') || '/', :path)
+                )
+                """, Map.of("domainId", domainId, "path", path), Boolean.class));
     }
 
     public JobUsage findJobUsage(UUID llmJobId) {

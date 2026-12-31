@@ -33,8 +33,6 @@ import io.queryforge.backend.agent.domainbuild.repository.DomainBuildRepository;
 import io.queryforge.backend.rag.runtime.configuration.dto.ChatConfigDtos.ChatRuntimeConfigResponse;
 import io.queryforge.backend.rag.runtime.configuration.service.ChatRuntimeConfigService;
 import io.queryforge.backend.rag.runtime.readiness.dto.ChatReadinessDtos.ChatDomainReadinessResponse;
-import io.queryforge.backend.rag.runtime.readiness.dto.ChatReadinessDtos.DomainChunkEmbeddingStatus;
-import io.queryforge.backend.rag.runtime.readiness.repository.ChatReadinessRepository;
 import io.queryforge.backend.rag.runtime.readiness.service.ChatReadinessService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -86,7 +84,7 @@ public class DomainBuildRunner {
     private final AdminRetrieverConfiguration retrieverConfiguration;
     private final ChatRuntimeConfigService chatConfigService;
     private final ChatReadinessService readinessService;
-    private final ChatReadinessRepository readinessRepository;
+    private final DomainIndexStatus index;
     private final PlatformTransactionManager transactionManager;
     private final ObjectMapper objectMapper;
 
@@ -122,10 +120,14 @@ public class DomainBuildRunner {
     }
 
     private void startCollection(DomainBuild build) {
-        if (allChunksIndexed(build.domainId())) {
+        if (index.allChunksIndexed(build.domainId())) {
             repository.skipStep(build.buildId(), COLLECTING);
             waitForApproval(build);
             return;
+        }
+        if (!index.mayCollect(build.domainId())) {
+            // The documents changed after the build was requested.
+            throw new IllegalStateException(DomainIndexStatus.NOT_INDEXED);
         }
         UUID runId;
         try {
@@ -147,13 +149,12 @@ public class DomainBuildRunner {
             case "queued", "running" -> {
             }
             case "success", "warning" -> {
-                if (!allChunksIndexed(build.domainId())) {
+                if (!index.allChunksIndexed(build.domainId())) {
                     failStep(build, "documents_not_indexed", "수집은 끝났지만 색인된 문서가 없습니다. 실행 이력에서 단계별 결과를 확인하세요.");
                     return;
                 }
                 ObjectNode result = objectMapper.createObjectNode().put("run_status", run.runStatus());
-                DomainChunkEmbeddingStatus index = indexStatus(build.domainId());
-                result.put("chunks", index.domainChunkCount());
+                result.put("chunks", index.chunkCount(build.domainId()));
                 // For example "docs:max_pages" when the site has more pages than were allowed.
                 result.set("stopped_sources", run.summaryJson().path("collect").path("stopped_sources"));
                 repository.finishStep(build.buildId(), COLLECTING, "completed", result, null);
@@ -330,16 +331,6 @@ public class DomainBuildRunner {
 
     private ApprovedLlmJob approvedJob(Estimate estimate) {
         return new ApprovedLlmJob(estimate.maxCalls(), properties.maxRetries());
-    }
-
-    private boolean allChunksIndexed(UUID domainId) {
-        DomainChunkEmbeddingStatus status = indexStatus(domainId);
-        return status.domainChunkCount() > 0 && status.materializedChunkCount() == status.domainChunkCount();
-    }
-
-    private DomainChunkEmbeddingStatus indexStatus(UUID domainId) {
-        return readinessRepository.findDomainChunkEmbeddingStatus(
-                domainId, chatConfigService.getConfig(domainId).denseEmbeddingModel());
     }
 
     /** Pipeline errors are Python tracebacks, which name the cause on the last line. */

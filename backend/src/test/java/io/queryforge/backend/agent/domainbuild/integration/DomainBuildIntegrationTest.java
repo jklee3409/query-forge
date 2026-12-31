@@ -55,7 +55,7 @@ import static org.mockito.Mockito.when;
 @Testcontainers(disabledWithoutDocker = true)
 class DomainBuildIntegrationTest {
 
-    private static final PlanChangeRequest TWO_CHUNKS = new PlanChangeRequest(2, null, null, null, 0.6);
+    private static final PlanChangeRequest TWO_CHUNKS = new PlanChangeRequest(2, null, null, null, 0.6, null);
 
     @Container
     static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>(
@@ -225,9 +225,11 @@ class DomainBuildIntegrationTest {
     void rejectsPlansOutsideTheLimits() {
         UUID buildId = waitingBuild();
         for (PlanChangeRequest change : List.of(
-                new PlanChangeRequest(101, null, null, null, null), new PlanChangeRequest(null, 6, null, null, null),
-                new PlanChangeRequest(null, null, "gemini-2.5-flash", null, null),
-                new PlanChangeRequest(null, null, null, 1.5, null))) {
+                new PlanChangeRequest(101, null, null, null, null, null),
+                new PlanChangeRequest(null, 6, null, null, null, null),
+                new PlanChangeRequest(null, null, "gemini-2.5-flash", null, null, null),
+                new PlanChangeRequest(null, null, null, 1.5, null, null), exclude("/no-such-folder/"),
+                exclude("https://example.com/docs/"), exclude("/"))) {
             assertProblem("invalid_argument", () -> approvals.changePlan(buildId, change));
         }
     }
@@ -367,6 +369,68 @@ class DomainBuildIntegrationTest {
     }
 
     @Test
+    void usesResearchDocumentsAsTheyAreAndNeverCollectsThem() throws IOException {
+        // The same source in the tracked settings makes it a research document.
+        String sourceId = "site-" + domainId;
+        Files.writeString(repoRoot.resolve("configs/app/sources/" + sourceId + ".yaml"), "source_id: " + sourceId + "\n");
+        assertProblem("invalid_argument", () -> builds.start(domainId.toString(), "key", "tester"));
+
+        finishCollection(3);
+        UUID buildId = builds.start(domainId.toString(), "key", "tester").buildId();
+        jdbc.update("DELETE FROM chunk_embeddings WHERE chunk_id LIKE '%' || ?", domainId.toString());
+        runner.advance(buildId);
+        assertThat(builds.get(buildId).status()).isEqualTo("failed");
+        assertThat(builds.get(buildId).errorMessage()).contains("연구용 문서");
+
+        jdbc.update("""
+                INSERT INTO chunk_embeddings (chunk_id, embedding_model, embedding)
+                SELECT chunk_id, 'intfloat/multilingual-e5-small', array_fill(0.1, ARRAY[384])::halfvec
+                FROM corpus_chunks WHERE domain_id = ?
+                """, domainId);
+        approvals.retry(buildId);
+        runner.advance(buildId);
+        assertThat(builds.get(buildId).status()).isEqualTo("waiting_approval");
+        assertThat(jobCount()).isZero();
+        verify(pipeline, never()).startFullIngest(any());
+    }
+
+    @Test
+    void leavesOutTheFoldersOfThePlan() {
+        UUID buildId = waitingBuild();
+        jdbc.update("UPDATE corpus_documents SET canonical_url = 'https://example.com/docs/reference/index.html' WHERE source_id = ?",
+                "site-" + domainId);
+        // A folder whose name only starts the same way stays.
+        String other = "chk-0-" + domainId;
+        jdbc.update("""
+                INSERT INTO corpus_documents (document_id, source_id, product_name, canonical_url, title, raw_checksum,
+                    cleaned_checksum, raw_text, cleaned_text, content_type, domain_id)
+                VALUES (?, ?, 'site', 'https://example.com/docs/reference-guide/' || ?, 'Guide', 'a', 'a', 'x', 'x', 'html', ?)
+                """, "guide-" + domainId, "site-" + domainId, domainId.toString(), domainId);
+        jdbc.update("UPDATE corpus_chunks SET document_id = ? WHERE chunk_id = ?", "guide-" + domainId, other);
+
+        BuildView changed = approvals.changePlan(buildId, exclude(" /docs/reference ", ""));
+        assertThat(changed.approval().excludedPaths()).containsExactly("/docs/reference/");
+        assertThat(changed.approval().maxChunkCount()).isEqualTo(1);
+        assertThat(jdbc.queryForObject("""
+                SELECT plan_json ->> 'chunkIds' FROM domain_build_approval WHERE build_id = ? AND status = 'pending'
+                """, String.class, buildId)).isEqualTo("[\"" + other + "\"]");
+
+        // Another change keeps the folders, and an empty list takes them away.
+        assertThat(approvals.changePlan(buildId, new PlanChangeRequest(null, 1, null, null, null, null))
+                .approval().excludedPaths()).containsExactly("/docs/reference/");
+        assertProblem("invalid_argument", () -> approvals.changePlan(buildId, exclude("/docs/")));
+
+        assertThat(approvals.changePlan(buildId, exclude()).approval().maxChunkCount()).isEqualTo(3);
+
+        // The next build of the domain starts with the folders of the last finished one.
+        approvals.approve(buildId, approvals.changePlan(buildId, exclude("/docs/reference/")).approval().planHash(), "tester");
+        jdbc.update("UPDATE domain_build SET status = 'ready' WHERE build_id = ?", buildId);
+        UUID next = builds.start(domainId.toString(), "expansion", "tester").buildId();
+        runner.advance(next);
+        assertThat(builds.get(next).approval().excludedPaths()).containsExactly("/docs/reference/");
+    }
+
+    @Test
     void refusesDomainsItCannotBuild() {
         UUID research = jdbc.queryForObject("SELECT domain_id FROM tech_doc_domain WHERE domain_key = 'spring'", UUID.class);
         jdbc.update("UPDATE tech_doc_domain SET primary_language = 'ko', source_language = 'en' WHERE domain_id = ?", research);
@@ -376,6 +440,10 @@ class DomainBuildIntegrationTest {
         assertProblem("invalid_argument", () -> builds.start(domainId.toString(), "key", "mcp"));
         assertProblem("not_found", () -> builds.start("no-such-domain", "key", "mcp"));
         verify(pipeline, never()).startFullIngest(any());
+    }
+
+    private static PlanChangeRequest exclude(String... paths) {
+        return new PlanChangeRequest(null, null, null, null, null, List.of(paths));
     }
 
     private UUID waitingBuild() {

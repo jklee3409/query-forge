@@ -31,13 +31,14 @@ public final class DomainBuildDtos {
     public record BuildStartRequest(String requestKey) {
     }
 
-    /** Null keeps the current value. */
+    /** Null keeps the current value. An empty list of paths excludes nothing. */
     public record PlanChangeRequest(
             Integer chunkCount,
             Integer queriesPerChunk,
             String llmModel,
             Double utilityThreshold,
-            Double finalScoreThreshold
+            Double finalScoreThreshold,
+            List<String> excludedPaths
     ) {
     }
 
@@ -102,6 +103,7 @@ public final class DomainBuildDtos {
             int queryCount,
             double utilityThreshold,
             double finalScoreThreshold,
+            List<String> excludedPaths,
             Estimate generation,
             Estimate gating,
             Estimate total,
