@@ -3,6 +3,10 @@
 ## Overview
 High-level progress tracking for the project.
 
+## [2026-12-31] 평가 판정 기준 초안
+
+- `eval/decision_criteria_v1.yaml`에 주 지표, 의미 있는 차이 3%p, 주 비교 두 개, 문항 파일의 해시를 적었다. 시험용을 돌리기 전에 확정하고, 확정한 뒤에는 새 버전을 만든다.
+
 ## [2026-12-30] LLM 비용 한도와 단가
 
 - `app/llm_usage_policy.yml`에 하루 한도와 모델 단가를 둔다. `gemini-2.5-flash-lite`와 `gpt-4.1-mini`의 단가는 공식 가격 페이지에서 확인했다. `gemini-2.5-flash`는 찾지 못해 비워 두었고, 단가를 넣기 전에는 호출되지 않는다.

@@ -20,8 +20,13 @@ Pipeline은 AGENTS에 정의된 고정 순서를 지켜야 합니다. 기본 흐
 | `build-memory` | accepted synthetic query를 snapshot-aware `memory_entries`로 구성합니다. |
 | `build-eval-dataset` | 평가 문항을 만들거나 지우지 않고 안내만 출력합니다. 데이터셋은 `scripts/`의 스크립트로 만들거나 `import-eval-jsonl`로 등록합니다. |
 | `import-eval-jsonl` | retrieval-aware JSONL eval dataset을 DB에 등록합니다. 같은 ID의 문항이 다른 내용으로 이미 있으면 아무것도 바꾸지 않고 멈춥니다. 이전 결과가 그 문항을 가리키므로 새 ID로 등록하고, 꼭 덮어써야 할 때만 `--update-existing`을 줍니다. 파일에 없는 문항은 그대로 둡니다. `--keep-existing`은 이전 명령과의 호환용이며 효과가 없습니다. |
+| `register-question-set` | 고정한 문항(`data/eval/*_ko_grounded_360_v1`)을 등록합니다. 파일 해시와 정답 청크의 본문이 고정할 때와 다르면 멈춥니다. |
 | `eval-retrieval` | raw/query rewrite/memory condition별 retrieval metric과 detail report를 생성합니다. |
+| `compare-conditions` | `eval-retrieval`이 남긴 순위 파일(`eval_rankings_*`)로 두 조건을 짝지어 비교하고 `configs/eval/`의 기준으로 판정합니다. DB와 LLM을 쓰지 않습니다. |
+| `export-unjudged`, `merge-labels` | 상위에 나왔지만 채점하지 않은 청크를 조건 이름 없이 내보내고, 채점한 결과를 새 정답 버전으로 만듭니다. 질문은 바뀌지 않습니다. |
 | `eval-answer` | answer-level correctness, grounding, hallucination, latency payload를 평가합니다. |
+
+등록한 문항으로 평가하면 연습용(`dev`)만 실행합니다. 시험용은 `eval-retrieval --split test --criteria <확정한 기준 파일>`로만 실행되고, 첫 검색 전에 `data/reports/test_split_runs.jsonl`에 기록됩니다. 두 번째 실행에는 `--repeat-reason`이 필요합니다. 비교에 쓰는 `success@5`는 상위 5개에 정답이 하나라도 있는 문항의 비율이고, 예전 보고서의 `recall@5`는 정답 청크 가운데 찾은 비율이라 서로 비교할 수 없습니다.
 
 공식 v2 `eval-answer`는 `--retrieval-run-id`로 지정한 파일과 실행 정보를 검증하고, Java가 반환한 순서대로 청크 본문을 읽어 추출형 답변을 채점합니다. 파일 유실이나 형식 손상은 `retrieval_context_unavailable`, 실행 조건 불일치는 `retrieval_context_mismatch`로 출력합니다. 관리 작업은 이 오류와 설정 해시로 검색 재실행 여부를 결정합니다.
 

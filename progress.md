@@ -1,5 +1,9 @@
 # progress.md
 
+## [2026-12-31] 두 조건을 비교하는 도구와 판정 기준 초안
+
+- 고정한 문항으로 두 조건을 짝지어 비교하고, 신뢰구간과 미리 정한 기준으로 판정한다. 시험용 문항은 기준을 확정하기 전에는 돌릴 수 없다. [판정 기준](configs/eval/decision_criteria_v1.yaml), [pipeline 설명](pipeline/README.md), [기록](pipeline/progress.md)
+
 ## [2026-12-31] 두 번째 평가 문서를 Spring으로 정하고 문항 작성
 
 - Kubernetes와 같은 기준으로 Spring 360문항을 만들어 버전과 해시로 고정했다. 두 문서 모두 연습용으로만 설정을 정한다. [평가 데이터 설명](data/eval/README.md), [기록](data/eval/progress.md)

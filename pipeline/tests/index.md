@@ -13,6 +13,8 @@ Focused Python unit tests for pipeline runtime helpers, evaluation logic, LLM cl
 - `test_strategy_router_eval.py` covers the opt-in retrieval-eval `strategy_router` decision rules and sample trace fallback behavior.
 - `test_eval_run_conditions.py` checks that each row runs and records its own condition, and that a row under another condition is not scored.
 - `test_eval_dataset_commands.py` checks that `build-eval-dataset` and `import-eval-jsonl` delete no evaluation samples and that an existing sample changes only on request. The import cases run against a PostgreSQL container.
+- `test_question_set.py`, `test_graded_metrics.py`, `test_paired_stats.py` cover the frozen question files, the metrics with hand-calculated values, and the statistics, including the false alarm rate on data without a difference.
+- `test_condition_comparison.py`, `test_label_pool.py`, `test_split_guard.py` cover comparing two conditions, adding missed answers, and the protection of the test questions.
 - `test_document_collection.py` runs the collector against a local HTTP site: blocked addresses, redirects, robots.txt, sitemap, page limit, and URL handling.
 - `test_general_html.py` covers main-content extraction for registered sites and checks that existing HTML shapes keep their sections and chunks.
 - `test_repeated_text.py` covers removal of site-wide repeated text and checks that existing sources are not touched.

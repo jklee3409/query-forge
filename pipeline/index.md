@@ -16,6 +16,14 @@ Python pipeline for data processing, synthetic query generation, quality gating,
 - The Java retrieval client forwards recorded rewrite model identifiers and Agentic execution limits with the other Java runtime overrides. Server-side configuration supplies provider credentials.
 - `eval/official_retrieval_eval.py` maps official v2 rows to Java modes and verifies their snapshots and traces. `eval/retrieval_context.py` passes Java's ordered chunk IDs to answer evaluation using the retrieval run ID.
 - For official v2 answer evaluation, `cli.py` reports structured failures for missing or malformed retrieval context and for run or evaluation input mismatches.
+- `datasets/register_question_set.py`: registers a frozen question set after checking its file hash and the text of its answer chunks
+- `eval/question_set.py`: reads a frozen question set, its graded passages, and later label versions
+- `eval/graded_metrics.py`: success@5, nDCG@10 and MRR@10 on graded passages, counting copies of one quote once
+- `eval/paired_stats.py`: cluster bootstrap interval, sign-flip test, McNemar and Holm for two conditions on the same questions
+- `eval/condition_comparison.py`: checks that conditions line up, compares them, and applies `configs/eval/decision_criteria_v1.yaml`
+- `eval/rankings.py`: the ranking file of a run on a registered question set
+- `eval/split_guard.py`: confirmed criteria and a written record for every run on the test questions
+- `eval/label_pool.py`: exports unjudged results without condition names and merges the grades into a new label version
 - `eval/run_conditions.py`: defines what each retrieval mode must run (rewrite, memory, anchors) and checks it against the condition that Java reports
 - `eval/rewrite_rule.py`: names the rewrite adoption rule of an evaluation and keeps the two older rules out of new runs
 - `eval/retrieval_eval_compare.py`: Phase 8C/8D legacy vs Java-backed retrieval comparison runner, report contract, and Phase 9 readiness criteria

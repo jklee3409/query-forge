@@ -24,6 +24,8 @@ LLM으로 작성하고 검증한 문항이며, 사람이 쓴 문항은 없습니
 - 특정 생성 전략을 겨냥하지 않으므로 `target_method`는 `A/B/C/D/E`입니다. `difficulty`는 정하지 않아 `unrated`입니다.
 - 파일의 SHA-256, 기준 코퍼스의 해시, 메모리 질의나 기존 평가 문항과 거의 같은 문항의 번호는 `*.manifest.json`에 있습니다. 파일을 고치면 버전을 올립니다. 질문이나 정답이 아닌 정보의 정정은 파일을 고치지 않고 manifest의 `corrections`에 적습니다.
 
+등록은 `python pipeline/cli.py register-question-set --manifest data/eval/<이름>.manifest.json`으로 합니다. 나중에 찾은 정답은 문항 파일에 넣지 않고 따로 정답 버전 파일로 만듭니다. Kubernetes 3문항(016, 084, 258)은 한 구절로 답이 되지 않아 등급 1만 있으며, 그중 하나를 찾으면 찾은 것으로 봅니다.
+
 `*_ko_no_answer_20_v1.jsonl`은 문서에 답이 없는 질문 20개입니다. 답할 수 없다고 말하는지를 보는 데만 쓰고, 검색 점수에는 넣지 않습니다. 근거가 없으므로 `eval_samples`에 등록하지 않습니다.
 
 ## Schema 원칙

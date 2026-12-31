@@ -8,6 +8,8 @@
 | --- | --- |
 | `retrieval_summary_*`, `retrieval_by_category_*`, `retrieval_detail_*` | retrieval metric과 sample-level retrieval detail입니다. Recall@5, Hit@5, MRR@10, nDCG@10 해석에 사용합니다. |
 | `answer_summary_*`, `answer_detail_*` | answer-level correctness, grounding, hallucination, faithfulness, context precision/recall 및 detail row입니다. |
+| `eval_rankings_*`, `condition_comparison_*` | 등록한 문항의 실행별 검색 순위와, 그 순위로 두 조건을 비교한 결과입니다. 주 지표는 `success@5`입니다. |
+| `test_split_runs.jsonl` | 시험용 문항을 누가, 언제, 어떤 설정과 판정 기준으로 돌렸는지 남긴 기록입니다. 지우지 않습니다. |
 | `latency_*` | retrieval, rewrite, answer evaluation latency를 비교하기 위한 성능 산출물입니다. |
 | `rewrite_*`, `best_rewrite_cases`, `bad_rewrite_cases` 관련 산출물 | selective rewrite의 개선/악화 사례와 candidate 분석에 사용합니다. |
 | `*_audit_*`, `*_report_*` | eval dataset 생성, grounding 검증, calibration, probe 결과를 기록합니다. |
