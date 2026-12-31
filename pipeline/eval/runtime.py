@@ -2021,7 +2021,9 @@ def load_eval_samples(
     *,
     dataset_id: str | None = None,
     query_language: str = "ko",
+    split: str = "dev",
 ) -> list[EvalSample]:
+    """``split`` only matters for registered question sets, whose test questions stay out unless asked for."""
     normalized_language = "en" if str(query_language).strip().lower() == "en" else "ko"
     with connection.cursor() as cursor:
         if dataset_id:
@@ -2047,9 +2049,10 @@ def load_eval_samples(
                  AND edi.active = TRUE
                 JOIN eval_dataset ed
                   ON ed.dataset_id = edi.dataset_id
+                WHERE ed.metadata ->> 'protected_test_split' IS DISTINCT FROM 'true' OR es.split = %s
                 ORDER BY es.split, es.sample_id
                 """,
-                (dataset_id,),
+                (dataset_id, split),
             )
         else:
             cursor.execute(
@@ -2069,8 +2072,13 @@ def load_eval_samples(
                        source_version_if_available
                 FROM eval_samples
                 WHERE split IN ('dev', 'test')
+                  AND (split = %s OR NOT EXISTS (
+                      SELECT 1 FROM eval_dataset_item i JOIN eval_dataset d USING (dataset_id)
+                      WHERE i.sample_id = eval_samples.sample_id AND d.metadata ->> 'protected_test_split' = 'true'
+                  ))
                 ORDER BY split, sample_id
-                """
+                """,
+                (split,),
             )
         rows = cursor.fetchall()
     return [

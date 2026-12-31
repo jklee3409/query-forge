@@ -8,6 +8,7 @@ from pathlib import Path
 
 from collectors.spring_docs_collector import collect_documents, source_directories
 from datasets.import_eval_jsonl import run_eval_jsonl_import
+from datasets.register_question_set import register_question_set
 from eval.answer_eval import run_answer_eval_from_env
 from eval.retrieval_context import RetrievalContextError
 from eval.retrieval_eval import run_retrieval_eval_from_env
@@ -41,6 +42,7 @@ COMMANDS = (
     "build-memory",
     "build-eval-dataset",
     "import-eval-jsonl",
+    "register-question-set",
     "eval-retrieval",
     "eval-answer",
 )
@@ -188,6 +190,17 @@ def build_parser() -> argparse.ArgumentParser:
     import_eval.add_argument("--db-user", default="query_forge")
     import_eval.add_argument("--db-password", default="query_forge")
     import_eval.add_argument("--log-level", default="INFO")
+
+    register = subparsers.add_parser(
+        "register-question-set", help="register a frozen question set after checking its file and answer chunks")
+    register.add_argument("--manifest", required=True)
+    register.add_argument("--database-url", default=None)
+    register.add_argument("--db-host", default="localhost")
+    register.add_argument("--db-port", type=int, default=5432)
+    register.add_argument("--db-name", default="query_forge")
+    register.add_argument("--db-user", default="query_forge")
+    register.add_argument("--db-password", default="query_forge")
+    register.add_argument("--log-level", default="INFO")
 
     return parser
 
@@ -343,6 +356,19 @@ def main() -> int:
             update_existing=args.update_existing,
         )
         LOGGER.info("[pipeline] command=%s finished summary=%s", args.command, summary)
+        print(json.dumps(summary, ensure_ascii=False, indent=2))
+        return 0
+
+    if args.command == "register-question-set":
+        summary = register_question_set(
+            manifest_path=Path(args.manifest),
+            database_url=args.database_url,
+            db_host=args.db_host,
+            db_port=args.db_port,
+            db_name=args.db_name,
+            db_user=args.db_user,
+            db_password=args.db_password,
+        )
         print(json.dumps(summary, ensure_ascii=False, indent=2))
         return 0
 

@@ -79,7 +79,7 @@ def _stored_values(row: dict[str, Any]) -> dict[str, Any]:
     return {column: _build_metadata(row) if column == "metadata" else row.get(column) for column in _COLUMNS}
 
 
-def _samples_by_id(rows: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+def samples_by_id(rows: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     samples: dict[str, dict[str, Any]] = {}
     for row in rows:
         sample_id = str(row["sample_id"])
@@ -99,6 +99,43 @@ def _build_metadata(row: dict[str, Any]) -> dict[str, Any]:
     if "evaluation_focus" in row:
         metadata["evaluation_focus"] = row["evaluation_focus"]
     return metadata
+
+
+def store_samples(
+    cursor: Any, samples: dict[str, dict[str, Any]], *, update_existing: bool = False,
+) -> dict[str, int]:
+    """Adds samples in the caller's transaction and refuses to change a stored one unless asked."""
+    columns = ", ".join(_COLUMNS)
+    cursor.execute(
+        f"SELECT sample_id, {columns} FROM eval_samples WHERE sample_id = ANY(%s) FOR UPDATE",
+        (list(samples),),
+    )
+    existing = {
+        str(row["sample_id"]): {column: row[column] for column in _COLUMNS} for row in cursor.fetchall()
+    }
+    added = [sample_id for sample_id in samples if sample_id not in existing]
+    changed = [sample_id for sample_id, stored in existing.items() if stored != samples[sample_id]]
+    if changed and not update_existing:
+        raise ValueError(
+            f"{len(changed)} samples already exist with other content: {', '.join(sorted(changed)[:5])}. "
+            "Give the new version its own sample IDs, or pass --update-existing to overwrite them."
+        )
+    assignments = ", ".join(f"{column} = EXCLUDED.{column}" for column in _COLUMNS)
+    for sample_id in [*added, *changed]:
+        cursor.execute(
+            f"INSERT INTO eval_samples (sample_id, {columns}) "
+            f"VALUES ({', '.join(['%s'] * (len(_COLUMNS) + 1))}) "
+            f"ON CONFLICT (sample_id) DO UPDATE SET {assignments}",
+            (sample_id, *(
+                Jsonb(value) if isinstance(value, (dict, list)) else value
+                for value in samples[sample_id].values()
+            )),
+        )
+    return {
+        "inserted_count": len(added),
+        "updated_count": len(changed),
+        "unchanged_count": len(existing) - len(changed),
+    }
 
 
 def run_eval_jsonl_import(
@@ -127,7 +164,7 @@ def run_eval_jsonl_import(
     if not rows:
         raise FileNotFoundError("No eval JSONL file found (checked dev/test paths).")
 
-    samples = _samples_by_id(rows)
+    samples = samples_by_id(rows)
     splits = sorted({str(row["split"]) for row in rows})
 
     options = type(
@@ -146,33 +183,7 @@ def run_eval_jsonl_import(
 
     try:
         with connection.cursor() as cursor:
-            columns = ", ".join(_COLUMNS)
-            cursor.execute(
-                f"SELECT sample_id, {columns} FROM eval_samples WHERE sample_id = ANY(%s) FOR UPDATE",
-                (list(samples),),
-            )
-            existing = {
-                str(row["sample_id"]): {column: row[column] for column in _COLUMNS} for row in cursor.fetchall()
-            }
-            added = [sample_id for sample_id in samples if sample_id not in existing]
-            changed = [sample_id for sample_id, stored in existing.items() if stored != samples[sample_id]]
-            if changed and not update_existing:
-                raise ValueError(
-                    f"{len(changed)} samples already exist with other content: {', '.join(sorted(changed)[:5])}. "
-                    "Give the new version its own sample IDs, or pass --update-existing to overwrite them."
-                )
-            assignments = ", ".join(f"{column} = EXCLUDED.{column}" for column in _COLUMNS)
-            for sample_id in [*added, *changed]:
-                cursor.execute(
-                    f"INSERT INTO eval_samples (sample_id, {columns}) "
-                    f"VALUES ({', '.join(['%s'] * (len(_COLUMNS) + 1))}) "
-                    f"ON CONFLICT (sample_id) DO UPDATE SET {assignments}",
-                    (sample_id, *(
-                        Jsonb(value) if isinstance(value, (dict, list)) else value
-                        for value in samples[sample_id].values()
-                    )),
-                )
-
+            stored = store_samples(cursor, samples, update_existing=update_existing)
         connection.commit()
     except Exception:
         connection.rollback()
@@ -185,9 +196,7 @@ def run_eval_jsonl_import(
         "imported_rows": len(rows),
         "unique_sample_ids": len(samples),
         "splits": splits,
-        "inserted_count": len(added),
-        "updated_count": len(changed),
-        "unchanged_count": len(existing) - len(changed),
+        **stored,
     }
 
 
