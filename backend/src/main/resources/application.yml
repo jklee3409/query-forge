@@ -90,15 +90,27 @@ query-forge:
     llm-rpm: ${QUERY_FORGE_BUILD_LLM_RPM:60}
     utility-threshold: 0.70
     final-score-threshold: 0.75
+    # chunk: 청크의 질문을 한 번에 만들고 한 번에 채점한다. query: 질문마다 부른다.
+    llm-call-unit: chunk
+    # 짧은 검색어의 길이 제한을 받는 질문 유형
+    short-query-types: [short_user]
+    # 채점에서 통과하는 가장 낮은 점수(1~5)
+    min-scores:
+      grounded: 4
+      answerable: 4
+      "[user_like]": 4
+      naturalness: 4
+      "[copy_control]": 3
     summary:
       expected: 300
       max: 2048
     query:
       expected: 150
       max: 4096
+    # 질문 하나 기준
     self-eval:
       expected: 150
-      max: 384
+      max: 512
     # MCP 클라이언트에 알려 줄 승인 화면의 주소
     admin-base-url: ${QUERY_FORGE_ADMIN_BASE_URL:http://localhost:${server.port}}
   # 비어 있으면 저장소의 .env에서 같은 이름의 환경 변수를 찾는다(AccessCredentials).

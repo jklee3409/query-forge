@@ -12,6 +12,7 @@ public record BuildPlan(
         int queriesPerChunk,
         double utilityThreshold,
         double finalScoreThreshold,
+        String llmCallUnit,
         List<String> chunkIds,
         Estimate generation,
         Estimate gating
@@ -19,9 +20,15 @@ public record BuildPlan(
 
     public static final String PILOT = "pilot";
     public static final String EXPANSION = "expansion";
+    public static final String CALL_PER_CHUNK = "chunk";
 
     public int queries() {
         return chunkIds.size() * queriesPerChunk;
+    }
+
+    /** Plans from before this value existed have none and run one call per question. */
+    public boolean oneCallPerChunk() {
+        return CALL_PER_CHUNK.equals(llmCallUnit);
     }
 
     /** {@code maxCalls} is enforced per job. The costs are estimates from the text length and the price table. */

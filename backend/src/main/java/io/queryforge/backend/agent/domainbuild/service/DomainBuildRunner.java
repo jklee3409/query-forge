@@ -204,7 +204,11 @@ public class DomainBuildRunner {
         config.put("utility_chunk_scope", "domain");
         // The approved cost covers LLM calls only.
         config.put("cohere_rerank_enabled", false);
-        config.put("llm_self_eval_max_output_tokens", properties.selfEval().max());
+        config.put("llm_self_eval_max_output_tokens",
+                properties.selfEval().max() * (plan.oneCallPerChunk() ? plan.queriesPerChunk() : 1));
+        config.put("rule_short_query_types", properties.shortQueryTypes());
+        config.put("self_eval_min_scores", properties.minScores());
+        config.put("dedup_scope", "domain");
         config.put("llm_rpm", properties.llmRpm());
         GatingBatchRow batch = gatingService.runApprovedGating(
                 new GatingBatchRunRequest(GATING_PRESET, build.domainId(), build.generationBatchId(),
@@ -318,6 +322,9 @@ public class DomainBuildRunner {
         config.put("llm_provider", plan.llmProvider());
         // Another model would have a price that nobody approved.
         config.put("llm_fallback_models", plan.llmModel());
+        if (plan.oneCallPerChunk()) {
+            config.put("llm_call_unit", plan.llmCallUnit());
+        }
         return config;
     }
 

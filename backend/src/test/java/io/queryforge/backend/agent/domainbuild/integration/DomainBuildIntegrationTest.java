@@ -155,10 +155,10 @@ class DomainBuildIntegrationTest {
         assertThat(waiting.steps().getFirst().result().path("chunks").asInt()).isEqualTo(3);
         assertThat(waiting.approval().kind()).isEqualTo("pilot");
         assertThat(waiting.approval().chunkCount()).isEqualTo(3);
-        // Two summaries and two queries per chunk, then one check per query.
-        assertThat(waiting.approval().generation().expectedCalls()).isEqualTo(12);
-        assertThat(waiting.approval().generation().maxCalls()).isEqualTo(15);
-        assertThat(waiting.approval().gating().expectedCalls()).isEqualTo(6);
+        // Two summaries and one call for the queries of a chunk, then one check for all of them.
+        assertThat(waiting.approval().generation().expectedCalls()).isEqualTo(9);
+        assertThat(waiting.approval().generation().maxCalls()).isEqualTo(11);
+        assertThat(waiting.approval().gating().expectedCalls()).isEqualTo(3);
         assertThat(waiting.approval().total().expectedCostUsd()).isPositive()
                 .isLessThan(waiting.approval().total().maxCostUsd());
         assertThat(waiting.approval().budget().expectedCostOverRemaining()).isFalse();
@@ -212,12 +212,12 @@ class DomainBuildIntegrationTest {
         assertThat(jobCount()).isEqualTo(1);
 
         LlmJobRow job = job(approved);
-        assertThat(job.commandArgs().path("max_llm_calls").asInt()).isEqualTo(10);
+        assertThat(job.commandArgs().path("max_llm_calls").asInt()).isEqualTo(8);
         assertThat(job.maxRetries()).isEqualTo(2);
-        Map<String, Object> config = new Yaml().load(
-                Files.readString(repoRoot.resolve("configs/experiments/" + job.experimentName() + ".yaml")));
+        Map<String, Object> config = experimentConfig(job);
         assertThat((List<?>) config.get("chunk_ids")).hasSize(2);
         assertThat(config).containsEntry("queries_per_chunk", 2).containsEntry("max_total_queries", 4)
+                .containsEntry("llm_call_unit", "chunk")
                 .containsEntry("llm_fallback_models", config.get("llm_model"));
     }
 
@@ -249,12 +249,21 @@ class DomainBuildIntegrationTest {
     }
 
     @Test
-    void goesThroughTheJobsToReady() {
+    void goesThroughTheJobsToReady() throws IOException {
         UUID buildId = generatingBuild();
         UUID gatingJob = finishGeneration(buildId);
         BuildView gating = builds.get(buildId);
         assertThat(gating.status()).isEqualTo("gating");
-        assertThat(jobs.findJob(gatingJob).orElseThrow().commandArgs().path("max_llm_calls").asInt()).isEqualTo(5);
+        assertThat(jobs.findJob(gatingJob).orElseThrow().commandArgs().path("max_llm_calls").asInt()).isEqualTo(3);
+        // The keys and values that the pipeline reads, including the ones with an underscore in the application settings.
+        assertThat(experimentConfig(jobs.findJob(gatingJob).orElseThrow()))
+                .containsEntry("llm_call_unit", "chunk")
+                .containsEntry("dedup_scope", "domain")
+                .containsEntry("domain_id", domainId.toString())
+                .containsEntry("rule_short_query_types", List.of("short_user"))
+                .containsEntry("llm_self_eval_max_output_tokens", 1024)
+                .containsEntry("self_eval_min_scores", Map.of(
+                        "grounded", 4, "answerable", 4, "user_like", 4, "naturalness", 4, "copy_control", 3));
         assertThat(jdbc.queryForObject("""
                 SELECT stage_config_json ->> 'utility_chunk_scope' FROM quality_gating_batch WHERE gating_batch_id = ?
                 """, String.class, jobs.findJob(gatingJob).orElseThrow().gatingBatchId())).isEqualTo("domain");
@@ -404,6 +413,11 @@ class DomainBuildIntegrationTest {
                     """, chunkId);
         }
         jdbc.update("UPDATE corpus_runs SET run_status = 'success' WHERE run_id = ?", runId);
+    }
+
+    private Map<String, Object> experimentConfig(LlmJobRow job) throws IOException {
+        return new Yaml().load(
+                Files.readString(repoRoot.resolve("configs/experiments/" + job.experimentName() + ".yaml")));
     }
 
     private UUID finishGeneration(UUID buildId) {

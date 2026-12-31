@@ -93,16 +93,24 @@ public class DomainBuildPlanner {
                         current == null ? properties.utilityThreshold() : current.utilityThreshold()),
                 ratio("finalScoreThreshold", change.finalScoreThreshold(),
                         current == null ? properties.finalScoreThreshold() : current.finalScoreThreshold()),
+                properties.llmCallUnit(),
                 chunks.stream().map(ChunkSize::chunkId).toList(),
                 generationEstimate(chunks, queriesPerChunk, price),
                 gatingEstimate(chunks, queriesPerChunk, price));
+    }
+
+    private boolean oneCallPerChunk() {
+        return BuildPlan.CALL_PER_CHUNK.equals(properties.llmCallUnit());
     }
 
     /** Two summaries per chunk, in English and in Korean, then the queries. */
     private Estimate generationEstimate(List<ChunkSize> chunks, int queriesPerChunk, Price price) {
         long englishPrompt = promptTokens("summary_extraction/extractive_summary_v1.md");
         long koreanPrompt = promptTokens("summary_extraction/summarize_ko_v1.md");
-        long queryPrompt = promptTokens("query_generation/gen_c_v1.md");
+        long queryPrompt = promptTokens(oneCallPerChunk()
+                ? "query_generation/gen_c_chunk_v1.md" : "query_generation/gen_c_v1.md");
+        int queryCalls = oneCallPerChunk() ? 1 : queriesPerChunk;
+        int queriesPerCall = queriesPerChunk / queryCalls;
         BigDecimal expected = BigDecimal.ZERO;
         BigDecimal max = BigDecimal.ZERO;
         for (ChunkSize chunk : chunks) {
@@ -112,8 +120,8 @@ public class DomainBuildPlanner {
                 int query = upper ? properties.query().max() : properties.query().expected();
                 BigDecimal cost = price.cost(englishPrompt + text, summary)
                         .add(price.cost(koreanPrompt + text + summary, summary))
-                        .add(price.cost(queryPrompt + text + 2L * summary, query)
-                                .multiply(BigDecimal.valueOf(queriesPerChunk)));
+                        .add(price.cost(queryPrompt + text + 2L * summary, query * queriesPerCall)
+                                .multiply(BigDecimal.valueOf(queryCalls)));
                 if (upper) {
                     max = max.add(cost);
                 } else {
@@ -121,23 +129,25 @@ public class DomainBuildPlanner {
                 }
             }
         }
-        return estimate(chunks.size() * (2 + queriesPerChunk), expected, max);
+        return estimate(chunks.size() * (2 + queryCalls), expected, max);
     }
 
-    /** One self evaluation per query. Queries that fail the rules before it need none. */
+    /** One self evaluation per call unit. Queries that fail the rules before it need none. */
     private Estimate gatingEstimate(List<ChunkSize> chunks, int queriesPerChunk, Price price) {
-        long prompt = promptTokens("self_eval/quality_gate_v1.md");
-        BigDecimal perChunk = BigDecimal.valueOf(queriesPerChunk);
+        long prompt = promptTokens(oneCallPerChunk() ? "self_eval/quality_gate_v2.md" : "self_eval/quality_gate_v1.md");
+        int calls = oneCallPerChunk() ? 1 : queriesPerChunk;
+        int queriesPerCall = queriesPerChunk / calls;
+        BigDecimal perChunk = BigDecimal.valueOf(calls);
         BigDecimal expected = BigDecimal.ZERO;
         BigDecimal max = BigDecimal.ZERO;
         for (ChunkSize chunk : chunks) {
             long text = prompt + tokens(chunk.bytes()) + OTHER_INPUT_TOKENS;
             expected = expected.add(price.cost(
-                    text + properties.summary().expected(), properties.selfEval().expected()).multiply(perChunk));
+                    text + properties.summary().expected(), properties.selfEval().expected() * queriesPerCall).multiply(perChunk));
             max = max.add(price.cost(
-                    text + properties.summary().max(), properties.selfEval().max()).multiply(perChunk));
+                    text + properties.summary().max(), properties.selfEval().max() * queriesPerCall).multiply(perChunk));
         }
-        return estimate(chunks.size() * queriesPerChunk, expected, max);
+        return estimate(chunks.size() * calls, expected, max);
     }
 
     private Estimate estimate(int calls, BigDecimal expectedCost, BigDecimal maxCost) {
