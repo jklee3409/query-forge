@@ -14,6 +14,8 @@
 
 ## Eval Dataset 생성/수리
 
+아래 스크립트와 rewrite challenge 스크립트는 2026-12-31에 지운 이전 평가 문항을 다룹니다. 지금 쓰는 문항(`*_ko_grounded_360_v1`)에는 쓰지 않습니다.
+
 | 스크립트 | 역할 |
 | --- | --- |
 | `expand_short_user_dataset.py`, `rebuild_short_user_dataset_from_synthetic.py` | Spring short-user dataset을 확장하거나 synthetic 후보 기반으로 재구성합니다. |

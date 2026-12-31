@@ -13,7 +13,6 @@
 | `latency_*` | retrieval, rewrite, answer evaluation latency를 비교하기 위한 성능 산출물입니다. |
 | `rewrite_*`, `best_rewrite_cases`, `bad_rewrite_cases` 관련 산출물 | selective rewrite의 개선/악화 사례와 candidate 분석에 사용합니다. |
 | `*_audit_*`, `*_report_*` | eval dataset 생성, grounding 검증, calibration, probe 결과를 기록합니다. |
-| `python_kr_eval_dataset_80_audit_*.json`, `spring_method_compressed_eval_80_audit_*.json` | 특정 dataset family의 생성/검증 근거입니다. |
 
 ## 운영 원칙
 

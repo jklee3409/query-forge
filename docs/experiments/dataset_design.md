@@ -47,4 +47,4 @@
 
 - eval 샘플은 retrieval-aware 구조를 유지하면서 `query_language` 축을 함께 기록한다.
 - 한국어 평가는 `user_query_ko`, 영어 평가는 `user_query_en`을 사용한다.
-- 같은 도메인 코퍼스에서 KO/EN 비교를 위해 short-user 영어 companion 셋(`human_eval_short_user_test_80_en`)을 별도로 운용한다.
+- 지금 쓰는 문항은 한국어뿐이다. KO/EN 비교용 영어 문항은 2026-12-31에 이전 문항과 함께 지웠다.
