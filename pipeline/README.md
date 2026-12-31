@@ -23,6 +23,7 @@ Pipeline은 AGENTS에 정의된 고정 순서를 지켜야 합니다. 기본 흐
 | `register-question-set` | 고정한 문항(`data/eval/*_ko_grounded_360_v1`)을 등록합니다. 파일 해시와 정답 청크의 본문이 고정할 때와 다르면 멈춥니다. |
 | `eval-retrieval` | raw/query rewrite/memory condition별 retrieval metric과 detail report를 생성합니다. |
 | `compare-conditions` | `eval-retrieval`이 남긴 순위 파일(`eval_rankings_*`)로 두 조건을 짝지어 비교하고 `configs/eval/`의 기준으로 판정합니다. DB와 LLM을 쓰지 않습니다. |
+| `search-baseline` | LLM 없이 원 질문으로 검색해 검색 방식, 임베딩 모델, 색인 길이를 비교합니다. 연습용 문항만 쓰고 설정은 `configs/eval/search_baseline_v1.yaml`에 있습니다. 모델은 이 PC에 이미 있는 것만 엽니다. |
 | `export-unjudged`, `merge-labels` | 상위에 나왔지만 채점하지 않은 청크를 조건 이름 없이 내보내고, 채점한 결과를 새 정답 버전으로 만듭니다. 질문은 바뀌지 않습니다. |
 | `eval-answer` | answer-level correctness, grounding, hallucination, latency payload를 평가합니다. |
 

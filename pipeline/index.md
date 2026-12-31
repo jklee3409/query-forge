@@ -23,6 +23,7 @@ Python pipeline for data processing, synthetic query generation, quality gating,
 - `eval/condition_comparison.py`: checks that conditions line up, compares them, and applies `configs/eval/decision_criteria_v1.yaml`
 - `eval/rankings.py`: the ranking file of a run on a registered question set
 - `eval/split_guard.py`: confirmed criteria and a written record for every run on the test questions
+- `eval/search_baseline.py`: searches with the original question only, in the order of the Java `db_ann` search, to compare embedding models and index sizes on the dev questions
 - `eval/label_pool.py`: exports unjudged results without condition names and merges the grades into a new label version
 - `eval/run_conditions.py`: defines what each retrieval mode must run (rewrite, memory, anchors) and checks it against the condition that Java reports
 - `eval/rewrite_rule.py`: names the rewrite adoption rule of an evaluation and keeps the two older rules out of new runs

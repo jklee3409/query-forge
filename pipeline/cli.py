@@ -14,6 +14,7 @@ from eval.condition_comparison import run_condition_comparison
 from eval.label_pool import export_unjudged, merge_label_file
 from eval.retrieval_context import RetrievalContextError
 from eval.retrieval_eval import run_retrieval_eval_from_env
+from eval.search_baseline import run_search_baseline
 from gating.quality_gating import run_quality_gating_from_env
 from generation.synthetic_query_generator import run_generation_from_env
 from loaders.import_corpus_to_postgres import run_import
@@ -48,6 +49,7 @@ COMMANDS = (
     "compare-conditions",
     "export-unjudged",
     "merge-labels",
+    "search-baseline",
     "eval-retrieval",
     "eval-answer",
 )
@@ -221,6 +223,20 @@ def build_parser() -> argparse.ArgumentParser:
     compare.add_argument("--labels", nargs="*", default=[], help="label files that add answers found later")
     compare.add_argument("--output-dir", default="data/reports")
     compare.add_argument("--log-level", default="INFO")
+
+    baseline = subparsers.add_parser(
+        "search-baseline",
+        help="search the dev questions without an LLM under several embedding models and index sizes")
+    baseline.add_argument("--config", default="configs/eval/search_baseline_v1.yaml")
+    baseline.add_argument("--model-dir", default=None, help="Hugging Face cache folder to look in before the default one")
+    baseline.add_argument("--cache-dir", default="data/reports/search_baseline_vectors", help="keeps the computed vectors")
+    baseline.add_argument("--output-dir", default="data/reports")
+    baseline.add_argument("--db-host", default="localhost")
+    baseline.add_argument("--db-port", type=int, default=5432)
+    baseline.add_argument("--db-name", default="query_forge")
+    baseline.add_argument("--db-user", default="query_forge")
+    baseline.add_argument("--db-password", default="query_forge")
+    baseline.add_argument("--log-level", default="INFO")
 
     export = subparsers.add_parser(
         "export-unjudged", help="write the high-ranked chunks nobody judged, without naming the condition that found them")
@@ -422,6 +438,20 @@ def main() -> int:
             rankings_paths=[Path(path) for path in args.rankings],
             labels_paths=[Path(path) for path in args.labels],
             output_dir=Path(args.output_dir),
+        )
+        print(json.dumps(summary, ensure_ascii=False, indent=2))
+        return 0
+
+    if args.command == "search-baseline":
+        summary = run_search_baseline(
+            config_path=Path(args.config),
+            cache_dir=Path(args.cache_dir),
+            output_dir=Path(args.output_dir),
+            model_dir=Path(args.model_dir) if args.model_dir else None,
+            database={
+                "host": args.db_host, "port": args.db_port, "dbname": args.db_name,
+                "user": args.db_user, "password": args.db_password,
+            },
         )
         print(json.dumps(summary, ensure_ascii=False, indent=2))
         return 0

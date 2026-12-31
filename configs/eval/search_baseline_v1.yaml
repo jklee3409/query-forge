@@ -1,0 +1,46 @@
+# LLM 없이 원 질문으로 검색하는 조건의 비교. 연습용(dev) 문항만 쓴다.
+# 점수를 보기 전에 정한 값이다. 바꾸려면 새 버전을 만든다.
+version: 1
+question_sets:
+  - data/eval/kubernetes_ko_grounded_360_v1.manifest.json
+  - data/eval/spring_ko_grounded_360_v1.manifest.json
+
+# 채팅의 결합 검색과 같은 값
+candidate_pool: 50
+weights: {dense: 0.58, text: 0.42}
+
+confidence: 0.95
+resamples: 10000
+seed: 20261231
+
+# 접두어와 최대 길이는 모델 카드를 따른다. revision은 받은 파일의 버전이다.
+encoders:
+  e5-small:
+    model: intfloat/multilingual-e5-small
+    revision: 614241f622f53c4eeff9890bdc4f31cfecc418b3
+    query_prefix: "query: "
+    passage_prefix: "passage: "
+    max_tokens: 512
+  bge-small-en:
+    model: BAAI/bge-small-en-v1.5
+    revision: 5c38ec7c405ec4b44b94cc5a9bb96e735b38267a
+    query_prefix: "Represent this sentence for searching relevant passages: "
+    max_tokens: 512
+  # 1024차원을 384차원으로 줄여 쓴다. 문서에는 접두어를 붙이지 않는다.
+  qwen3-0.6b:
+    model: Qwen/Qwen3-Embedding-0.6B
+    revision: 97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3
+    query_prefix: "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:"
+    max_tokens: 8192
+    dimensions: 384
+
+# 짧은 조각은 원래 청크 안에서만 나눈다. 토큰은 e5-small의 토크나이저로 센다.
+pieces: {encoder: e5-small, max_tokens: 480, overlap_tokens: 48}
+
+baseline: {encoder: e5-small, index: chunk}
+candidates:
+  - {encoder: bge-small-en, index: chunk}
+  # 이 PC의 CPU로는 청크 5,003개에 약 4.3시간이 걸려 아직 돌리지 않았다.
+  # - {encoder: qwen3-0.6b, index: chunk}
+  - {encoder: e5-small, index: piece_to_chunk}
+  - {encoder: e5-small, index: piece}
