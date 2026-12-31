@@ -21,6 +21,12 @@ model_prices:
     output_usd_per_million_tokens: 2.50
     source: https://aistudio.google.com/docs/pricing
     checked_at: "2026-12-30"
+  # 무료 등급만 있고 유료 단가가 없는 모델이다. 호출 수와 토큰은 그대로 기록된다.
+  gemma-4-31b-it:
+    input_usd_per_million_tokens: 0
+    output_usd_per_million_tokens: 0
+    source: https://ai.google.dev/gemini-api/docs/pricing
+    checked_at: "2026-12-31"
   gpt-4.1-mini:
     input_usd_per_million_tokens: 0.40
     output_usd_per_million_tokens: 1.60

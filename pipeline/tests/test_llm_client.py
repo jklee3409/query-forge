@@ -211,8 +211,12 @@ class LlmClientTest(unittest.TestCase):
                 mock_sleep.assert_not_called()
 
     @patch("pipeline.common.llm_client.requests.post")
-    def test_thinking_budget_is_only_sent_to_gemini_2_models(self, mock_post) -> None:
-        for model, expected in (("gemini-2.5-flash-lite", {"thinkingBudget": 0}), ("gemini-3.5-flash-lite", None)):
+    def test_thinking_is_turned_off_the_way_each_model_accepts(self, mock_post) -> None:
+        for model, expected in (
+            ("gemini-2.5-flash-lite", {"thinkingBudget": 0}),
+            ("gemini-3.5-flash-lite", None),
+            ("gemma-4-31b-it", {"thinkingLevel": "minimal"}),
+        ):
             with self.subTest(model=model):
                 mock_post.return_value = _gemini_success({"ok": True})
 
@@ -222,7 +226,7 @@ class LlmClientTest(unittest.TestCase):
 
                 config = mock_post.call_args.kwargs["json"]["generationConfig"]
                 self.assertEqual(config.get("thinkingConfig"), expected)
-                self.assertEqual(answer["_llm_meta"]["thinking_budget"], 0 if expected else None)
+                self.assertEqual(answer["_llm_meta"]["thinking_budget"], (expected or {}).get("thinkingBudget"))
 
     @patch("pipeline.common.llm_client.requests.post")
     def test_normal_json_response(self, mock_post) -> None:

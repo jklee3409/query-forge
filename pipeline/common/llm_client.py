@@ -428,7 +428,18 @@ class OpenAICompatibleClient(LLMClient):
 
 def accepts_thinking_budget(model: str) -> bool:
     """Gemini 3 and later take a thinking level instead. Without one they use the model's default level."""
-    return not re.match(r"(?:models/)?gemini-(?:[3-9]|\d{2,})", model.strip().lower())
+    return not re.match(r"(?:models/)?(?:gemini-(?:[3-9]|\d{2,})|gemma-)", model.strip().lower())
+
+
+def thinking_config(model: str, budget: int | None) -> dict[str, Any] | None:
+    """Gemma has no budget, only thinking on ("high") or off ("minimal")."""
+    if budget is None:
+        return None
+    if accepts_thinking_budget(model):
+        return {"thinkingBudget": budget}
+    if budget == 0 and re.match(r"(?:models/)?gemma-", model.strip().lower()):
+        return {"thinkingLevel": "minimal"}
+    return None
 
 
 class GeminiNativeClient(LLMClient):
@@ -463,8 +474,9 @@ class GeminiNativeClient(LLMClient):
                 }
             ),
         }
-        if self._config.thinking_budget is not None and self.capability.supportsThinkingBudget:
-            generation_config["thinkingConfig"] = {"thinkingBudget": self._config.thinking_budget}
+        thinking = thinking_config(self._config.model, self._config.thinking_budget)
+        if thinking is not None:
+            generation_config["thinkingConfig"] = thinking
         payload: dict[str, Any] = {
             "systemInstruction": {"parts": [{"text": system_prompt}]},
             "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],

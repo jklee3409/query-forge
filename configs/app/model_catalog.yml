@@ -28,6 +28,11 @@ llm_models:
     status: active
     availability: available
     reason: ""
+  - code: gemma-4-31b-it
+    provider: gemini
+    status: active
+    availability: available
+    reason: ""
   - code: gpt-4.1-mini
     provider: openai
     status: active
